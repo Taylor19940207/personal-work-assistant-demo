@@ -56,7 +56,7 @@
     doc.events.push(entry);
     // File operations appear in their work context without changing work status.
     const logNames = { provided: "提供文件", received: "收到文件", returned: "文件被退回", confirmed: "文件收件確認", updated: "共用文件更新", note: "文件補充紀錄" };
-    if (!entry.requestId && logNames[type]) {
+    if (!entry.requestId && !entry.quiet && logNames[type]) {
       const targets = entry.projectId ? [{ projectId: entry.projectId, workIds: entry.taskId ? [entry.taskId] : [] }] : type === "updated" ? usages(doc.id).map(use => ({ projectId: use.projectId, workIds: use.file.workIds })) : [];
       for (const target of targets) {
         const data = workspaceData[target.projectId]; if (!data) continue;
@@ -148,7 +148,7 @@
   function mutate(change) {
     const before = snapshot();
     try { const result = change(); if (!saveWorkspaceData()) throw new Error("無法儲存，這次變更已取消"); refreshProjectDataSurface(); return result; }
-    catch (error) { restore(before); refreshProjectDataSurface(); throw error; }
+    catch (error) { (window.workspaceManager?.rollback || restore)(before); refreshProjectDataSurface(); throw error; }
   }
   function ingest(records, context) {
     const data = context.projectId ? workspaceData[context.projectId] : null;
@@ -169,7 +169,7 @@
         Object.assign(doc, { source: "stored", url: "", size: formatFileSize(body.size), date: version.date });
       }
       doc.aliases = [...new Set([...(doc.aliases || []), body.name])];
-      event(doc, context.eventType || (created ? "added" : changed ? "updated" : "reused"), { date: context.date || localISODate(), versionId: version.id, person: context.person || "", channel: context.channel || "", note: context.note || (changed ? "" : "內容與目前版本相同，沿用已存內容"), originalName: body.name, projectId: context.projectId || "", taskId: context.kind === "task" ? context.id || "" : context.kind === "issue" ? data?.issues.find(issue => issue.id === context.id)?.taskId || "" : "", issueId: context.kind === "issue" ? context.id : "" });
+      event(doc, context.eventType || (created ? "added" : changed ? "updated" : "reused"), { quiet: Boolean(context.quiet), date: context.date || localISODate(), versionId: version.id, person: context.person || "", channel: context.channel || "", note: context.note || (changed ? "" : "內容與目前版本相同，沿用已存內容"), originalName: body.name, projectId: context.projectId || "", taskId: context.kind === "task" ? context.id || "" : context.kind === "issue" ? data?.issues.find(issue => issue.id === context.id)?.taskId || "" : "", issueId: context.kind === "issue" ? context.id : "" });
       return data ? link(doc.id, context.projectId, context.kind === "task" ? context.id : "", context.kind === "issue" ? context.id : "") : doc;
     });
   }

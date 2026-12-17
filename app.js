@@ -93,7 +93,7 @@ const seedYear = 2026;
 const boardColumns = [
   { id: "queue", label: "待處理", color: "#788b8e" },
   { id: "doing", label: "進行中", color: "#83e8d3" },
-  { id: "review", label: "待確認", color: "#e4b45d" },
+  { id: "review", label: "待核對", color: "#e4b45d" },
   { id: "done", label: "已完成", color: "#78c796" }
 ];
 
@@ -241,20 +241,39 @@ function loadWorkspaceData() {
   return seed;
 }
 
+// Revision of the stored workspace this tab last read or wrote. A save is refused when another tab has
+// stored a newer revision, so a stale tab can never silently overwrite someone else's work.
+let workspaceRevision = 0, workspaceSaveError = "";
+const readStoredRevision = () => { try { return Number(JSON.parse(localStorage.getItem(workspaceStorageKey))?.revision) || 0; } catch { return 0; } };
 const workspaceData = loadWorkspaceData();
+workspaceRevision = readStoredRevision();
 
 function saveWorkspaceData() {
-  if (workspaceLoadError) { showToast(workspaceLoadError); return false; }
+  workspaceSaveError = "";
+  if (workspaceLoadError) { workspaceSaveError = workspaceLoadError; showToast(workspaceLoadError); return false; }
+  if (readStoredRevision() !== workspaceRevision) {
+    workspaceSaveError = "另一個分頁已更新資料，這次變更沒有儲存。請重新整理頁面後再操作。";
+    showToast(workspaceSaveError);
+    return false;
+  }
   try {
     window.documentModel?.sync();
-    localStorage.setItem(workspaceStorageKey, JSON.stringify({ schemaVersion: workspaceSchemaVersion, projects: projectRegistry(), workspaceData, documentLibrary }));
+    const revision = workspaceRevision + 1;
+    localStorage.setItem(workspaceStorageKey, JSON.stringify({ schemaVersion: workspaceSchemaVersion, revision, projects: projectRegistry(), workspaceData, documentLibrary }));
+    workspaceRevision = revision;
     return true;
   } catch (error) {
     console.warn("Unable to save local workspace data", error);
-    showToast("瀏覽器未允許本機保存，這次變更只保留到頁面關閉");
+    workspaceSaveError = "瀏覽器未允許本機保存，這次變更沒有儲存。請檢查儲存空間後再試一次。";
+    showToast(workspaceSaveError);
     return false;
   }
 }
+
+// Tell the person right away when another tab changes the data, before they edit on an old copy.
+window.addEventListener("storage", event => {
+  if (event.key === workspaceStorageKey && readStoredRevision() !== workspaceRevision) showToast("另一個分頁剛更新了資料，請重新整理頁面再繼續。");
+});
 
 const initialPortfolioView = location.hash ? "map" : new URLSearchParams(location.search).get("view") === "timeline" ? "list" : "mine";
 const uiState = {
@@ -1350,7 +1369,7 @@ function getAttentionItems() {
       let kind = "";
       if (due.state === "overdue") { priority = 0; kind = "逾期"; }
       else if (["today", "soon"].includes(due.state)) { priority = 1; kind = "期限"; }
-      else if (task.status === "review") { priority = reviewDue?.state === "overdue" ? 0 : 1; kind = reviewDue?.state === "overdue" ? "確認逾期" : "待確認"; }
+      else if (task.status === "review") { priority = reviewDue?.state === "overdue" ? 0 : 1; kind = reviewDue?.state === "overdue" ? "核對逾期" : "待核對"; }
       else if (blockers.length) { priority = 1; kind = "等待前置工作完成"; }
       else if (task.priority === "high") { priority = 1; kind = "高優先"; }
       else if (task.status === "doing") { priority = 2; kind = "進行中"; }
@@ -1912,7 +1931,14 @@ function deleteRecord(kind, recordId, source) {
     record = data[collection].find(item => item.id === recordId);
     if (!record) return;
     data[collection] = data[collection].filter(item => item.id !== recordId);
-    data.activity = data.activity.filter(item => item.id !== `activity-${recordId}` && !(item.kind === kind && item.title === record.title && item.date === record.date));
+    // Match by id. Only records without their own activity entry fall back to title and date, and then just one entry.
+    const ownEntry = data.activity.some(item => item.id === `activity-${recordId}`);
+    let legacyRemoved = ownEntry;
+    data.activity = data.activity.filter(item => {
+      if (item.id === `activity-${recordId}`) return false;
+      if (!legacyRemoved && item.kind === kind && item.title === record.title && item.date === record.date) { legacyRemoved = true; return false; }
+      return true;
+    });
   }
 
   if (kind === "issue") {
@@ -2031,7 +2057,7 @@ workFlowForm.addEventListener("submit", event => {
     delete task.review.result;
   }
   data.activity.unshift({ id: `activity-flow-${Date.now()}`, kind: "task", title: `${workFlowIntent === "review" ? "送出待確認" : "更新工作流程"}：${task.title}`, detail: `前置工作：${dependsOn.map(id => data.tasks.find(item => item.id === id).title).join("、") || "無"}${review.person ? ` / 確認對象：${review.person}` : ""}${review.request ? ` / 確認內容：${review.request}` : ""}${review.reply ? ` / 最新回覆：${review.reply}` : ""}`, date: currentDateLabel() });
-  saveWorkspaceData();
+  if (!saveWorkspaceData()) return; // keep the form open: the change was not stored
   workFlowDialog.close();
   refreshProjectDataSurface();
   showToast(workFlowIntent === "review" ? "已送至待確認並保留確認內容" : "工作流程已更新");
@@ -2362,6 +2388,13 @@ function openScheduleDialog(scope, itemId = "") {
     scheduleForm.elements.dueTime.value = task.dueTime || "";
     scheduleForm.elements.priority.value = task.priority || "normal";
   }
+  // Saving unchanged values is an empty operation: keep the button off until something differs.
+  const scheduleSubmit = scheduleForm.querySelector('[type="submit"]');
+  const scheduleValues = () => JSON.stringify([...new FormData(scheduleForm)]);
+  const scheduleInitial = scheduleValues();
+  const syncScheduleSubmit = () => { if (scheduleSubmit) scheduleSubmit.disabled = scheduleValues() === scheduleInitial; };
+  scheduleForm.oninput = scheduleForm.onchange = syncScheduleSubmit;
+  syncScheduleSubmit();
   if (typeof scheduleDialog.showModal === "function") scheduleDialog.showModal();
   else scheduleDialog.setAttribute("open", "");
   requestAnimationFrame(() => scheduleForm.elements.dueDate.focus());
@@ -2727,7 +2760,7 @@ linkForm.addEventListener("submit", event => {
   Object.assign(evidence, { name: title, url, note, linkedType, linkedId });
   if (!existing) data.files.push(evidence);
   data.activity.unshift({ id: `activity-link-${Date.now()}`, evidenceId: evidence.id, kind: "note", title: `${existing ? "更新" : "加入"}連結：${title}`, detail: `${evidenceContextLabel(data, evidence)} / ${note || url}`, date: currentDateLabel() });
-  saveWorkspaceData();
+  if (!saveWorkspaceData()) return; // keep the form open: the change was not stored
   closeLinkDialog();
   refreshProjectDataSurface();
   showToast(existing ? "外部連結已更新" : "外部連結已保存");
@@ -2799,7 +2832,7 @@ captureForm.addEventListener("submit", event => {
       detail: `${detail}${nextTask ? ` / 已建立下一步：${nextTask.title}` : followup ? ` / 後續：${followup}` : ""}`,
       date: currentDateLabel()
     });
-    saveWorkspaceData();
+    if (!saveWorkspaceData()) return; // keep the form open: the change was not stored
     closeCaptureDialog();
     refreshProjectDataSurface();
     showToast(nextTask ? "工作已完成，下一步已進入工作板" : "工作已完成並保留驗收結果");
@@ -2834,7 +2867,7 @@ captureForm.addEventListener("submit", event => {
     };
     data.activity.unshift(resolutionEntry);
     data.tasks.find(task => task.id === issue.taskId)?.history?.unshift({ ...resolutionEntry });
-    saveWorkspaceData();
+    if (!saveWorkspaceData()) return; // keep the form open: the change was not stored
     closeCaptureDialog();
     refreshProjectDataSurface();
     showToast(nextTask ? "問題已關閉，下一步已進入工作板" : "已保留處理結果並關閉問題");
@@ -2882,7 +2915,7 @@ captureForm.addEventListener("submit", event => {
   const entry = { id: `activity-${id}`, kind, title, detail: activityDetail, date, taskId: activityTaskId };
   data.activity.unshift(entry);
   data.tasks.find(task => task.id === activityTaskId)?.history?.unshift({ ...entry });
-  saveWorkspaceData();
+  if (!saveWorkspaceData()) return; // keep the form open: the change was not stored
   closeCaptureDialog();
   refreshProjectDataSurface();
   showToast(`已新增${kindLabel(kind)}`);
@@ -2941,7 +2974,7 @@ scheduleForm.addEventListener("submit", event => {
     });
   } else return;
 
-  saveWorkspaceData();
+  if (!saveWorkspaceData()) return; // keep the form open: the change was not stored
   closeScheduleDialog();
   refreshProjectDataSurface();
   showToast(scope === "project" ? "案件期限已更新" : "工作期限已更新");

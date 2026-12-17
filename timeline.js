@@ -39,7 +39,7 @@ const workTimeline = (() => {
       if (data.lifecycle !== "completed" && data.lifecycle !== "archived" && ["doing","review"].includes(task.status)) {
         const waiting = task.requests.filter(r => ["waiting","revise","checking"].includes(r.state));
         const detail = waiting.map(r => (r.state === "checking" ? "待核對" : r.state === "revise" && r.direction !== "inbound" ? "需修改" : "等候") + " · " + [r.person, r.title].filter(Boolean).join(" · "));
-        const status=data.lifecycle==="paused" ? "案件暫緩" : task.status === "review" ? "待確認" : "進行中";
+        const status=data.lifecycle==="paused" ? "案件暫緩" : task.status === "review" ? "待核對" : "進行中";
         put(iso(today), "current", status, detail.join("／") || task.detail);
       }
       for (const m of task.milestones) {
@@ -78,6 +78,7 @@ const workTimeline = (() => {
         put(r.sentAt, "actual", "送出確認", r.person);
         if (r.state === "waiting") put(r.expectedDate, "plan", "預計回覆", r.person);
         put(r.repliedAt, r.state === "revise" ? "issue" : "actual", r.state === "revise" ? "退回修改" : "已回覆", r.reply);
+        if (r.state === "closed") put(r.closedAt, "actual", "未等回覆，直接結案", r.closeReason);
       }
       if (task.listOutput) put(task.listOutput.at, "actual", "已交回工作結果", task.listOutput.note, {refs:task.listOutput.refs});
       for (const step of task.checklist) if (!step.done) put(step.due, "plan", step.title, "預計處理日", {step:true});

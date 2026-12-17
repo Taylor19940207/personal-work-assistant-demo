@@ -12,11 +12,37 @@
     const task = data.tasks.find(item => item.id === taskId);
     if (task) { task.history ||= []; task.history.unshift({ ...entry }); }
   };
-  function persist() { if (!saveWorkspaceData()) throw new Error("變更尚未儲存。請檢查瀏覽器的儲存空間與權限，再試一次。"); }
+  function persist() { if (!saveWorkspaceData()) throw new Error(workspaceSaveError || "變更尚未儲存。請檢查瀏覽器的儲存空間與權限，再試一次。"); }
   function install(state) {
     const definitions = state.projects.map(projectDefinition);
     topologyProjects.splice(0, topologyProjects.length, ...definitions);
     documentModel.restore(state);
+    Object.values(workspaceData).forEach(deliveryModel.normalize);
+  }
+  // Put saved values back into the live objects (matched by id) instead of replacing them,
+  // so an open form that still holds a work, request or step keeps pointing at current data.
+  function restoreInto(live, saved) {
+    if (Array.isArray(saved)) {
+      const pool = new Map((Array.isArray(live) ? live : []).filter(item => item && typeof item === "object" && item.id != null).map(item => [item.id, item]));
+      const next = saved.map(item => item && typeof item === "object" && item.id != null && pool.has(item.id) ? restoreInto(pool.get(item.id), item) : item);
+      if (!Array.isArray(live)) return next;
+      live.length = 0; live.push(...next); return live;
+    }
+    if (saved && typeof saved === "object") {
+      const target = live && typeof live === "object" && !Array.isArray(live) ? live : {};
+      for (const key of Object.keys(target)) if (!Object.hasOwn(saved, key)) delete target[key];
+      for (const [key, value] of Object.entries(saved)) target[key] = restoreInto(target[key], value);
+      return target;
+    }
+    return saved;
+  }
+  function rollback(state) {
+    const target = JSON.parse(JSON.stringify(state));
+    topologyProjects.splice(0, topologyProjects.length, ...target.projects.map(projectDefinition));
+    documentLibrary.documents = target.documentLibrary?.documents || [];
+    for (const id of Object.keys(workspaceData)) if (!Object.hasOwn(target.workspaceData, id)) delete workspaceData[id];
+    for (const [id, saved] of Object.entries(target.workspaceData)) workspaceData[id] = restoreInto(workspaceData[id], saved);
+    documentModel.hydrate(workspaceData);
     Object.values(workspaceData).forEach(deliveryModel.normalize);
   }
   function transact(change) {
@@ -34,7 +60,7 @@
       data.deadlineDate = normalizeDateValue(due);
       workspaceData[project.id] = data;
       deliveryModel.normalize(data);
-      activity(data, "建立案件", `${project.name} / ${data.goal.title}`);
+      activity(data, "建立案件", project.name === data.goal.title ? project.name : `${project.name} / ${data.goal.title}`);
       return project;
     });
   }
@@ -159,7 +185,7 @@
     let results;
     try {
       results = documentModel.ingest(records, context);
-      if (data) results.forEach(file => activity(data, `保存文件：${file.name}`, "文件庫保存內容，案件引用同一份文件", context.kind === "task" ? context.id : context.kind === "issue" ? data.issues.find(issue => issue.id === context.id)?.taskId || "" : ""));
+      if (data && !context.quiet) results.forEach(file => activity(data, `保存文件：${file.name}`, "文件庫保存內容，案件引用同一份文件", context.kind === "task" ? context.id : context.kind === "issue" ? data.issues.find(issue => issue.id === context.id)?.taskId || "" : ""));
       onStored?.(results);
       persist();
     } catch (error) {
@@ -300,7 +326,7 @@
       const data = imported[project.id];
       if (new Set(data.tasks.map(task => task.id)).size !== data.tasks.length || new Set(data.files.map(item => item.id)).size !== data.files.length) throw new Error(`案件「${project.name}」有重複工作或附件識別碼`);
     }
-    if (!projects.length) throw new Error("備份內沒有可還原的案件");
+    if (!projects.length && !library.documents.length) throw new Error("備份內沒有可還原的案件或文件");
     const records = [], seen = new Set();
     if (parsed.attachments != null && !Array.isArray(parsed.attachments)) throw new Error("附件清單格式不正確");
     for (const entry of parsed.attachments || []) {
@@ -380,6 +406,9 @@
         importedIds.push(definition.id);
       }
       workspaceLoadError = ""; persist();
+      // Remember exactly what this restore touched, so undo reverses only that.
+      const priorDocIds = new Set(before.documentLibrary.documents.map(doc => doc.id));
+      localStorage.setItem(undoKey, JSON.stringify({ ...before, raw: previousRaw, at: new Date().toISOString(), importedIds, addedDocIds: incoming.documentLibrary.documents.map(doc => doc.id).filter(id => !priorDocIds.has(id)) }));
     } catch (error) {
       install(before); workspaceLoadError = previousError;
       await removeBodies(records.map(record => record.id)).catch(() => {});
@@ -394,8 +423,23 @@
     const saved = JSON.parse(localStorage.getItem(undoKey) || "null");
     if (!saved) throw new Error("沒有可復原的還原紀錄");
     const before = snapshot();
-    try { install(saved); persist(); localStorage.removeItem(undoKey); }
-    catch (error) { install(before); throw error; }
+    try {
+      // Reverse only what the restore touched; anything created or changed afterwards stays.
+      const current = clone(before);
+      const touched = new Set(saved.importedIds || saved.projects.map(project => project.id));
+      for (const id of touched) {
+        const prior = saved.projects.find(project => project.id === id);
+        if (prior) { current.workspaceData[id] = saved.workspaceData[id]; current.projects = current.projects.map(project => project.id === id ? prior : project); }
+        else { delete current.workspaceData[id]; current.projects = current.projects.filter(project => project.id !== id); }
+      }
+      const added = new Set(saved.addedDocIds || []);
+      current.documentLibrary.documents = current.documentLibrary.documents.filter(doc => !added.has(doc.id));
+      for (const doc of saved.documentLibrary.documents) {
+        const at = current.documentLibrary.documents.findIndex(item => item.id === doc.id);
+        if (at >= 0) current.documentLibrary.documents[at] = doc; else current.documentLibrary.documents.push(doc);
+      }
+      install(current); persist(); localStorage.removeItem(undoKey);
+    } catch (error) { install(before); throw error; }
     uiState.focusProjectId = null;
     history.replaceState({ surface: "portfolio" }, "", "#view=map"); showPortfolioSurface();
   }
@@ -571,6 +615,6 @@
     const notice = document.createElement("div"); notice.className = "w-load-error"; notice.setAttribute("role", "alert");
     notice.innerHTML = `${e(workspaceLoadError)} ${button("匯入備份", "import")}`; workspace.prepend(notice);
   }
-  window.workspaceManager = { createProject, renameProject, archiveProject, restoreProject, storeFiles, fileContext, readBody, buildBackup, prepareImport, applyImport, undoImport, accessFile, snapshot, newProjectDialog };
+  window.workspaceManager = { createProject, renameProject, archiveProject, restoreProject, storeFiles, fileContext, readBody, buildBackup, prepareImport, applyImport, undoImport, accessFile, snapshot, rollback, newProjectDialog };
   refreshProjectDataSurface();
 })();
