@@ -75,6 +75,7 @@
   .project-room-content { overflow: visible; }
   .project-surface { padding: 12px max(12px, env(safe-area-inset-right)) max(28px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left)); }
   .d-breadcrumb { gap: 6px; margin-bottom: 8px; }
+  .d-brief-list > div { grid-template-columns: 76px minmax(0,1fr); padding: 5px 0; }
   .d-work-heading { display: block; margin-bottom: 10px; }
   .d-work-heading h2 { font-size: 24px; margin: 4px 0; }
   .d-work-heading p { margin: 4px 0 10px; }

@@ -8,7 +8,7 @@
   bar.innerHTML = `<button type="button" class="m-back" data-action="leave-project">← 全局</button><select class="m-case-select" aria-label="查看案件"></select><button type="button" data-action="open-command">搜尋</button><button type="button" data-doc-action="library">文件</button><button type="button" data-m-action="add">＋新增</button><button type="button" data-m-action="menu">更多</button>`;
   document.querySelector('.command-bar').append(bar);
   const views = document.createElement('nav'); views.className = 'm-views'; views.setAttribute('aria-label', '全局檢視');
-  views.innerHTML = ['mine:我的工作', 'tree:案件', 'canvas:拓樸圖', 'list:時間軸'].map(item => { const [id, name] = item.split(':'); return `<button type="button" data-m-view="${id}" aria-pressed="false">${name}</button>`; }).join('');
+  views.innerHTML = ['mine:我的任務', 'tree:案件', 'canvas:拓樸圖', 'list:時間軸'].map(item => { const [id, name] = item.split(':'); return `<button type="button" data-m-view="${id}" aria-pressed="false">${name}</button>`; }).join('');
   workspace.prepend(views);
   const controls = document.createElement('div'); controls.className = 'm-map-controls';
   controls.innerHTML = `<button type="button" data-action="fit">顯示全圖</button><details><summary>工具</summary><div><button type="button" data-action="zoom-in">＋ 放大</button><button type="button" data-action="zoom-out">− 縮小</button><button type="button" data-m-action="help">操作說明</button></div></details>`;
@@ -40,7 +40,7 @@
       back.dataset.work = current.id;
       back.textContent = history.state?.fromWork?.timelineOrigin ? "← 回時間軸" : history.state?.fromWork?.listOrigin ? "← 回到清單" : "← 上一層";
       const parent = workspaceData[uiState.projectId].tasks.find(task => task.id === current.parentId);
-      back.setAttribute("aria-label", history.state?.fromWork?.timelineOrigin ? "回時間軸" : history.state?.fromWork?.listOrigin ? projectRoomHeader.querySelector(".project-back")?.title || "回到清單項目" : parent ? "返回「" + parent.title + "」" : "返回案件工作");
+      back.setAttribute("aria-label", history.state?.fromWork?.timelineOrigin ? "回時間軸" : history.state?.fromWork?.listOrigin ? projectRoomHeader.querySelector(".project-back")?.title || "回到清單項目" : parent ? "返回「" + parent.title + "」" : "返回案件任務");
     } else {
       delete back.dataset.deliveryAction; delete back.dataset.work; back.removeAttribute("aria-label");
       back.dataset.action = "leave-project"; back.textContent = "← 全局";
@@ -66,19 +66,19 @@
       details.style.setProperty('--project-color', project.color);
       details.open = openCases.has(id);
       const progress = [
-        totals.direct.length && (totals.direct.length - totals.incomplete.length) + "/" + totals.direct.length + " 項必要工作已完成",
+        totals.direct.length && (totals.direct.length - totals.incomplete.length) + "/" + totals.direct.length + " 項必要任務已完成",
         data.deadlineDate && "預計交付 " + data.deadlineDate
       ].filter(Boolean).join(" · ");
       const alerts = [
         totals.issues.length && totals.issues.length + " 個待解決問題",
-        totals.overdue.length && totals.overdue.length + " 項工作逾期"
+        totals.overdue.length && totals.overdue.length + " 項任務逾期"
       ].filter(Boolean).join(" · ");
       details.innerHTML = `<summary><strong>${e(project.name)}</strong><span>${e(snapshot.state)}</span>${progress ? `<small>${e(progress)}</small>` : ""}${alerts ? `<small class="m-case-signals">${alerts}</small>` : ""}</summary><div class="m-case-works"></div>`;
       const body = details.querySelector('.m-case-works');
       const link = section.querySelector('.d-project-link');
       if (link) { link.innerHTML = `進入案件 ↗`; body.append(link); }
       for (const child of [...section.querySelectorAll(':scope > .d-tree-item')]) body.append(child);
-      if (!body.querySelector('.d-tree-item')) body.insertAdjacentHTML('beforeend', '<p class="d-help">尚未安排工作。</p>');
+      if (!body.querySelector('.d-tree-item')) body.insertAdjacentHTML('beforeend', '<p class="d-help">尚未安排任務。</p>');
       if (data.goal.title && data.goal.title !== project.name) body.insertAdjacentHTML('afterbegin', `<p class="d-help">交付目標：${e(data.goal.title)}</p>`);
       details.addEventListener('toggle', () => { if (details.open) openCases.add(id); else openCases.delete(id); });
       section.replaceWith(details);
@@ -118,18 +118,18 @@
     }
     const action = event.target.closest('[data-m-action]')?.dataset.mAction;
     if (action === 'menu') showMenu('工具與管理',
-      item('優先處理', 'data-action="open-attention"', '期限、待回覆與需要處理的工作') +
+      item('優先處理', 'data-action="open-attention"', '期限、待回覆與需要處理的任務') +
       item('問題總覽', 'data-m-action="issues"') + item('案件與備份', 'data-workspace-action="manager"', '管理案件、封存、匯出與還原') +
-      item('操作說明', 'data-m-action="help"') + '<a class="d-action" href="./glossary.html" target="_blank" rel="noopener">工作用語辭典 ↗</a>');
+      item('操作說明', 'data-m-action="help"') + '<a class="d-action" href="./glossary.html" target="_blank" rel="noopener">任務用語辭典 ↗</a>');
     if (action === 'help') {
       controls.querySelector('details').open = false;
-      showMenu('操作說明', '<p>展開案件可查看工作狀態，點工作名稱可查看詳情。</p><p>拓樸圖可單指拖曳、雙指縮放。點名稱開啟工作，點＋展開子工作。</p><p>「顯示全圖」會將全部案件縮放至畫面內。</p><p>時間軸依日期顯示各案件的進度。</p>');
+      showMenu('操作說明', '<p>展開案件可查看任務狀態，點任務名稱可查看詳情。</p><p>拓樸圖可單指拖曳、雙指縮放。點名稱開啟任務，點＋展開子任務。</p><p>「顯示全圖」會將全部案件縮放至畫面內。</p><p>時間軸依日期顯示各案件的進度。</p>');
     }
     if (action === 'add') {
       if (uiState.surface !== 'project') return workspaceManager.newProjectDialog();
       showMenu('新增案件紀錄', item('記錄進度', 'data-m-action="progress"') +
         item('新增行程', 'data-delivery-action="appointment" data-work="' + e(uiState.projectTab === 'board' ? uiState.focusRecordId || '' : '') + '"') +
-        item('記錄問題', 'data-m-action="issue"') + item('新增工作', 'data-m-action="work"'));
+        item('記錄問題', 'data-m-action="issue"') + item('新增任務', 'data-m-action="work"'));
     }
     if (action === 'issue') openCaptureDialog('issue');
     if (action === 'work') openCaptureDialog('task');

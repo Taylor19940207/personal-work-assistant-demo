@@ -67,9 +67,9 @@ function validateWorkspaceStructure(data) {
     appointmentIds.add(item.id);
   }
   for (const task of data.tasks || []) {
-    if (typeof task.id !== "string" || typeof task.title !== "string") throw new Error("工作缺少名稱或識別碼");
+    if (typeof task.id !== "string" || typeof task.title !== "string") throw new Error("任務缺少名稱或識別碼");
     for (const key of ["checklist", "reviewRounds", "conditions", "history", "milestones"]) objects(task[key], key);
-    list(task.dependsOn, "工作關係"); list(task.legacyDependencies, "舊版工作關係");
+    list(task.dependsOn, "任務關係"); list(task.legacyDependencies, "舊版任務關係");
     for (const request of objects(task.requests, "資料要求")) {
       if (typeof request.id !== "string" || !Array.isArray(request.rounds)) throw new Error("資料要求缺少往返紀錄清單");
       if (request.items != null) {
@@ -270,6 +270,15 @@ function saveWorkspaceData() {
   }
 }
 
+// Store the change; if the store refuses, put memory back exactly as it was so nothing looks done when it is not.
+function commitOrRollback(before) {
+  if (saveWorkspaceData()) return true;
+  if (before) window.workspaceManager?.rollback(before);
+  refreshProjectDataSurface();
+  return false;
+}
+const takeSnapshot = () => window.workspaceManager?.snapshot();
+
 // Tell the person right away when another tab changes the data, before they edit on an old copy.
 window.addEventListener("storage", event => {
   if (event.key === workspaceStorageKey && readStoredRevision() !== workspaceRevision) showToast("另一個分頁剛更新了資料，請重新整理頁面再繼續。");
@@ -372,15 +381,15 @@ let linkFlow = { evidenceId: null };
 
 const capturePresets = {
   task: {
-    kicker: "工作",
-    title: "新增工作",
+    kicker: "任務",
+    title: "新增任務",
     intro: "期限與優先順序可稍後設定。",
-    titleLabel: "工作名稱",
+    titleLabel: "任務名稱",
     titlePlaceholder: "例如：整理客戶檢視版本",
     detailLabel: "完成標準或備註",
     detailPlaceholder: "例如：客戶已核對並確認定稿",
     detailHelp: "",
-    submit: "新增工作"
+    submit: "新增任務"
   },
   issue: {
     kicker: "問題",
@@ -406,12 +415,12 @@ const capturePresets = {
     detailPlaceholder: "記錄考量、被捨棄的方案或判斷依據",
     detailHelp: "",
     followupLabel: "影響與下一步（選填）",
-    followupPlaceholder: "哪些工作或交付需要跟著調整？",
+    followupPlaceholder: "哪些任務或交付需要跟著調整？",
     followupHelp: "",
     submit: "記錄決策"
   },
   note: {
-    kicker: "工作進度",
+    kicker: "任務進度",
     title: "新增進度紀錄",
     intro: "",
     titleLabel: "進度摘要",
@@ -757,9 +766,9 @@ function getProjectNodes(project, includeFullTimeline = false) {
       date: topologyDateLabel(data.deadlineDate),
       label: data.deadlineLabel || "案件期限",
       summary: "由案件期限設定建立的里程碑。",
-      action: "請在案件期限前完成必要工作。",
+      action: "請在案件期限前完成必要任務。",
       decision: "期限可在案件工作區調整。",
-      next: "完成期限前的必要工作與確認。",
+      next: "完成期限前的必要任務與確認。",
       evidence: "案件期限設定"
     });
   }
@@ -783,10 +792,10 @@ function getProjectNodes(project, includeFullTimeline = false) {
       date: topologyDateLabel(task.due),
       label: task.title,
       summary: task.detail,
-      action: `工作狀態：${statusLabel}。`,
+      action: `任務狀態：${statusLabel}。`,
       decision: `優先順序：${priorityLabel(task.priority)}。`,
       next: `${due.display} · ${due.short}`,
-      evidence: "由工作板同步"
+      evidence: "由任務板同步"
     };
   });
   const fullTimeline = timeline.map(node => ({
@@ -887,8 +896,8 @@ function getProjectSnapshot(project) {
   else if (lifecycle === "archived") { state = "已封存"; tone = "muted"; }
   else if (isComplete) { state = "已完成"; tone = "success"; }
   else if (deadline.state === "overdue") { state = "案件逾期"; tone = "danger"; }
-  else if (hasOverdueTask) { state = "有逾期工作"; tone = "danger"; }
-  else if (blockedTasks.length) { state = "有工作待前置事項完成"; tone = "warning"; }
+  else if (hasOverdueTask) { state = "有逾期任務"; tone = "danger"; }
+  else if (blockedTasks.length) { state = "有任務待前置事項完成"; tone = "warning"; }
   else if (openIssues.length) { state = "有待解決問題"; tone = "warning"; }
   else if (["today", "soon"].includes(deadline.state) || hasNearTask) { state = "期限接近"; tone = "warning"; }
   else if (!activeTasks.length) state = project.state;
@@ -974,7 +983,7 @@ function eventNode(project, node) {
     <button class="event-node ${node.current ? "is-current" : ""} ${selected ? "is-selected" : ""} ${muted ? "is-muted" : ""} ${resolved ? "is-resolved" : ""}"
       type="button" data-node-id="${escapeHTML(node.id)}" data-project-id="${project.id}" data-type="${nodeType}" ${node.clusterHasIssue ? "data-has-issue=\"true\"" : ""}
       style="left:${pos.x - 10}px;top:${pos.y - nodeHeight / 2}px;--node-color:${project.color}"
-      aria-label="${escapeHTML(project.name)}，${escapeHTML(nodeDate)}，${escapeHTML(node.label)}${nodeType === "cluster" ? "，開啟同日完整項目" : ""}${node.current ? "，目前位置" : ""}${resolved ? nodeType === "task" ? "，工作已完成" : "，問題已解決" : ""}">
+      aria-label="${escapeHTML(project.name)}，${escapeHTML(nodeDate)}，${escapeHTML(node.label)}${nodeType === "cluster" ? "，開啟同日完整項目" : ""}${node.current ? "，目前位置" : ""}${resolved ? nodeType === "task" ? "，任務已完成" : "，問題已解決" : ""}">
       <span class="node-mark" aria-hidden="true"></span>
       <span class="node-label">${escapeHTML(node.label)}</span>
       <time class="node-date" ${normalizedNodeDate ? `datetime="${escapeHTML(normalizedNodeDate)}"` : ""}>${escapeHTML(nodeDate)}</time>
@@ -1120,7 +1129,7 @@ function setView(view, { persistPreference = true } = {}) {
   mapView.hidden = !showMap;
   mobileOverview.hidden = !showMobileOverview;
   listView.hidden = !showList;
-  listView.setAttribute("aria-label", view === "mine" ? "待辦與跟進" : "時間軸與完整紀錄");
+  listView.setAttribute("aria-label", view === "mine" ? "任務與跟進" : "時間軸與完整紀錄");
   appFrame.classList.toggle("is-my-work", view === "mine" && uiState.surface === "portfolio");
   appFrame.classList.toggle("empty-home", view === "mine" && !getPortfolioProjects().length);
   appFrame.classList.toggle("is-list-view", showList && uiState.surface === "portfolio");
@@ -1133,7 +1142,7 @@ function setView(view, { persistPreference = true } = {}) {
     if (button.dataset.view === "map") button.textContent = "拓樸圖";
     if (button.dataset.view === "list") button.textContent = "時間軸";
   });
-  document.querySelector("#workspace-title").textContent = view === "mine" ? "我的工作" : "全部案件";
+  document.querySelector("#workspace-title").textContent = view === "mine" ? "我的任務" : "全部案件";
   if (showList) renderList();
   if (showMobileOverview) renderMobileOverview();
   window.mobileWorkspace?.sync();
@@ -1152,7 +1161,7 @@ function renderList() {
       <summary><strong>${escapeHTML(project.name)}</strong><span>${snapshot.progress}% / ${escapeHTML(snapshot.state)} / ${escapeHTML(snapshot.deadline.display)}</span></summary>
       <div class="tree-events">${nodes.length ? nodes.map(node => `
         <button class="tree-event" type="button" data-node-id="${escapeHTML(node.id)}" data-type="${escapeHTML(node.type)}">
-          <time>${escapeHTML(node.date)}</time><strong>${escapeHTML(node.label)}</strong><small>${node.type === "issue" ? "問題" : node.type === "task" ? "工作" : node.current ? "目前" : "記錄"}</small>
+          <time>${escapeHTML(node.date)}</time><strong>${escapeHTML(node.label)}</strong><small>${node.type === "issue" ? "問題" : node.type === "task" ? "任務" : node.current ? "目前" : "記錄"}</small>
         </button>`).join("") : `<div class="empty-state">這個案件目前沒有問題紀錄</div>`}</div>
     </details>`;
   }).join("")}</div>`;
@@ -1168,7 +1177,7 @@ function isOpenIssueNode(project, node) {
 function mobileNodeKind(project, node) {
   if (node.current) return "目前";
   if (node.type === "issue") return isOpenIssueNode(project, node) ? "待解決問題" : "已處理問題";
-  if (node.type === "task") return node.taskStatus === "done" ? "已完成工作" : "工作";
+  if (node.type === "task") return node.taskStatus === "done" ? "已完成任務" : "任務";
   if (node.type === "milestone") return "里程碑";
   if (node.type === "decision") return "決策";
   return "進度";
@@ -1214,7 +1223,7 @@ function renderMobileOverview() {
       <span><b class="text-danger">${totalIssues}</b> 待解決問題</span>
       <button type="button" data-action="open-attention"><b class="text-warning">${attentionCount}</b> 需注意</button>
     </div>
-    <p class="mobile-global-help">點案件可查看工作、問題和下一個期限。</p>
+    <p class="mobile-global-help">點案件可查看任務、問題和下一個期限。</p>
     <div class="mobile-project-paths">${projects.map(project => {
       const snapshot = getProjectSnapshot(project);
       const nodes = mobileProjectNodes(project);
@@ -1234,7 +1243,7 @@ function renderMobileOverview() {
         </summary>
         <div class="mobile-path-detail">
           <div class="mobile-path-facts">
-            <span><small>工作</small><b>${snapshot.completed}/${workspaceData[project.id].tasks.length} 完成</b></span>
+            <span><small>任務</small><b>${snapshot.completed}/${workspaceData[project.id].tasks.length} 完成</b></span>
             <span><small>問題</small><b class="${snapshot.openIssues.length ? "text-danger" : "text-success"}">${snapshot.openIssues.length} 未解</b></span>
             <span><small>案件期限</small><b>${escapeHTML(snapshot.deadline.display)}</b></span>
           </div>
@@ -1266,7 +1275,7 @@ function openClusterInspector(project, cluster) {
     <section class="inspector-section"><h3>同日紀錄</h3><p>請選擇要查看的紀錄。</p></section>
     <div class="attention-list cluster-list">${clusteredNodes.map(node => `
       <button class="attention-row cluster-row" type="button" data-node-id="${escapeHTML(node.id)}">
-        <span class="attention-kind">${node.type === "issue" ? "問題" : node.type === "task" ? "工作" : node.type === "decision" ? "決策" : "記錄"}</span>
+        <span class="attention-kind">${node.type === "issue" ? "問題" : node.type === "task" ? "任務" : node.type === "decision" ? "決策" : "記錄"}</span>
         <strong>${escapeHTML(node.label)}</strong>
         <small>${escapeHTML(node.date)} · 點擊查看完整紀錄</small>
       </button>`).join("")}</div>
@@ -1301,7 +1310,7 @@ function openInspector(nodeId) {
   inspectorContent.innerHTML = `
     <p class="inspector-project">${escapeHTML(project.name)} / ${snapshot.progress}%</p>
     <h2 class="inspector-title">${escapeHTML(node.label)}</h2>
-    <div class="inspector-meta"><span>${escapeHTML(node.date)}</span><span class="${node.type === "issue" ? "is-issue" : ""}">${node.type === "issue" ? "問題節點" : node.type === "decision" ? "決策節點" : node.type === "milestone" ? "里程碑" : "工作事件"}</span>${node.current ? "<span>目前位置</span>" : ""}</div>
+    <div class="inspector-meta"><span>${escapeHTML(node.date)}</span><span class="${node.type === "issue" ? "is-issue" : ""}">${node.type === "issue" ? "問題節點" : node.type === "decision" ? "決策節點" : node.type === "milestone" ? "里程碑" : "任務事件"}</span>${node.current ? "<span>目前位置</span>" : ""}</div>
     <section class="inspector-section"><h3>事件摘要</h3><p class="strong-copy">${escapeHTML(node.summary)}</p></section>
     <section class="inspector-section"><h3>辦理情形</h3><p>${escapeHTML(node.action)}</p></section>
     ${issueRecord ? `<section class="inspector-section"><h3>問題範圍</h3><p>${escapeHTML(issueContextLabel(workspaceData[project.id], issueRecord))}</p></section>` : ""}
@@ -1309,7 +1318,7 @@ function openInspector(nodeId) {
     <section class="inspector-section"><h3>${issueRecord?.resolution ? "處理結果" : "當時的決定"}</h3><p>${escapeHTML(nodeDecision)}</p></section>
     <section class="inspector-section"><h3>下一步</h3><p>${escapeHTML(nodeNext)}</p></section>
     <section class="inspector-section"><h3>相關資料</h3><p>${escapeHTML(node.evidence)}</p></section>
-    <div class="inspector-actions"><button type="button" data-focus-project="${project.id}">只看這個案件</button>${issueTask ? `<button type="button" data-open-project-tab="board" data-project-id="${project.id}" data-record-id="${escapeHTML(issueTask.id)}">相關工作</button>` : ""}${relatedEvidence.length ? `<button type="button" data-open-project-tab="files" data-project-id="${project.id}" data-record-id="${escapeHTML(relatedEvidence[0].id)}">相關資料 ${relatedEvidence.length}</button>` : ""}<button class="primary-action" type="button" ${issueRecord || decisionIssue ? `data-open-project-tab="records" data-project-id="${project.id}" data-record-id="${escapeHTML(issueRecord?.id || decisionIssue.id)}"` : taskRecord ? `data-open-project-tab="board" data-project-id="${project.id}" data-record-id="${escapeHTML(taskRecord.id)}"` : `data-open-project="${project.id}"`}>${issueRecord || decisionIssue ? "查看處理紀錄" : taskRecord ? "開啟這項工作" : "進入案件工作區"}</button></div>`;
+    <div class="inspector-actions"><button type="button" data-focus-project="${project.id}">只看這個案件</button>${issueTask ? `<button type="button" data-open-project-tab="board" data-project-id="${project.id}" data-record-id="${escapeHTML(issueTask.id)}">相關任務</button>` : ""}${relatedEvidence.length ? `<button type="button" data-open-project-tab="files" data-project-id="${project.id}" data-record-id="${escapeHTML(relatedEvidence[0].id)}">相關資料 ${relatedEvidence.length}</button>` : ""}<button class="primary-action" type="button" ${issueRecord || decisionIssue ? `data-open-project-tab="records" data-project-id="${project.id}" data-record-id="${escapeHTML(issueRecord?.id || decisionIssue.id)}"` : taskRecord ? `data-open-project-tab="board" data-project-id="${project.id}" data-record-id="${escapeHTML(taskRecord.id)}"` : `data-open-project="${project.id}"`}>${issueRecord || decisionIssue ? "查看處理紀錄" : taskRecord ? "開啟這項任務" : "進入案件工作區"}</button></div>`;
   inspector.classList.add("is-open");
   inspector.setAttribute("aria-hidden", "false");
   inspector.inert = false;
@@ -1370,7 +1379,7 @@ function getAttentionItems() {
       if (due.state === "overdue") { priority = 0; kind = "逾期"; }
       else if (["today", "soon"].includes(due.state)) { priority = 1; kind = "期限"; }
       else if (task.status === "review") { priority = reviewDue?.state === "overdue" ? 0 : 1; kind = reviewDue?.state === "overdue" ? "核對逾期" : "待核對"; }
-      else if (blockers.length) { priority = 1; kind = "等待前置工作完成"; }
+      else if (blockers.length) { priority = 1; kind = "等待前置任務完成"; }
       else if (task.priority === "high") { priority = 1; kind = "高優先"; }
       else if (task.status === "doing") { priority = 2; kind = "進行中"; }
       if (priority === null) return;
@@ -1402,7 +1411,7 @@ function openAttentionPanel() {
         <strong>${escapeHTML(item.title)}</strong>
         <small>${escapeHTML(project.name)} / ${escapeHTML(item.context)}</small>
       </button>`;
-    }).join("") || `<div class="empty-state">目前沒有待處理項目。可以從任一案件新增工作或問題。</div>`}</div>
+    }).join("") || `<div class="empty-state">目前沒有待處理項目。可以從任一案件新增任務或問題。</div>`}</div>
     <div class="inspector-actions"><button type="button" data-action="open-command">搜尋全部</button><button type="button" data-action="close-inspector">${uiState.surface === "project" ? "關閉" : "回到拓樸圖"}</button></div>`;
   inspector.classList.add("is-open");
   inspector.setAttribute("aria-hidden", "false");
@@ -1520,7 +1529,7 @@ function currentDateLabel() {
 }
 
 function kindLabel(kind) {
-  return kind === "issue" ? "問題" : kind === "decision" ? "決策" : kind === "task" ? "工作" : "紀錄";
+  return kind === "issue" ? "問題" : kind === "decision" ? "決策" : kind === "task" ? "任務" : "紀錄";
 }
 
 function getIssueTask(data, issue) {
@@ -1529,7 +1538,7 @@ function getIssueTask(data, issue) {
 
 function issueContextLabel(data, issue) {
   const task = getIssueTask(data, issue);
-  const source = task ? `工作：${task.title}` : "整體案件";
+  const source = task ? `任務：${task.title}` : "整體案件";
   const impact = issue?.impact === "project" ? "影響整體案件" : task ? "局部影響" : "整個案件的問題";
   return `${source} · ${impact}`;
 }
@@ -1537,7 +1546,7 @@ function issueContextLabel(data, issue) {
 function evidenceContextLabel(data, file) {
   if (file.linkedType === "task") {
     const task = data.tasks.find(item => item.id === file.linkedId);
-    return task ? `工作：${task.title}` : "原工作已不存在";
+    return task ? `任務：${task.title}` : "原任務已不存在";
   }
   if (file.linkedType === "issue") {
     const issue = data.issues.find(item => item.id === file.linkedId);
@@ -1573,7 +1582,7 @@ function createNextTaskFromRecord(data, { title, sourceIssueId = "", sourceDecis
   const task = {
     id: `task-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
     title: nextTitle,
-    detail: sourceDecisionId ? "依此決策安排的下一步。" : "由工作完成結果產生的下一步。",
+    detail: sourceDecisionId ? "依此決策安排的下一步。" : "由任務完成結果產生的下一步。",
     due: "未排定",
     dueTime: "",
     priority: "normal",
@@ -1700,13 +1709,13 @@ function renderProjectRoom() {
   const data = workspaceData[uiState.projectId];
   if (!project || !data) return;
   const projectNodes = getProjectNodes(project, true);
-  const currentNode = projectNodes.find(node => node.current) || projectNodes.filter(node => node.semanticMain).at(-1) || project.nodes.at(-1) || { label: "尚未新增工作", summary: "尚未新增工作", next: "新增這個目標需要的主要工作" };
+  const currentNode = projectNodes.find(node => node.current) || projectNodes.filter(node => node.semanticMain).at(-1) || project.nodes.at(-1) || { label: "尚未新增任務", summary: "尚未新增任務", next: "新增這個目標需要的主要任務" };
   const snapshot = getProjectSnapshot(project);
   setActiveMode(uiState.projectTab === "records" ? "issues" : "focus");
   const openIssues = snapshot.openIssues.length;
   const tabs = [
     ["overview", "現況", ""],
-    ["board", "工作板", data.tasks.filter(task => task.status !== "done").length],
+    ["board", "任務板", data.tasks.filter(task => task.status !== "done").length],
     ["records", "問題與決策", openIssues],
     ["files", "文件與連結", data.files.length],
     ["activity", "完整紀錄", data.activity.length]
@@ -1716,7 +1725,7 @@ function renderProjectRoom() {
     <div class="project-heading-main">
       <button class="project-back" type="button" data-action="leave-project" aria-label="返回案件列表">←</button>
       <div class="project-heading-copy">
-        <p class="project-breadcrumb">${uiState.view === "mine" ? "我的工作" : uiState.view === "list" ? "時間軸" : "拓樸圖"} / 案件工作區</p>
+        <p class="project-breadcrumb">${uiState.view === "mine" ? "我的任務" : uiState.view === "list" ? "時間軸" : "拓樸圖"} / 案件工作區</p>
         <h1 tabindex="-1">${escapeHTML(project.name)}</h1>
         <p>目前：${escapeHTML(snapshot.currentTask?.title || currentNode.label)} · 下一期限 ${escapeHTML(snapshot.deadline.display)}</p>
       </div>
@@ -1749,10 +1758,10 @@ function renderProjectOverview(project, data, currentNode) {
   return `<div class="project-surface">
     <div class="surface-heading">
       <div><h2>案件現況</h2><p></p></div>
-      <div class="surface-actions"><button class="secondary-action" type="button" data-project-tab="board">開啟工作板</button><button class="primary-action" type="button" data-action="open-capture" data-capture-kind="task">新增工作</button></div>
+      <div class="surface-actions"><button class="secondary-action" type="button" data-project-tab="board">開啟任務板</button><button class="primary-action" type="button" data-action="open-capture" data-capture-kind="task">新增任務</button></div>
     </div>
     <div class="metric-strip">
-      <div class="metric-cell"><strong>${data.tasks.length - completed}</strong><span>未完成工作</span></div>
+      <div class="metric-cell"><strong>${data.tasks.length - completed}</strong><span>未完成任務</span></div>
       <div class="metric-cell"><strong class="text-danger">${openIssues.length}</strong><span>待解決問題</span></div>
       <div class="metric-cell"><strong class="deadline-status" data-state="${deadline.state}">${escapeHTML(deadline.short)}</strong><span>${escapeHTML(deadline.display)}</span></div>
     </div>
@@ -1777,11 +1786,11 @@ function renderProjectBoard(project, data) {
   const deadline = getProjectDeadline(project);
   return `<div class="project-surface">
     <div class="surface-heading">
-      <div><h2>工作板</h2><p>拖曳卡片，或使用卡片下方選單移動。每次變更都會寫入紀錄。</p></div>
-      <div class="surface-actions"><button class="primary-action" type="button" data-action="open-capture" data-capture-kind="task">新增工作</button></div>
+      <div><h2>任務板</h2><p>拖曳卡片，或使用卡片下方選單移動。每次變更都會寫入紀錄。</p></div>
+      <div class="surface-actions"><button class="primary-action" type="button" data-action="open-capture" data-capture-kind="task">新增任務</button></div>
     </div>
     <div class="board-shell">
-      <div class="kanban-board" aria-label="${escapeHTML(project.name)} 工作板">
+      <div class="kanban-board" aria-label="${escapeHTML(project.name)} 任務板">
         ${boardColumns.map(column => {
           const tasks = data.tasks.filter(task => task.status === column.id);
           return `<section class="kanban-column" data-drop-status="${column.id}" style="--column-color:${column.color}">
@@ -1815,9 +1824,9 @@ function renderTaskCard(task, data) {
     <p>${escapeHTML(task.detail)}</p>
     ${relation ? `<div class="task-relation">${relation}</div>` : ""}
     ${completion}
-    ${dependencies.length ? `<div class="task-relation"><strong>${blockers.length ? `等待 ${blockers.length} 項前置工作` : "前置工作已完成"}</strong>${dependencies.map(item => `<button type="button" data-open-project-tab="board" data-project-id="${escapeHTML(uiState.projectId)}" data-record-id="${escapeHTML(item.id)}">${item.status === "done" ? "已完成" : "等待"} · ${escapeHTML(item.title)}</button>`).join("")}</div>` : ""}
+    ${dependencies.length ? `<div class="task-relation"><strong>${blockers.length ? `等待 ${blockers.length} 項前置任務` : "前置任務已完成"}</strong>${dependencies.map(item => `<button type="button" data-open-project-tab="board" data-project-id="${escapeHTML(uiState.projectId)}" data-record-id="${escapeHTML(item.id)}">${item.status === "done" ? "已完成" : "等待"} · ${escapeHTML(item.title)}</button>`).join("")}</div>` : ""}
     ${task.review?.person || task.review?.request ? `<div class="task-completion"><span>${task.status === "review" ? "等待確認" : "確認資訊"} · ${escapeHTML(task.review.person || "尚未指定")}</span><p>${escapeHTML(task.review.request || "尚未填寫確認內容")}</p>${task.review.expectedDate ? `<p>預計回覆 ${escapeHTML(formatDueValue(task.review.expectedDate))} · ${escapeHTML(getDueMeta(task.review.expectedDate, "", task.status === "done").short)}</p>` : ""}${task.review.reply ? `<p>最新回覆：${escapeHTML(task.review.reply)}</p>` : ""}</div>` : ""}
-    <button class="task-schedule" type="button" data-edit-work-flow="${escapeHTML(task.id)}">${task.status === "review" ? "更新確認／回覆" : "前置工作與確認設定"}</button>
+    <button class="task-schedule" type="button" data-edit-work-flow="${escapeHTML(task.id)}">${task.status === "review" ? "更新確認／回覆" : "前置任務與確認設定"}</button>
     <div class="task-due" data-state="${due.state}"><time>期限 ${escapeHTML(due.display)}</time><strong>${escapeHTML(due.short)}</strong></div>
     <div class="task-linked-state"><button type="button" ${openIssueCount ? `data-open-project-tab="records" data-project-id="${escapeHTML(uiState.projectId)}" data-record-id="${escapeHTML(openTaskIssues[0].id)}"` : `data-report-task-issue="${escapeHTML(task.id)}"`}>${openIssueCount ? `${openIssueCount} 個待解決問題` : "回報問題"}</button>${evidenceCount ? `<button type="button" data-open-project-tab="files" data-project-id="${escapeHTML(uiState.projectId)}" data-record-id="${escapeHTML(taskEvidence[0].id)}">${evidenceCount} 份資料</button>` : ""}<button type="button" data-add-evidence-for="${escapeHTML(task.id)}" data-evidence-kind="task">加入文件</button><button type="button" data-add-link-for="${escapeHTML(task.id)}" data-link-kind="task">新增連結</button></div>
     <div class="task-meta"><button class="task-schedule" type="button" data-edit-task-schedule="${escapeHTML(task.id)}">調整排程 · ${escapeHTML(priorityLabel(task.priority))}</button><label class="visually-hidden" for="move-${escapeHTML(task.id)}">移動 ${escapeHTML(task.title)}</label><select id="move-${escapeHTML(task.id)}" class="task-move" data-move-task="${escapeHTML(task.id)}">${boardColumns.map(column => `<option value="${column.id}" ${task.status === column.id ? "selected" : ""}>移到 ${column.label}</option>`).join("")}</select></div>
@@ -1863,8 +1872,8 @@ function renderRecordRow(item, { source = "activity", deletable = false, nested 
   const deleteAction = deletable ? `<button class="record-delete" type="button" data-delete-record="${escapeHTML(item.id)}" data-delete-kind="${escapeHTML(item.kind)}" data-delete-source="${source}" aria-label="刪除紀錄：${escapeHTML(item.title)}">刪除</button>` : "";
   const actions = stateAction || evidenceAction || deleteAction ? `<div class="record-actions">${stateAction}${evidenceAction}${deleteAction}</div>` : "";
   const resolution = item.resolution ? `<div class="record-resolution"><span>處理結果</span><p>${escapeHTML(item.resolution)}</p></div>` : "";
-  const context = item.context ? `<span class="record-context">${escapeHTML(item.context)}</span>${item.taskId ? `<button type="button" class="record-state" data-open-project-tab="board" data-project-id="${escapeHTML(uiState.projectId)}" data-record-id="${escapeHTML(item.taskId)}">回到所屬工作 ↗</button>` : ""}` : "";
-  const nextTask = item.nextTaskTitle ? `<div class="record-next-task"><span>已建立下一步工作</span><p>${escapeHTML(item.nextTaskTitle)}</p></div>` : "";
+  const context = item.context ? `<span class="record-context">${escapeHTML(item.context)}</span>${item.taskId ? `<button type="button" class="record-state" data-open-project-tab="board" data-project-id="${escapeHTML(uiState.projectId)}" data-record-id="${escapeHTML(item.taskId)}">回到所屬任務 ↗</button>` : ""}` : "";
+  const nextTask = item.nextTaskTitle ? `<div class="record-next-task"><span>已建立下一步任務</span><p>${escapeHTML(item.nextTaskTitle)}</p></div>` : "";
   const recordId = source === "record" ? ` id="record-${escapeHTML(item.id)}" data-record-target="${escapeHTML(item.id)}"` : "";
   return `<article class="record-row ${nested ? "is-nested" : ""}" data-kind="${escapeHTML(item.kind)}"${recordId}><time datetime="${escapeHTML(normalizeDateValue(item.date, seedYear))}">${escapeHTML(displayDateValue(item.date))}</time><span class="record-kind">${kindLabel(item.kind)}</span><div class="record-copy"><strong>${escapeHTML(item.title)}</strong>${context}<p>${escapeHTML(item.detail)}${item.next ? ` 下一步：${escapeHTML(item.next)}` : ""}</p>${nextTask}${resolution}${actions}</div></article>`;
 }
@@ -1891,8 +1900,8 @@ function renderProjectFiles(data) {
 
 function renderProjectActivity(data) {
   return `<div class="project-surface">
-    <div class="surface-heading"><div><h2>完整紀錄</h2><p>依日期查看工作進度、問題、決策和文件。</p></div><div class="surface-actions"><button class="primary-action" type="button" data-action="open-capture" data-capture-kind="note">新增進度紀錄</button></div></div>
-    <div class="record-list">${data.activity.map(item => renderRecordRow(item, { source: "activity", deletable: /^activity-(issue|decision|note)-\d+$/.test(item.id) })).join("") || `<div class="empty-state">尚無工作紀錄</div>`}</div>
+    <div class="surface-heading"><div><h2>完整紀錄</h2><p>依日期查看任務進度、問題、決策和文件。</p></div><div class="surface-actions"><button class="primary-action" type="button" data-action="open-capture" data-capture-kind="note">新增進度紀錄</button></div></div>
+    <div class="record-list">${data.activity.map(item => renderRecordRow(item, { source: "activity", deletable: /^activity-(issue|decision|note)-\d+$/.test(item.id) })).join("") || `<div class="empty-state">尚無任務紀錄</div>`}</div>
   </div>`;
 }
 
@@ -1907,6 +1916,7 @@ function deleteRecord(kind, recordId, source) {
   const projectId = uiState.projectId;
   const data = workspaceData[projectId];
   if (!data) return;
+  const before = takeSnapshot();
   const backup = {
     tasks: data.tasks.map(task => ({ ...task })),
     issues: [...data.issues],
@@ -1957,18 +1967,19 @@ function deleteRecord(kind, recordId, source) {
   if (kind === "decision") data.tasks.forEach(task => { if (task.sourceDecisionId === linkedRecordId) task.sourceDecisionId = ""; });
   const removedRecordIds = new Set([linkedRecordId, ...cascadedDecisionIds]);
   data.timeline = data.timeline.filter(node => !removedRecordIds.has(node.linkedRecordId));
-  saveWorkspaceData();
+  if (!commitOrRollback(before)) return;
   refreshProjectDataSurface(projectId);
   showToast(`已刪除「${record.title}」${cascadedDecisionIds.length ? `與 ${cascadedDecisionIds.length} 筆連結決策` : ""}`, {
     label: "復原",
     run: () => {
+      const kept = { tasks: data.tasks, issues: data.issues, decisions: data.decisions, files: data.files, activity: data.activity, timeline: data.timeline };
       data.tasks = backup.tasks;
       data.issues = backup.issues;
       data.decisions = backup.decisions;
       data.files = backup.files;
       data.activity = backup.activity;
       data.timeline = backup.timeline;
-      saveWorkspaceData();
+      if (!saveWorkspaceData()) { Object.assign(data, kept); refreshProjectDataSurface(); return; } // keep the backup intact for another try
       refreshProjectDataSurface(projectId);
       showToast("已復原刪除的紀錄");
     }
@@ -1976,7 +1987,7 @@ function deleteRecord(kind, recordId, source) {
 }
 
 function getTaskBlockers(data, task) {
-  return (Array.isArray(task.dependsOn) ? task.dependsOn : []).map(id => data.tasks.find(item => item.id === id) || { id, title: "找不到的前置工作", status: "missing" }).filter(item => item.status !== "done");
+  return (Array.isArray(task.dependsOn) ? task.dependsOn : []).map(id => data.tasks.find(item => item.id === id) || { id, title: "找不到的前置任務", status: "missing" }).filter(item => item.status !== "done");
 }
 
 function dependencyReaches(data, startId, targetId, visited = new Set()) {
@@ -2001,7 +2012,7 @@ function openWorkFlowDialog(taskId, intent = "edit") {
   document.querySelector("#work-dependency-section").hidden = intent === "review";
   document.querySelector("#work-dependency-section").open = intent !== "review";
   document.querySelector("#work-dependency-count").textContent = (task.dependsOn || []).length ? `${task.dependsOn.length} 項已關聯` : "未設定";
-  document.querySelector("#work-flow-title").textContent = intent === "review" ? "送出待確認" : "工作關係與確認";
+  document.querySelector("#work-flow-title").textContent = intent === "review" ? "送出待確認" : "任務關係與確認";
   document.querySelector("#work-flow-context").textContent = task.title;
   document.querySelector("#work-flow-error").textContent = "";
   const linkedIds = new Set(task.dependsOn || []);
@@ -2009,11 +2020,11 @@ function openWorkFlowDialog(taskId, intent = "edit") {
   const candidates = data.tasks.filter(item => item.id !== task.id && item.status !== "done" && !dependencyReaches(data, item.id, task.id) && (task.status === "queue" || linkedIds.has(item.id)));
   document.querySelector("#work-dependencies").innerHTML =
     (satisfied.length ? `<div class="field-help">已滿足的前置關係：${satisfied.map(item => escapeHTML(item.title)).join("、")}</div>` : "") +
-    (candidates.map(item => `<label class="work-dependency-option"><input type="checkbox" name="dependency" value="${escapeHTML(item.id)}" ${linkedIds.has(item.id) ? "checked" : ""} /><span>${escapeHTML(item.title)}<small>${linkedIds.has(item.id) ? "正在等待" : "設為開始前必須完成的工作"}</small></span></label>`).join("") || `<p class="field-help">${task.status === "done" ? "此工作已完成，無需新增前置工作。" : task.status !== "queue" ? "此工作已開始，這裡僅顯示已建立的前置關係。" : "目前沒有可新增的前置工作。"}</p>`);
+    (candidates.map(item => `<label class="work-dependency-option"><input type="checkbox" name="dependency" value="${escapeHTML(item.id)}" ${linkedIds.has(item.id) ? "checked" : ""} /><span>${escapeHTML(item.title)}<small>${linkedIds.has(item.id) ? "正在等待" : "設為開始前必須完成的任務"}</small></span></label>`).join("") || `<p class="field-help">${task.status === "done" ? "此任務已完成，無需新增前置任務。" : task.status !== "queue" ? "此任務已開始，這裡僅顯示已建立的前置關係。" : "目前沒有可新增的前置任務。"}</p>`);
   for (const [field, key] of [["reviewPerson", "person"], ["reviewRequest", "request"], ["reviewDate", "expectedDate"], ["reviewReply", "reply"]]) workFlowForm.elements[field].value = task.review?.[key] || "";
   workFlowForm.elements.reviewPerson.required = intent === "review" || task.status === "review";
   workFlowForm.elements.reviewRequest.required = intent === "review" || task.status === "review";
-  workFlowForm.querySelector('[type="submit"]').textContent = intent === "review" ? "送至待確認" : "儲存工作流程";
+  workFlowForm.querySelector('[type="submit"]').textContent = intent === "review" ? "送至待確認" : "儲存任務流程";
   workFlowDialog.showModal();
 }
 
@@ -2035,7 +2046,7 @@ workFlowForm.addEventListener("submit", event => {
   }
   const blockers = getTaskBlockers(data, { dependsOn });
   if (blockers.length && (task.status !== "queue" || workFlowIntent === "review")) {
-    error.textContent = "這項工作已開始，不能加入尚未完成的前置工作。請先移回待處理。";
+    error.textContent = "這項任務已開始，不能加入尚未完成的前置任務。請先移回待處理。";
     return;
   }
   const review = { person: String(form.get("reviewPerson") || "").trim(), request: String(form.get("reviewRequest") || "").trim(), expectedDate: normalizeDateValue(form.get("reviewDate") || ""), reply: String(form.get("reviewReply") || "").trim(), updatedAt: new Date().toISOString() };
@@ -2056,11 +2067,11 @@ workFlowForm.addEventListener("submit", event => {
     delete task.review.confirmedAt;
     delete task.review.result;
   }
-  data.activity.unshift({ id: `activity-flow-${Date.now()}`, kind: "task", title: `${workFlowIntent === "review" ? "送出待確認" : "更新工作流程"}：${task.title}`, detail: `前置工作：${dependsOn.map(id => data.tasks.find(item => item.id === id).title).join("、") || "無"}${review.person ? ` / 確認對象：${review.person}` : ""}${review.request ? ` / 確認內容：${review.request}` : ""}${review.reply ? ` / 最新回覆：${review.reply}` : ""}`, date: currentDateLabel() });
+  data.activity.unshift({ id: `activity-flow-${Date.now()}`, kind: "task", title: `${workFlowIntent === "review" ? "送出待確認" : "更新任務流程"}：${task.title}`, detail: `前置任務：${dependsOn.map(id => data.tasks.find(item => item.id === id).title).join("、") || "無"}${review.person ? ` / 確認對象：${review.person}` : ""}${review.request ? ` / 確認內容：${review.request}` : ""}${review.reply ? ` / 最新回覆：${review.reply}` : ""}`, date: currentDateLabel() });
   if (!saveWorkspaceData()) return; // keep the form open: the change was not stored
   workFlowDialog.close();
   refreshProjectDataSurface();
-  showToast(workFlowIntent === "review" ? "已送至待確認並保留確認內容" : "工作流程已更新");
+  showToast(workFlowIntent === "review" ? "已送至待確認並保留確認內容" : "任務流程已更新");
 });
 
 function moveTask(taskId, nextStatus) {
@@ -2070,12 +2081,12 @@ function moveTask(taskId, nextStatus) {
   if (!task || !column || task.status === nextStatus) return;
   if (task.status === "done" && data.tasks.some(item => item.status === "done" && dependencyReaches(data, item.id, task.id) && item.id !== task.id)) {
     renderProjectRoom();
-    showToast("已有完成的後續工作依賴此項，請先重新開啟後續工作");
+    showToast("已有完成的後續任務依賴此項，請先重新開啟後續任務");
     return;
   }
   if (nextStatus !== "queue" && getTaskBlockers(data, task).length) {
     renderProjectRoom();
-    showToast("前置工作尚未完成，請先完成前置工作");
+    showToast("前置任務尚未完成，請先完成前置任務");
     return;
   }
   if (nextStatus === "review") return openWorkFlowDialog(taskId, "review");
@@ -2083,6 +2094,7 @@ function moveTask(taskId, nextStatus) {
     if (uiState.surface === "project") renderProjectRoom();
     return openTaskCompletionDialog(taskId);
   }
+  const before = takeSnapshot();
   const wasCompleted = task.status === "done";
   task.status = nextStatus;
   if (wasCompleted) {
@@ -2090,8 +2102,8 @@ function moveTask(taskId, nextStatus) {
     task.completionNote = "";
     task.completedAt = "";
   }
-  data.activity.unshift({ id: `activity-${Date.now()}`, kind: "task", title: `${wasCompleted ? "重新開啟工作" : "移動工作"}：${task.title}`, detail: `工作已移至「${column.label}」。`, date: currentDateLabel() });
-  saveWorkspaceData();
+  data.activity.unshift({ id: `activity-${Date.now()}`, kind: "task", title: `${wasCompleted ? "重新開啟任務" : "移動任務"}：${task.title}`, detail: `任務已移至「${column.label}」。`, date: currentDateLabel() });
+  if (!commitOrRollback(before)) return;
   refreshProjectDataSurface();
   showToast(`已移至「${column.label}」`);
 }
@@ -2101,22 +2113,22 @@ function openTaskCompletionDialog(taskId) {
   const task = data?.tasks.find(item => item.id === taskId);
   if (!task) return;
   if (getTaskBlockers(data, task).length) {
-    showToast("前置工作尚未完成，不能驗收這項工作");
+    showToast("前置任務尚未完成，不能驗收這項任務");
     return;
   }
   const openIssues = data.issues.filter(issue => issue.taskId === taskId && issue.status === "open");
   if (openIssues.length) {
     openProjectRoom(uiState.projectId, "records", true, openIssues[0].id);
-    showToast(`這項工作仍有 ${openIssues.length} 個待解決問題，請先處理未結問題`);
+    showToast(`這項任務仍有 ${openIssues.length} 個待解決問題，請先處理未結問題`);
     return;
   }
   captureFlow = { mode: "complete-task", issueId: null, taskId };
   captureForm.reset();
   captureForm.elements.kind.value = "task";
   configureCaptureForm("task");
-  captureKicker.textContent = "確認工作";
-  captureDialogTitle.textContent = "確認工作完成";
-  captureIntro.textContent = "確認後，工作會移至「已完成」。";
+  captureKicker.textContent = "確認任務";
+  captureDialogTitle.textContent = "確認任務完成";
+  captureIntro.textContent = "確認後，任務會移至「已完成」。";
   captureContext.hidden = false;
   captureContext.innerHTML = `<strong>${escapeHTML(task.title)}</strong><span>${escapeHTML(task.detail)}</span>`;
   captureTitleField.hidden = true;
@@ -2128,13 +2140,13 @@ function openTaskCompletionDialog(taskId) {
   captureFollowupField.hidden = false;
   captureForm.elements.followup.disabled = false;
   captureFollowupLabel.textContent = "後續事項（選填）";
-  captureForm.elements.followup.placeholder = "若仍有後續工作，可在這裡寫下並建立工作";
-  captureFollowupHelp.textContent = "勾選「建立後續工作」後，可在工作板繼續追蹤。";
+  captureForm.elements.followup.placeholder = "若仍有後續任務，可在這裡寫下並建立任務";
+  captureFollowupHelp.textContent = "勾選「建立後續任務」後，可在任務板繼續追蹤。";
   captureNextTaskField.hidden = false;
   captureCreateTask.disabled = false;
   captureTaskFields.hidden = true;
   captureTaskFields.querySelectorAll("input, select").forEach(control => { control.disabled = true; });
-  captureSubmit.textContent = "完成工作";
+  captureSubmit.textContent = "完成任務";
   if (typeof captureDialog.showModal === "function") captureDialog.showModal();
   else captureDialog.setAttribute("open", "");
   requestAnimationFrame(() => captureForm.elements.detail.focus());
@@ -2145,9 +2157,10 @@ function toggleIssue(issueId) {
   const issue = data?.issues.find(item => item.id === issueId);
   if (!issue) return;
   if (issue.status === "open") return openIssueResolutionDialog(issueId);
+  const before = takeSnapshot();
   issue.status = "open";
   data.activity.unshift({ id: `activity-${Date.now()}`, kind: "issue", title: `重新開啟：${issue.title}`, detail: issue.resolution || issue.detail, date: currentDateLabel() });
-  saveWorkspaceData();
+  if (!commitOrRollback(before)) return;
   refreshProjectDataSurface();
   showToast("問題已重新開啟");
 }
@@ -2162,13 +2175,14 @@ function addEvidenceFiles(files) {
   const data = workspaceData[uiState.projectId];
   if (!data || !files.length) return;
   const { linkedType, linkedId } = resolveEvidenceTarget(data, evidenceTarget);
+  const before = takeSnapshot();
   [...files].forEach((file, index) => {
     const evidence = { id: `file-${Date.now()}-${index}`, name: file.name, size: formatFileSize(file.size), date: currentDateLabel(), source: "local", linkedType, linkedId };
     data.files.push(evidence);
     data.activity.unshift({ id: `activity-file-${Date.now()}-${index}`, evidenceId: evidence.id, kind: "note", title: `加入資料：${file.name}`, detail: `${evidenceContextLabel(data, evidence)} / 已建立本機文件索引，大小 ${formatFileSize(file.size)}。`, date: currentDateLabel() });
   });
   evidenceTarget = { kind: "project", id: null };
-  saveWorkspaceData();
+  if (!commitOrRollback(before)) return;
   refreshProjectDataSurface();
   showToast(`已加入 ${files.length} 份文件索引`);
 }
@@ -2210,18 +2224,20 @@ function deleteEvidence(evidenceId) {
   const data = workspaceData[uiState.projectId];
   const evidence = data?.files.find(file => file.id === evidenceId);
   if (!data || !evidence) return;
+  const before = takeSnapshot();
   const backupFiles = [...data.files];
   const backupActivity = [...data.activity];
   data.files = data.files.filter(file => file.id !== evidenceId);
   data.activity = data.activity.filter(item => item.evidenceId !== evidenceId);
-  saveWorkspaceData();
+  if (!commitOrRollback(before)) return;
   refreshProjectDataSurface();
   showToast(`已移除「${evidence.name}」`, {
     label: "復原",
     run: () => {
+      const kept = { files: data.files, activity: data.activity };
       data.files = backupFiles;
       data.activity = backupActivity;
-      saveWorkspaceData();
+      if (!saveWorkspaceData()) { Object.assign(data, kept); refreshProjectDataSurface(); return; }
       refreshProjectDataSurface();
       showToast("已復原移除的資料");
     }
@@ -2244,7 +2260,7 @@ function populateDecisionIssues(preferredIssueId = "", preferredTaskId = "") {
 function populateIssueSources(preferredTaskId = "") {
   const data = workspaceData[uiState.projectId];
   const tasks = data?.tasks || [];
-  captureIssueSource.innerHTML = `<option value="project">整體案件</option>${tasks.map(task => `<option value="task:${escapeHTML(task.id)}">工作 · ${escapeHTML(task.title)}</option>`).join("")}`;
+  captureIssueSource.innerHTML = `<option value="project">整體案件</option>${tasks.map(task => `<option value="task:${escapeHTML(task.id)}">任務 · ${escapeHTML(task.title)}</option>`).join("")}`;
   captureIssueSource.value = tasks.some(task => task.id === preferredTaskId) ? `task:${preferredTaskId}` : "project";
   syncIssueImpactToSource();
 }
@@ -2407,9 +2423,9 @@ function closeScheduleDialog() {
 
 function getCommandCatalog() {
   const commands = [
-    { kind: "說明", title: "工作用語辭典", detail: "查詢工作台的用詞、舊稱與例子", action: "glossary" },
-    { kind: "指令", title: "查看優先處理", detail: "查看各案待解決問題、逾期工作與近期截止事項", action: "attention" },
-    { kind: "資料", title: "匯出本機備份", detail: "下載工作板、問題、決策與紀錄的 JSON 備份", action: "export" },
+    { kind: "說明", title: "任務用語辭典", detail: "查詢工作台的用詞、舊稱與例子", action: "glossary" },
+    { kind: "指令", title: "查看優先處理", detail: "查看各案待解決問題、逾期任務與近期截止事項", action: "attention" },
+    { kind: "資料", title: "匯出本機備份", detail: "下載任務板、問題、決策與紀錄的 JSON 備份", action: "export" },
     { kind: "資料", title: "匯入本機備份", detail: "從先前匯出的 JSON 還原案件資料", action: "import" }
   ];
   topologyProjects.forEach(project => {
@@ -2419,7 +2435,7 @@ function getCommandCatalog() {
     getProjectNodes(project, true).filter(node => node.type !== "cluster").forEach(node => commands.push({ kind: node.type === "issue" ? "問題節點" : "節點", title: node.label, detail: `${project.name} / ${node.date}`, nodeId: node.id }));
     workspaceData[project.id].tasks.forEach(task => {
       const due = getDueMeta(task.due, task.dueTime, task.status === "done");
-      commands.push({ kind: "工作", title: task.title, detail: `${project.name} / ${boardColumns.find(column => column.id === task.status)?.label || task.status} / ${due.display} · ${due.short}`, projectId: project.id, tab: "board", recordId: task.id });
+      commands.push({ kind: "任務", title: task.title, detail: `${project.name} / ${boardColumns.find(column => column.id === task.status)?.label || task.status} / ${due.display} · ${due.short}`, projectId: project.id, tab: "board", recordId: task.id });
     });
     workspaceData[project.id].issues.forEach(issue => commands.push({ kind: issue.status === "open" ? "待解決問題" : "已解決問題", title: issue.title, detail: `${project.name} / ${issueContextLabel(workspaceData[project.id], issue)}`, projectId: project.id, tab: "records", recordId: issue.id }));
     workspaceData[project.id].files.forEach(file => commands.push({ kind: file.source === "link" ? "外部連結" : "資料", title: file.name, detail: `${project.name} / ${evidenceContextLabel(workspaceData[project.id], file)}${file.note ? ` / ${file.note}` : ""}${file.url ? ` / ${file.url}` : ""}`, projectId: project.id, tab: "files", recordId: file.id }));
@@ -2440,7 +2456,7 @@ function renderCommandResults(query = "") {
   commandResults.innerHTML = visibleCommandItems.length ? visibleCommandItems.map((item, index) => `
     <button class="command-result ${index === uiState.commandSelection ? "is-selected" : ""}" type="button" data-command-index="${index}">
       <span>${escapeHTML(item.kind)}</span><strong>${escapeHTML(item.title)}</strong><small>${escapeHTML(item.detail)}</small>
-    </button>`).join("") : `<div class="command-empty"><strong>沒有符合的結果</strong><span>可以改用案件、工作、問題、資料名稱或網址搜尋。</span></div>`;
+    </button>`).join("") : `<div class="command-empty"><strong>沒有符合的結果</strong><span>可以改用案件、任務、問題、資料名稱或網址搜尋。</span></div>`;
   const selectedResult = commandResults.querySelector(".is-selected");
   if (selectedResult) {
     const containerRect = commandResults.getBoundingClientRect();
@@ -2501,6 +2517,7 @@ async function importWorkspaceBackup(file) {
     const parsed = JSON.parse(await file.text());
     const incoming = parsed.workspaceData || parsed;
     let imported = 0;
+    const before = takeSnapshot();
     topologyProjects.forEach(project => {
       const candidate = incoming?.[project.id];
       if (!candidate || !["tasks", "issues", "decisions", "files", "activity"].every(key => Array.isArray(candidate[key]))) return;
@@ -2508,7 +2525,7 @@ async function importWorkspaceBackup(file) {
       imported += 1;
     });
     if (!imported) throw new Error("No compatible project data");
-    saveWorkspaceData();
+    if (!commitOrRollback(before)) return;
     refreshProjectDataSurface();
     showToast(`已還原 ${imported} 個案件的本機資料`);
   } catch (error) {
@@ -2711,7 +2728,7 @@ document.addEventListener("drop", event => {
   const column = event.target.closest("[data-drop-status]");
   if (!column) return;
   event.preventDefault();
-  moveTask(event.dataTransfer.getData("text/plain"), column.dataset.dropStatus);
+  (window.boardGestureMove || moveTask)(event.dataTransfer.getData("text/plain"), column.dataset.dropStatus);
 });
 
 evidenceInput.addEventListener("change", () => {
@@ -2812,11 +2829,11 @@ captureForm.addEventListener("submit", event => {
     const task = data.tasks.find(item => item.id === captureFlow.taskId);
     if (!task || !detail) return;
     if (getTaskBlockers(data, task).length || data.issues.some(issue => issue.taskId === task.id && issue.status === "open")) {
-      showToast("工作仍有未完成前置或待解決問題，無法完成");
+      showToast("任務仍有未完成前置或待解決問題，無法完成");
       return;
     }
     if (createTask && !followup) {
-      showToast("請先填寫下一步，才能建立工作");
+      showToast("請先填寫下一步，才能建立任務");
       captureForm.elements.followup.focus();
       return;
     }
@@ -2828,14 +2845,14 @@ captureForm.addEventListener("submit", event => {
     data.activity.unshift({
       id: `activity-complete-${task.id}-${Date.now()}`,
       kind: "task",
-      title: `完成工作：${task.title}`,
+      title: `完成任務：${task.title}`,
       detail: `${detail}${nextTask ? ` / 已建立下一步：${nextTask.title}` : followup ? ` / 後續：${followup}` : ""}`,
       date: currentDateLabel()
     });
     if (!saveWorkspaceData()) return; // keep the form open: the change was not stored
     closeCaptureDialog();
     refreshProjectDataSurface();
-    showToast(nextTask ? "工作已完成，下一步已進入工作板" : "工作已完成並保留驗收結果");
+    showToast(nextTask ? "任務已完成，下一步已進入任務板" : "任務已完成並保留驗收結果");
     return;
   }
 
@@ -2843,7 +2860,7 @@ captureForm.addEventListener("submit", event => {
     const issue = data.issues.find(item => item.id === captureFlow.issueId);
     if (!issue || !detail) return;
     if (createTask && !followup) {
-      showToast("請先填寫後續事項，才能建立工作");
+      showToast("請先填寫後續事項，才能建立任務");
       captureForm.elements.followup.focus();
       return;
     }
@@ -2862,7 +2879,7 @@ captureForm.addEventListener("submit", event => {
       kind: "issue",
       taskId: issue.taskId || "",
       title: `解決問題：${issue.title}`,
-      detail: `${detail}${followup ? ` / 後續：${followup}` : ""}${nextTask ? " / 已建立下一步工作" : ""}`,
+      detail: `${detail}${followup ? ` / 後續：${followup}` : ""}${nextTask ? " / 已建立下一步任務" : ""}`,
       date: currentDateLabel()
     };
     data.activity.unshift(resolutionEntry);
@@ -2870,13 +2887,13 @@ captureForm.addEventListener("submit", event => {
     if (!saveWorkspaceData()) return; // keep the form open: the change was not stored
     closeCaptureDialog();
     refreshProjectDataSurface();
-    showToast(nextTask ? "問題已關閉，下一步已進入工作板" : "已保留處理結果並關閉問題");
+    showToast(nextTask ? "問題已關閉，下一步已進入任務板" : "已保留處理結果並關閉問題");
     return;
   }
 
   if (!title) return;
   if (kind === "decision" && createTask && !followup) {
-    showToast("請先填寫下一步，才能建立工作");
+    showToast("請先填寫下一步，才能建立任務");
     captureForm.elements.followup.focus();
     return;
   }
@@ -2910,7 +2927,7 @@ captureForm.addEventListener("submit", event => {
   const issueContext = kind === "issue" ? issueContextLabel(data, timelineRecord) : "";
   const activityDetail = kind === "task"
     ? `${detail || "尚未補充說明"} / ${formatDueValue(dueDate, dueTime)} / ${priorityLabel(priority)}`
-    : `${linkedIssue ? `回應問題：${linkedIssue.title} / ` : issueContext ? `${issueContext} / ` : ""}${detail || "已新增紀錄。"}${followup ? ` / 下一步：${followup}` : ""}${kind === "decision" && timelineRecord?.nextTaskId ? " / 已建立下一步工作" : ""}`;
+    : `${linkedIssue ? `回應問題：${linkedIssue.title} / ` : issueContext ? `${issueContext} / ` : ""}${detail || "已新增紀錄。"}${followup ? ` / 下一步：${followup}` : ""}${kind === "decision" && timelineRecord?.nextTaskId ? " / 已建立下一步任務" : ""}`;
   const activityTaskId = kind === "issue" ? timelineRecord.taskId : linkedIssue?.taskId || "";
   const entry = { id: `activity-${id}`, kind, title, detail: activityDetail, date, taskId: activityTaskId };
   data.activity.unshift(entry);
@@ -2968,7 +2985,7 @@ scheduleForm.addEventListener("submit", event => {
     data.activity.unshift({
       id: `activity-task-time-${Date.now()}`,
       kind: "task",
-      title: `調整工作期限：${task.title}`,
+      title: `調整任務期限：${task.title}`,
       detail: `${formatDueValue(dueDate, dueTime)} · ${priorityLabel(priority)}`,
       date
     });
@@ -2977,7 +2994,7 @@ scheduleForm.addEventListener("submit", event => {
   if (!saveWorkspaceData()) return; // keep the form open: the change was not stored
   closeScheduleDialog();
   refreshProjectDataSurface();
-  showToast(scope === "project" ? "案件期限已更新" : "工作期限已更新");
+  showToast(scope === "project" ? "案件期限已更新" : "任務期限已更新");
 });
 
 // The canvas owns its gestures; the surrounding reading/forms keep native zoom.

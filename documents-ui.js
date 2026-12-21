@@ -8,7 +8,7 @@
   let selectedId = "", term = "", historyMode = "document", handler, busy = false, previousFocus;
   let libraryContext = {}, pendingIntakeContext = null;
   const contextLabel = () => libraryContext.kind === "task" ? workspaceData[libraryContext.projectId]?.tasks.find(task => task.id === libraryContext.id)?.title : libraryContext.projectId ? getProject(libraryContext.projectId)?.name : "";
-  const addLabel = () => libraryContext.kind === "task" ? "＋ 加入此工作" : libraryContext.projectId ? "＋ 加入此案件" : "＋ 加入文件";
+  const addLabel = () => libraryContext.kind === "task" ? "＋ 加入此任務" : libraryContext.projectId ? "＋ 加入此案件" : "＋ 加入文件";
   const button = (title, action, id = "", extra = "") => `<button type="button" class="d-action" data-doc-action="${action}" data-document="${e(id)}" ${extra}>${title}</button>`;
   const field = (label, name, value = "", type = "text") => `<label>${label}${type === "textarea" ? `<textarea name="${name}" rows="3">${e(value)}</textarea>` : `<input name="${name}" type="${type}" value="${e(value)}">`}</label>`;
   const val = (values, name) => String(values.get(name) || "").trim();
@@ -69,7 +69,7 @@
   function open(id = "") { selectedId = id; if (!library.open) { libraryContext = workspaceManager.fileContext(); library.innerHTML = ""; library.showModal(); } render(); if (id) { library.querySelector(".docs-detail").scrollTop = 0; const title = library.querySelector(".docs-title h2"); title.setAttribute("tabindex", "-1"); title.focus({ preventScroll: true }); } else library.querySelector(matchMedia("(pointer: coarse)").matches ? ".docs-header h2" : "[data-doc-search]")?.focus({ preventScroll: true }); }
   library.addEventListener("input", event => { if (event.target.matches("[data-doc-search]")) { term = event.target.value; renderList(); } });
   async function intake(files, context = { ...libraryContext }) {
-    try { const result = await workspaceManager.storeFiles([...files], context); selectedId = result[0]?.documentId || result[0]?.id || selectedId; render(); showToast(context.kind === "task" ? "文件已加入工作並存入文件庫" : context.projectId ? "文件已加入案件並存入文件庫" : "文件已儲存，相同內容會沿用既有檔案"); }
+    try { const result = await workspaceManager.storeFiles([...files], context); selectedId = result[0]?.documentId || result[0]?.id || selectedId; render(); showToast(context.kind === "task" ? "文件已加入任務並存入文件庫" : context.projectId ? "文件已加入案件並存入文件庫" : "文件已儲存，相同內容會沿用既有檔案"); }
     catch (error) { showToast(error.message); }
   }
   input.addEventListener("change", () => { const files = [...input.files]; input.value = ""; const context = pendingIntakeContext || { ...libraryContext }; pendingIntakeContext = null; if (files.length) intake(files, context); });
@@ -79,7 +79,7 @@
   function choose(projectId, taskId = "") {
     const data = workspaceData[projectId]; if (!data) return;
     const existing = id => data.files.some(file => file.documentId === id && (!taskId || file.workIds.includes(taskId)));
-    showForm("從文件庫加入", `${e(getProject(projectId).name)}${taskId ? ` / ${e(data.tasks.find(t => t.id === taskId)?.title || "")}` : ""}。加入後，這項工作或案件就能開啟同一份文件。`, `<label>搜尋文件<input type="search" data-doc-pick-search placeholder="名稱、對象或日期"></label><div class="docs-picker">${documentLibrary.documents.filter(doc => !doc.archived).map(doc => `<label class="d-check" data-doc-match="${e(searchText(doc))}"><input type="checkbox" name="documents" value="${e(doc.id)}" ${existing(doc.id) ? "checked disabled" : ""}><span>${e(doc.name)}<small>${e(doc.subject || usageText(doc))}${existing(doc.id) ? " · 已選用" : ""}</small></span></label>`).join("") || `<p class="d-help">文件庫還沒有資料，可以直接加入檔案。</p>`}</div>`, "加入選用文件", values => model.mutate(() => values.getAll("documents").forEach(id => model.link(id, projectId, taskId))));
+    showForm("從文件庫加入", `${e(getProject(projectId).name)}${taskId ? ` / ${e(data.tasks.find(t => t.id === taskId)?.title || "")}` : ""}。加入後，這項任務或案件就能開啟同一份文件。`, `<label>搜尋文件<input type="search" data-doc-pick-search placeholder="名稱、對象或日期"></label><div class="docs-picker">${documentLibrary.documents.filter(doc => !doc.archived).map(doc => `<label class="d-check" data-doc-match="${e(searchText(doc))}"><input type="checkbox" name="documents" value="${e(doc.id)}" ${existing(doc.id) ? "checked disabled" : ""}><span>${e(doc.name)}<small>${e(doc.subject || usageText(doc))}${existing(doc.id) ? " · 已選用" : ""}</small></span></label>`).join("") || `<p class="d-help">文件庫還沒有資料，可以直接加入檔案。</p>`}</div>`, "加入選用文件", values => model.mutate(() => values.getAll("documents").forEach(id => model.link(id, projectId, taskId))));
   }
   modal.addEventListener("input", event => { if (event.target.matches("[data-doc-pick-search]")) modal.querySelectorAll("[data-doc-match]").forEach(row => { row.hidden = !row.dataset.docMatch.includes(event.target.value.trim().toLowerCase()); }); });
   function update(doc) {
@@ -192,7 +192,7 @@
   deleteEvidence = function(fileId) {
     const projectId = uiState.projectId, data = workspaceData[projectId], file = data?.files.find(item => item.id === fileId);
     if (!file) return;
-    if (data.tasks.some(task => workUsesFile(task, fileId))) return showToast("清單、工作結果或提交紀錄仍使用這份資料");
+    if (data.tasks.some(task => workUsesFile(task, fileId))) return showToast("清單、任務結果或提交紀錄仍使用這份資料");
     try {
       const position = data.files.indexOf(file), docId = file.documentId;
       model.mutate(() => { data.files.splice(position, 1); model.event(model.find(docId), "unlinked", { projectId, note: "移出案件，文件與歷史仍保留" }); });

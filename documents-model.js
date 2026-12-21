@@ -73,7 +73,7 @@
     const issue = issueId ? data.issues.find(item => item.id === issueId) : null;
     if (issueId && !issue) throw new Error("問題已不存在");
     taskId ||= issue?.taskId || "";
-    if (taskId && !data.tasks.some(task => task.id === taskId)) throw new Error("工作已不存在");
+    if (taskId && !data.tasks.some(task => task.id === taskId)) throw new Error("任務已不存在");
     let file = data.files.find(item => item.documentId === documentId);
     const added = !file || taskId && !file.workIds.includes(taskId) || issueId && !file.issueIds?.includes(issueId);
     if (!file) {
@@ -116,7 +116,7 @@
           const file = data.files.find(file => file.id === ref.fileId);
           const doc = file && find(file.documentId);
           if (!doc || !doc.versions.some(version => version.id === ref.versionId)) continue;
-          const base = { projectId, taskId: task.id, requestId: request.id, roundId: round.id, versionId: ref.versionId, person: round.person || request.person || "", channel: "工作協作紀錄", actor: round.actor || "未記錄", recordedAt: round.recordedAt || (request.direction === "inbound" ? round.repliedAt || "" : round.recordedAt || "") };
+          const base = { projectId, taskId: task.id, requestId: request.id, roundId: round.id, versionId: ref.versionId, person: round.person || request.person || "", channel: "任務協作紀錄", actor: round.actor || "未記錄", recordedAt: round.recordedAt || (request.direction === "inbound" ? round.repliedAt || "" : round.recordedAt || "") };
           const inbound = request.direction === "inbound";
           const derived = (type, values) => {
             if (type === "receipt_confirmed") {
@@ -164,9 +164,11 @@
       let version = current(doc);
       const changed = version?.sha256 !== body.sha256;
       if (changed) {
+        const previous = version, followsFile = !created && previous && doc.name === previous.name; // a name the person chose by hand is kept
         version = { id: uid("version"), name: body.name, blobId: body.id, size: body.size, type: body.type, sha256: body.sha256, date: context.date || localISODate(), createdAt: new Date().toISOString(), source: "stored", note: context.note || "" };
         doc.versions.push(version); doc.currentVersionId = version.id;
         Object.assign(doc, { source: "stored", url: "", size: formatFileSize(body.size), date: version.date });
+        if (followsFile) doc.name = body.name; // display the current version's file name; earlier versions keep theirs
       }
       doc.aliases = [...new Set([...(doc.aliases || []), body.name])];
       event(doc, context.eventType || (created ? "added" : changed ? "updated" : "reused"), { quiet: Boolean(context.quiet), date: context.date || localISODate(), versionId: version.id, person: context.person || "", channel: context.channel || "", note: context.note || (changed ? "" : "內容與目前版本相同，沿用已存內容"), originalName: body.name, projectId: context.projectId || "", taskId: context.kind === "task" ? context.id || "" : context.kind === "issue" ? data?.issues.find(issue => issue.id === context.id)?.taskId || "" : "", issueId: context.kind === "issue" ? context.id : "" });

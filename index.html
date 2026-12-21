@@ -26,7 +26,7 @@
         </div>
 
         <div class="view-switch" aria-label="主要檢視">
-          <button class="view-switch__button" type="button" data-view="mine">我的工作</button>
+          <button class="view-switch__button" type="button" data-view="mine">我的任務</button>
           <button class="view-switch__button is-active" type="button" data-view="map" aria-pressed="true">拓樸圖</button>
           <button class="view-switch__button" type="button" data-view="list" aria-pressed="false">時間軸</button>
         </div>
@@ -64,7 +64,7 @@
         <section id="map-view" class="map-region" aria-label="拓樸圖">
           <div class="map-legend" aria-label="節點圖例">
             <span><i class="legend-mark event"></i>進度紀錄</span>
-            <span><i class="legend-mark task"></i>工作</span>
+            <span><i class="legend-mark task"></i>任務</span>
             <span><i class="legend-mark decision"></i>決策</span>
             <span><i class="legend-mark issue"></i>問題</span>
             <span><i class="legend-mark current"></i>目前位置</span>
@@ -127,12 +127,12 @@
 
         <fieldset id="capture-issue-source-field" class="capture-link-field" hidden>
           <legend>問題歸屬</legend>
-          <label for="capture-issue-source">所屬工作或案件
+          <label for="capture-issue-source">所屬任務或案件
             <select id="capture-issue-source" name="issueSource" aria-describedby="capture-issue-source-help"></select>
           </label>
           <label for="capture-issue-impact">影響範圍
             <select id="capture-issue-impact" name="issueImpact">
-              <option value="local">只影響這項工作</option>
+              <option value="local">只影響這項任務</option>
               <option value="project">影響整個案件</option>
             </select>
           </label>
@@ -157,12 +157,12 @@
         </div>
 
         <div id="capture-next-task-field" class="capture-toggle-field" hidden>
-          <label for="capture-create-task"><input id="capture-create-task" name="createTask" type="checkbox" />建立後續工作</label>
-          <p class="field-help">新增的工作會列入「待處理」，並連回這筆紀錄。</p>
+          <label for="capture-create-task"><input id="capture-create-task" name="createTask" type="checkbox" />建立後續任務</label>
+          <p class="field-help">新增的任務會列入「待處理」，並連回這筆紀錄。</p>
         </div>
 
         <fieldset id="capture-task-fields" class="schedule-fields">
-          <legend>工作期限與優先順序</legend>
+          <legend>任務期限與優先順序</legend>
           <div class="schedule-grid">
             <label for="capture-due-date">截止日期
               <input id="capture-due-date" name="dueDate" type="date" />
@@ -178,7 +178,7 @@
               </select>
             </label>
           </div>
-          <p class="field-help">設有期限的工作會在到期前提醒。</p>
+          <p class="field-help">設有期限的任務會在到期前提醒。</p>
         </fieldset>
 
         <div class="dialog-actions">
@@ -190,10 +190,10 @@
 
     <dialog id="work-flow-dialog" class="capture-dialog" aria-labelledby="work-flow-title">
       <form id="work-flow-form">
-        <div class="dialog-heading"><div><p class="mono">工作進度</p><h2 id="work-flow-title">工作關係與確認</h2></div><button type="button" class="dialog-close" data-action="close-work-flow">關閉</button></div>
+        <div class="dialog-heading"><div><p class="mono">任務進度</p><h2 id="work-flow-title">任務關係與確認</h2></div><button type="button" class="dialog-close" data-action="close-work-flow">關閉</button></div>
         <input type="hidden" name="taskId" />
         <p id="work-flow-context" class="field-help"></p>
-        <details id="work-dependency-section" class="work-flow-section"><summary>前置工作 <span id="work-dependency-count"></span></summary><p class="field-help">全部完成後才能開始、送確認或完成這項工作。</p><div id="work-dependencies"></div></details>
+        <details id="work-dependency-section" class="work-flow-section"><summary>前置任務 <span id="work-dependency-count"></span></summary><p class="field-help">全部完成後才能開始、送確認或完成這項任務。</p><div id="work-dependencies"></div></details>
         <div class="work-review-grid">
           <label class="work-flow-field" for="review-person">確認對象<input id="review-person" name="reviewPerson" maxlength="100" placeholder="客戶窗口、法務或自己" /></label>
           <label class="work-flow-field" for="review-date">預計回覆日 <small>選填</small><input id="review-date" name="reviewDate" type="date" /></label>
@@ -201,7 +201,7 @@
         <label class="work-flow-field" for="review-request">確認事項<textarea id="review-request" name="reviewRequest" rows="3" maxlength="2000" placeholder="交付內容、檢查項目或需要對方決定的事項"></textarea></label>
         <label class="work-flow-field" for="review-reply">最新回覆／確認結果 <small>選填</small><textarea id="review-reply" name="reviewReply" rows="2" maxlength="2000" placeholder="收到回覆後，在這裡更新"></textarea></label>
         <p id="work-flow-error" class="text-danger" role="alert"></p>
-        <div class="dialog-actions"><button type="button" data-action="close-work-flow">取消</button><button class="primary-action" type="submit">儲存工作流程</button></div>
+        <div class="dialog-actions"><button type="button" data-action="close-work-flow">取消</button><button class="primary-action" type="submit">儲存任務流程</button></div>
       </form>
     </dialog>
 
@@ -295,8 +295,8 @@
           </div>
           <button class="dialog-close" type="button" data-action="close-command" aria-label="關閉搜尋與指令">關閉</button>
         </div>
-        <label class="visually-hidden" for="command-input">搜尋案件、工作、問題或文件</label>
-        <input id="command-input" class="command-input" type="search" autocomplete="off" placeholder="輸入案件、工作、問題或資料…" />
+        <label class="visually-hidden" for="command-input">搜尋案件、任務、問題或文件</label>
+        <input id="command-input" class="command-input" type="search" autocomplete="off" placeholder="輸入案件、任務、問題或資料…" />
         <div id="command-results" class="command-results" aria-live="polite"></div>
         <div class="command-hints"><span><kbd>↑</kbd><kbd>↓</kbd> 選擇</span><span><kbd>Enter</kbd> 開啟</span><span><kbd>Esc</kbd> 關閉</span></div>
       </div>

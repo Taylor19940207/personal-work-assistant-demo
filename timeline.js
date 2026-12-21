@@ -34,8 +34,8 @@ const workTimeline = (() => {
     for (const task of focus ? [focus] : data.tasks) {
       const put = (value, kind, title, note, target) => add(task, value, kind, title, note, target);
       const active = task.status !== "done";
-      if (active) put(task.due, "plan", task.title, "工作期限");
-      else put(task.completedAt, "actual", "工作已完成", task.completionNote);
+      if (active) put(task.due, "plan", task.title, "任務期限");
+      else put(task.completedAt, "actual", "任務已完成", task.completionNote);
       if (data.lifecycle !== "completed" && data.lifecycle !== "archived" && ["doing","review"].includes(task.status)) {
         const waiting = task.requests.filter(r => ["waiting","revise","checking"].includes(r.state));
         const detail = waiting.map(r => (r.state === "checking" ? "待核對" : r.state === "revise" && r.direction !== "inbound" ? "需修改" : "等候") + " · " + [r.person, r.title].filter(Boolean).join(" · "));
@@ -80,12 +80,12 @@ const workTimeline = (() => {
         put(r.repliedAt, r.state === "revise" ? "issue" : "actual", r.state === "revise" ? "退回修改" : "已回覆", r.reply);
         if (r.state === "closed") put(r.closedAt, "actual", "未等回覆，直接結案", r.closeReason);
       }
-      if (task.listOutput) put(task.listOutput.at, "actual", "已交回工作結果", task.listOutput.note, {refs:task.listOutput.refs});
+      if (task.listOutput) put(task.listOutput.at, "actual", "已交回任務結果", task.listOutput.note, {refs:task.listOutput.refs});
       for (const step of task.checklist) if (!step.done) put(step.due, "plan", step.title, "預計處理日", {step:true});
       for (const h of task.history) {
         if (!h.title) continue;
         const previousCompletion=h.title.endsWith("→ 已完成") && (!task.completedAt || dayOf(h.at || h.date)!==dayOf(task.completedAt));
-        if (previousCompletion || ["工作紀錄","更新現況","完成步驟","重新開啟步驟","設定指派","改派工作"].includes(h.title) || h.title.startsWith("跟進「") || h.title.includes(" → ") && !h.title.endsWith("已完成"))
+        if (previousCompletion || ["任務紀錄","工作紀錄","更新現況","完成子任務","重新開啟子任務","完成步驟","重新開啟步驟","設定指派","改派任務","改派工作"].includes(h.title) || h.title.startsWith("跟進「") || h.title.includes(" → ") && !h.title.endsWith("已完成"))
           put(h.at || h.date, "actual", h.title, h.detail);
       }
     }
@@ -130,7 +130,7 @@ const workTimeline = (() => {
     if (scope === "all") {
       for (const project of projects) rows.push({name:project.name, sub:workspaceData[project.id].goal.title, project, events:byLane.get(project) || []});
     } else if (focus) {
-      for (const [name,kinds] of [["工作進度",["actual","issue"]],["目前狀態",["current"]],["預定事項",["plan"]]]) {
+      for (const [name,kinds] of [["任務進度",["actual","issue"]],["目前狀態",["current"]],["預定事項",["plan"]]]) {
         const group = events.filter(ev => kinds.includes(ev.kind));
         if (group.length) rows.push({name,project:p,events:group});
       }
@@ -176,14 +176,14 @@ const workTimeline = (() => {
   }
   function caption(ev, showWork = true) {
     if (ev.route === "appointment") return [ev.time, ev.title].filter(Boolean).join(" ");
-    if (ev.step) return "待辦 · " + ev.title;
+    if (ev.step) return "子任務 · " + ev.title;
     return showWork && ev.kind === "current" && ev.task ? ev.task.title : ev.title;
   }
   function chart(meta, targetEvent) {
     const {scope,focus,rows,events,today,key} = meta;
     const state = states.get(key) || {mode:"all",anchor:today,selected:null};
     states.set(key,state);
-    const title = focus ? "工作時間軸" : scope === "all" ? "全局時間軸" : "案件時間軸";
+    const title = focus ? "任務時間軸" : scope === "all" ? "全局時間軸" : "案件時間軸";
     if (!events.length) return '<h3>'+title+'</h3><p class="chron-empty">尚無已記錄的進度或預定日期。</p>';
     let start = today, end = today;
     for (const ev of events) { start = Math.min(start,ev.day); end = Math.max(end,ev.day); }
@@ -230,9 +230,10 @@ const workTimeline = (() => {
         const eventKey = e(JSON.stringify([ev.project.id, work?.id, ev.day, ev.kind, ev.item, ev.issue, ev.record, ev.title]));
         const attrs = `data-project="${e(ev.project.id)}" data-work="${e(work?.id || "")}"`;
         const controls = [];
-        if (work && !focus) controls.push(`<button type="button" data-delivery-action="open" ${attrs}>開啟「${e(work.title)}」工作</button>`);
+        if (work && !focus) controls.push(`<button type="button" data-delivery-action="open" ${attrs}>開啟「${e(work.title)}」任務</button>`);
         if (!work && scope === "all") controls.push(`<button type="button" data-open-project="${e(ev.project.id)}">開啟「${e(ev.project.name)}」案件</button>`);
         if (ev.delivery && ev.kind === "plan" && scope !== "all") controls.push('<button type="button" data-action="open-project-schedule">調整交付日</button>');
+        if (ev.delivery && ev.kind === "plan" && scope !== "all" && window.deliveryModel?.readyToDeliver(workspaceData[ev.project.id])) controls.push(`<button type="button" data-delivery-action="accept-goal" data-project="${e(ev.project.id)}">記錄對外交付</button>`);
         if (ev.route === "appointment") controls.push(`<button type="button" data-delivery-action="appointment" ${attrs} data-item="${e(ev.item)}">編輯行程</button>`);
         if (ev.route === "open-milestone") controls.push(`<button type="button" data-delivery-action="timeline-edit-date" ${attrs} data-item="${e(ev.item)}">編輯日期</button>`);
         if (ev.route === "open-request") controls.push(`<button type="button" data-delivery-action="open-request" ${attrs} data-item="${e(ev.item)}">查看往來紀錄</button>`);
@@ -278,7 +279,7 @@ const workTimeline = (() => {
         const selected = selection?.i === i && selection.row === index;
         return `<button type="button" class="chron-node" style="grid-column:${i+1} / span ${room};--room:${room}" data-chron-bin="${i}" data-chron-row="${index}" aria-label="${e(name)}" aria-expanded="${selected}">${branches}${more}</button>`;
       }).join("");
-      const parentLabel = row.parent ? '<small class="chron-parent">' + e(row.parent.title) + '的子工作</small>' : "";
+      const parentLabel = row.parent ? '<small class="chron-parent">' + e(row.parent.title) + '的子任務</small>' : "";
       const text = parentLabel + '<strong>' + e(row.name) + '</strong>' + (row.sub ? '<small>'+e(row.sub)+'</small>' : '');
       const route=scope==="all" ? 'data-open-project="'+e(row.project.id)+'"' : row.task ? 'data-delivery-action="open" data-work="'+e(row.task.id)+'" data-project="'+e(row.project.id)+'"' : "";
       const color=/^#[0-9a-f]{6}$/i.test(row.project.color) ? row.project.color : "#83e8d3";

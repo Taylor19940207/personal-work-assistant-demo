@@ -75,7 +75,7 @@
     const data = workspaceData[id]; if (!data || data.lifecycle === "archived") return;
     transact(() => {
       data.archivedFrom = data.lifecycle; data.lifecycle = "archived"; data.archivedAt = new Date().toISOString();
-      activity(data, "封存案件", "移出日常總覽與優先清單；工作、問題與附件保留。");
+      activity(data, "封存案件", "移出日常總覽與優先清單；任務、問題與附件保留。");
     });
     if (uiState.focusProjectId === id) uiState.focusProjectId = null;
   }
@@ -203,7 +203,7 @@
     context.kind ||= evidenceTarget.kind || "project"; context.id ||= evidenceTarget.id;
     if (!selected.length) return;
     showToast(`正在儲存 ${selected.length} 份附件…`);
-    try { await storeFiles(selected, context); showToast(context.kind === "task" ? `已加入此工作，${selected.length} 份文件已存入文件庫` : `已加入此案件，${selected.length} 份文件已存入文件庫`); }
+    try { await storeFiles(selected, context); showToast(context.kind === "task" ? `已加入此任務，${selected.length} 份文件已存入文件庫` : `已加入此案件，${selected.length} 份文件已存入文件庫`); }
     catch (error) { showToast(error.message); }
     evidenceTarget = { kind: "project", id: null };
   };
@@ -240,7 +240,7 @@
     const work = data?.tasks.find(work=>work.id===uiState.focusRecordId);
     const source = trigger?.closest(".docs-library") ? "文件庫" :
       [getProject(uiState.projectId)?.name,trigger?.dataset.previewContext || work?.title].filter(Boolean).join(" / ");
-    const back = (trigger?.closest(".rl-list") || trigger?.closest(".d-dialog")?.querySelector('[name="rowState"]')) ? "回到清單項目" : trigger?.closest(".d-work-detail") ? "回到工作" : "關閉預覽";
+    const back = (trigger?.closest(".rl-list") || trigger?.closest(".d-dialog")?.querySelector('[name="rowState"]')) ? "回到清單項目" : trigger?.closest(".d-work-detail") ? "回到任務" : "關閉預覽";
     const preview = document.createElement("dialog");
     preview.className = "w-file-preview";
     preview.setAttribute("aria-labelledby","file-preview-name");
@@ -275,7 +275,7 @@
     const version = documentModel.current(file);
     const consumers = (file.workIds || []).map(id => data.tasks.find(task => task.id === id)?.title).filter(Boolean);
     const submitted = data.tasks.some(task => workUsesFile(task, file.id));
-    return `<article class="${compact ? "d-evidence" : "evidence-item"}" data-record-target="${e(file.id)}"><div class="w-file-identity"><button type="button" class="d-context-link" data-doc-action="select" data-document="${e(file.documentId)}"><strong>${e(file.name)}</strong><small>查看文件履歷 ↗</small></button><small>${e(file.size || "來源資料")} · ${file.versions.length} 個版本 · ${consumers.length ? e(consumers.join("、")) : e(evidenceContextLabel(data, file))}</small></div><div class="w-file-actions">${fileActions(file, version)}<button type="button" class="d-action" data-workspace-action="file-version" data-file="${e(file.id)}">更新文件</button><button type="button" class="d-action" data-doc-action="provide" data-document="${e(file.documentId)}">提供文件</button>${!compact && !submitted ? `<button type="button" class="d-action" data-delete-evidence="${e(file.id)}">移出此案件</button>` : ""}</div>${file.versions.length > 1 ? `<details><summary>查看 ${file.versions.length} 個版本</summary>${file.versions.map((item, index) => `<div class="w-version"><span>v${index + 1} · ${e(item.name)}<small>${e(item.date || "")} ${e(item.note || "")}</small></span><div class="w-file-actions">${fileActions(file, item)}</div></div>`).join("")}</details>` : ""}${submitted && !compact ? `<small>清單、工作結果或提交紀錄仍使用這份資料</small>` : ""}</article>`;
+    return `<article class="${compact ? "d-evidence" : "evidence-item"}" data-record-target="${e(file.id)}"><div class="w-file-identity"><button type="button" class="d-context-link" data-doc-action="select" data-document="${e(file.documentId)}"><strong>${e(file.name)}</strong><small>查看文件履歷 ↗</small></button><small>${e(file.size || "來源資料")} · ${file.versions.length} 個版本 · ${consumers.length ? e(consumers.join("、")) : e(evidenceContextLabel(data, file))}</small></div><div class="w-file-actions">${fileActions(file, version)}<button type="button" class="d-action" data-workspace-action="file-version" data-file="${e(file.id)}">更新文件</button><button type="button" class="d-action" data-doc-action="provide" data-document="${e(file.documentId)}">提供文件</button>${!compact && !submitted ? `<button type="button" class="d-action" data-delete-evidence="${e(file.id)}">移出此案件</button>` : ""}</div>${file.versions.length > 1 ? `<details><summary>查看 ${file.versions.length} 個版本</summary>${file.versions.map((item, index) => `<div class="w-version"><span>v${index + 1} · ${e(item.name)}<small>${e(item.date || "")} ${e(item.note || "")}</small></span><div class="w-file-actions">${fileActions(file, item)}</div></div>`).join("")}</details>` : ""}${submitted && !compact ? `<small>清單、任務結果或提交紀錄仍使用這份資料</small>` : ""}</article>`;
   }
   renderEvidenceItem = (file, data) => renderFile(file, data);
   renderProjectFiles = function(data) {
@@ -324,7 +324,7 @@
       documentModel.hydrate({ [project.id]: imported[project.id] }, library);
       deliveryModel.normalize(imported[project.id]);
       const data = imported[project.id];
-      if (new Set(data.tasks.map(task => task.id)).size !== data.tasks.length || new Set(data.files.map(item => item.id)).size !== data.files.length) throw new Error(`案件「${project.name}」有重複工作或附件識別碼`);
+      if (new Set(data.tasks.map(task => task.id)).size !== data.tasks.length || new Set(data.files.map(item => item.id)).size !== data.files.length) throw new Error(`案件「${project.name}」有重複任務或附件識別碼`);
     }
     if (!projects.length && !library.documents.length) throw new Error("備份內沒有可還原的案件或文件");
     const records = [], seen = new Set();
@@ -496,7 +496,7 @@
     const samplePage = location.protocol === "file:" && !location.pathname.includes("/dist/") ? "./dist/examples.html" : "./examples.html";
     const projects = topologyProjects.filter(project => (workspaceData[project.id].lifecycle === "archived") === archived);
     display("案件與備份", "",
-      `<div class="w-manager-tools">${button("＋ 建立案件", "new-project")}${window.exampleWorkspace ? '<a class="d-action" href="./index.html">回我的工作區</a>' : '<a class="d-action" href="'+samplePage+'" target="_blank" rel="noopener">查看範例案件 ↗</a>'}${button(`目前案件 ${getPortfolioProjects().length}`, "active", `aria-pressed="${!archived}"`)}${button(`已封存 ${topologyProjects.length - getPortfolioProjects().length}`, "archived", `aria-pressed="${archived}"`)}</div><label>搜尋案件<input type="search" data-project-search placeholder="案件名稱或交付目標" autocomplete="off"></label><div class="w-project-list">${projects.map(project => `<div class="w-project-row" data-search="${e(`${project.name} ${workspaceData[project.id].goal.title || ""}`.toLowerCase())}"><button type="button" class="d-work-link" data-workspace-action="open-project" data-project="${e(project.id)}"><strong>${e(project.name)}</strong><small>${e(workspaceData[project.id].goal.title || project.name)} · ${e(getProjectSnapshot(project).state)}</small></button>${button(archived ? "還原" : "管理", archived ? "restore-project" : "manage-project", `data-project="${e(project.id)}"`)}</div>`).join("") || `<p class="d-help">${archived ? "沒有已封存案件" : "目前沒有未封存案件，可建立新案或從封存區還原。"}</p>`}<p class="d-help" data-project-search-empty hidden>查無符合的案件，請更換關鍵字。</p></div><p><a class="d-action" href="./glossary.html" target="_blank" rel="noopener">工作用語辭典 ↗</a></p><section class="w-backup"><h3>完整備份</h3><p class="d-help">備份包含案件、文件庫、各版原檔和文件履歷。外部連結只備份網址。</p><div class="d-actions">${button("匯出完整備份", "export")}${button("從備份匯入", "import")}${localStorage.getItem(undoKey) ? button("復原上次還原", "undo-import") : ""}</div><p class="d-help">資料存放在目前裝置的這個瀏覽器。清除瀏覽器資料前，請先匯出備份。</p></section>`);
+      `<div class="w-manager-tools">${button("＋ 建立案件", "new-project")}${window.exampleWorkspace ? '<a class="d-action" href="./index.html">回我的工作區</a>' : '<a class="d-action" href="'+samplePage+'" target="_blank" rel="noopener">查看範例案件 ↗</a>'}${button(`目前案件 ${getPortfolioProjects().length}`, "active", `aria-pressed="${!archived}"`)}${button(`已封存 ${topologyProjects.length - getPortfolioProjects().length}`, "archived", `aria-pressed="${archived}"`)}</div><label>搜尋案件<input type="search" data-project-search placeholder="案件名稱或交付目標" autocomplete="off"></label><div class="w-project-list">${projects.map(project => `<div class="w-project-row" data-search="${e(`${project.name} ${workspaceData[project.id].goal.title || ""}`.toLowerCase())}"><button type="button" class="d-work-link" data-workspace-action="open-project" data-project="${e(project.id)}"><strong>${e(project.name)}</strong><small>${e(workspaceData[project.id].goal.title || project.name)} · ${e(getProjectSnapshot(project).state)}</small></button>${button(archived ? "還原" : "管理", archived ? "restore-project" : "manage-project", `data-project="${e(project.id)}"`)}</div>`).join("") || `<p class="d-help">${archived ? "沒有已封存案件" : "目前沒有未封存案件，可建立新案或從封存區還原。"}</p>`}<p class="d-help" data-project-search-empty hidden>查無符合的案件，請更換關鍵字。</p></div><p><a class="d-action" href="./glossary.html" target="_blank" rel="noopener">任務用語辭典 ↗</a></p><section class="w-backup"><h3>完整備份</h3><p class="d-help">備份包含案件、文件庫、各版原檔和文件履歷。外部連結只備份網址。</p><div class="d-actions">${button("匯出完整備份", "export")}${button("從備份匯入", "import")}${localStorage.getItem(undoKey) ? button("復原上次還原", "undo-import") : ""}</div><p class="d-help">資料存放在目前裝置的這個瀏覽器。清除瀏覽器資料前，請先匯出備份。</p></section>`);
   }
   dialog.addEventListener("input", event => {
     if (!event.target.matches("[data-project-search]")) return;
@@ -508,7 +508,7 @@
   function manageProject(id) {
     const project = getProject(id), data = workspaceData[id]; if (!project || !data) return;
     display("管理案件", "修改案件名稱，或調整封存狀態。",
-      field("案件名稱", "name", project.name, "text", true) + `<div class="w-lifecycle"><p class="d-help">${data.lifecycle === "archived" ? "此案件已封存，還原後會回到封存前的狀態。" : "封存後，案件會自日常工作清單移至封存區。"}</p>${button(data.lifecycle === "archived" ? "還原案件" : "封存案件", data.lifecycle === "archived" ? "restore-project" : "archive-project", `data-project="${e(id)}"`)}</div>`, "儲存名稱", values => {
+      field("案件名稱", "name", project.name, "text", true) + `<div class="w-lifecycle"><p class="d-help">${data.lifecycle === "archived" ? "此案件已封存，還原後會回到封存前的狀態。" : "封存後，案件會自日常清單移至封存區。"}</p>${button(data.lifecycle === "archived" ? "還原案件" : "封存案件", data.lifecycle === "archived" ? "restore-project" : "archive-project", `data-project="${e(id)}"`)}</div>`, "儲存名稱", values => {
         const previous = renameProject(id, value(values, "name"));
         showToast("案件名稱已更新", { label: "復原改名", run: () => { renameProject(id, previous); showToast("已復原案件名稱"); } });
       });
@@ -519,7 +519,7 @@
       const prepared = await prepareImport(file);
       const conflicts = prepared.projects.filter(project => getProject(project.id)).length;
       display("還原備份", `已檢查 ${prepared.projects.length} 個案件與 ${prepared.records.length} 個附件版本。${conflicts ? `其中 ${conflicts} 個案件與目前資料相同。` : ""}`,
-        `<ul class="w-import-list">${prepared.projects.map(project => `<li>${e(project.name)} · ${prepared.workspaceData[project.id].tasks.length} 項工作</li>`).join("")}</ul><label>相同案件如何處理<select name="mode"><option value="copy">新增副本，保留目前案件</option><option value="replace">還原原案件，取代相同案件的目前資料</option></select></label><p class="d-help">未出現在備份中的案件會保留。還原原案件也會還原共用文件的目前版本，所有引用案件都會看到變更；既有的額外版本與履歷保留。還原前會保存整個工作區的復原點。</p>`, "確認還原", async values => {
+        `<ul class="w-import-list">${prepared.projects.map(project => `<li>${e(project.name)} · ${prepared.workspaceData[project.id].tasks.length} 項任務</li>`).join("")}</ul><label>相同案件如何處理<select name="mode"><option value="copy">新增副本，保留目前案件</option><option value="replace">還原原案件，取代相同案件的目前資料</option></select></label><p class="d-help">未出現在備份中的案件會保留。還原原案件也會還原共用文件的目前版本，所有引用案件都會看到變更；既有的額外版本與履歷保留。還原前會保存整個工作區的復原點。</p>`, "確認還原", async values => {
           const ids = await applyImport(prepared, value(values, "mode"));
           openProjectRoom(ids[0], "overview"); showToast(`已還原 ${ids.length} 個案件與附件`, { label: "復原", run: () => { try { undoImport(); showToast("已回到還原前的資料"); } catch (error) { showToast(error.message); } } });
         });
@@ -575,10 +575,9 @@
       if (section) {
         section.dataset.workSection = "files";
         const files = data.files.filter(file => file.workIds?.includes(work.id) || file.linkedType === "task" && file.linkedId === work.id);
-        section.innerHTML = `<div class="d-section-title"><h3>工作文件</h3><button type="button" class="d-action primary-action evidence-drop" title="選擇或拖入檔案" data-workspace-action="upload-task" data-work="${e(work.id)}" data-evidence-kind="task" data-evidence-id="${e(work.id)}">加入文件</button></div>
-          ${files.map(file => `${renderFile(file, data, true)}<button type="button" class="d-action" data-delivery-action="unlink" data-work="${e(work.id)}" data-item="${e(file.id)}">從這項工作移除</button>`).join("")}`;
-        const extra = projectRoomContent.querySelector(".d-other-tools .d-actions");
-        extra.insertAdjacentHTML("beforeend",`<button type="button" class="d-action" data-doc-action="choose" data-work="${e(work.id)}">從文件庫加入</button><button type="button" class="d-action" data-workspace-action="link-task" data-work="${e(work.id)}">加入連結</button>`);
+        section.innerHTML = `<div class="d-section-title"><h3>任務文件</h3><button type="button" class="d-action primary-action evidence-drop" title="選擇或拖入檔案" data-workspace-action="upload-task" data-work="${e(work.id)}" data-evidence-kind="task" data-evidence-id="${e(work.id)}">加入文件</button></div>
+          ${files.map(file => `${renderFile(file, data, true)}<button type="button" class="d-action" data-delivery-action="unlink" data-work="${e(work.id)}" data-item="${e(file.id)}">從這項任務移除</button>`).join("")}`;
+        section.insertAdjacentHTML("beforeend",`<details class="d-file-more"><summary>從文件庫或連結加入</summary><div class="d-actions"><button type="button" class="d-action" data-doc-action="choose" data-work="${e(work.id)}">從文件庫加入</button><button type="button" class="d-action" data-workspace-action="link-task" data-work="${e(work.id)}">加入連結</button></div></details>`);
       }
       // Submission history opens its pinned version, not today's current version.
       projectRoomContent.querySelectorAll(".d-request").forEach(card => {
