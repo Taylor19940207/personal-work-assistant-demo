@@ -58,6 +58,13 @@
   .m-case-works .d-project-link { font-size: 13px; padding: 10px 0; margin: 0; border: 0; min-height: 44px; color: var(--signal); }
   .d-tree-row { padding: 10px 0; }
   .d-tree-row > .d-action { flex: 0 0 44px; min-width: 44px; min-height: 44px; }
+  .d-tree-row .d-work-link { min-height: 44px; display: flex; flex-direction: column; justify-content: center; }
+  .d-tree-check-hit, .d-tree-dot { flex: 0 0 44px; width: 44px; min-height: 44px; }
+  .d-tree-check { width: 24px; height: 24px; }
+  .d-tree-row { gap: 6px; }
+  .d-tree-row > .d-status { font-size: 11px; }
+  .d-row-tools { gap: 2px; }
+  .d-row-add, .d-row-remove { min-height: 44px !important; padding: 4px 8px !important; }
   .project-room { display: block; min-height: calc(100dvh - var(--m-bar-height)); overflow: visible; }
   .project-room-header { display: flex; min-height: 0; align-items: center; flex-wrap: wrap; gap: 0 10px; padding: 4px 12px; }
   .project-heading-main { flex: 1; min-width: 0; }

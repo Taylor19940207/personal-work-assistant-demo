@@ -39,7 +39,7 @@
       list(submit,"社勞士提供的清單（示例）","社勞士",items);
       items[0].sourceId=certificate.id;
       items[1].refs=[await document(permit,submit,"A社_最終候選_02.txt","申請資料草稿，簽署人待確認")];items[1].state="checking";
-      submit.checklist.push({id:id(),title:"致電確認簽署人",done:false});items[1].stepId=submit.checklist[0].id;
+      const call={...work("致電確認簽署人"),status:"queue",parentId:submit.id,due:"",dueTime:"",detail:"",owner:"",criteria:""};permit.tasks.push(call);items[1].stepId=call.id;
       items[2].sourceId=report.id;
       report.listOutput={id:id(),at:new Date().toISOString(),note:"會計師交回正式報告",refs:[await document(permit,report,"RPT_07.txt","正式交回的監察報告示例")]};
       await document(permit,report,"計算底稿.txt","這是底稿，未被選為交回結果");

@@ -33,6 +33,14 @@
 .d-tree-item .d-tree-item { margin-left: 20px; padding-left: 12px; border-left: 1px solid var(--line); }
 .d-tree-row { display: flex; align-items: center; gap: 14px; padding: 18px 0; border-bottom: 1px solid var(--line); }
 .d-tree-row > .d-action { flex: 0 0 32px; width: 32px; min-height: 36px; padding: 4px; }
+.d-tree-check-hit { flex: 0 0 32px; width: 32px; min-height: 36px; display: flex; align-items: center; justify-content: center; cursor: pointer; }
+.d-tree-check { width: 18px; height: 18px; min-height: 0; margin: 0; accent-color: var(--signal); cursor: pointer; }
+.d-tree-row.is-light:has(.d-tree-check:checked) .d-work-link strong { text-decoration: line-through; color: var(--muted); }
+.d-row-tools { flex: 0 0 auto; display: flex; align-items: center; gap: 6px; }
+.d-row-remove { flex: 0 0 auto !important; width: auto !important; min-height: 36px; padding: 4px 8px !important; font-size: 12px; white-space: nowrap; color: var(--muted); }
+.d-row-remove:hover, .d-row-remove:focus-visible { color: var(--paper); }
+/* Quiet until the row is pointed at or focused; always shown where there is no hover (touch). */
+@media (hover: hover) and (pointer: fine) { .d-tree-row.is-light .d-row-tools { opacity: 0; transition: opacity .12s; } .d-tree-row.is-light:hover .d-row-tools, .d-tree-row.is-light:focus-within .d-row-tools { opacity: 1; } }
 .d-tree-dot { flex: 0 0 32px; display: flex; justify-content: center; }
 .d-tree-dot::before { content: ""; width: 5px; height: 5px; border-radius: 50%; background: var(--muted); }
 .d-work-link { min-width: 0; flex: 1; display: block; border: 0; padding: 0; background: transparent; text-align: left; cursor: pointer; color: var(--paper); }
@@ -298,10 +306,6 @@
 .d-work-date { display:flex; flex-wrap:wrap; align-items:center; gap:6px 12px; }
 .d-work-date .d-action { min-height:40px; color:var(--signal); }
 
-.d-tree-steps{display:grid;gap:2px;margin:-2px 0 6px calc(var(--depth,0)*18px + 34px)}
-.d-tree-step{display:flex;gap:8px;align-items:center;font-size:.86rem;color:var(--ink-soft,#555);min-height:28px;cursor:pointer}
-.d-tree-step.is-done span{text-decoration:line-through;opacity:.6}
-.d-tree-step small{opacity:.7}
 .d-sub-hint{margin:6px 0 10px;padding:8px 10px;border-left:3px solid var(--accent,#83e8d3);font-size:.86rem;opacity:.85}
 .d-home-group { border-bottom: 1px solid var(--line); }
 .d-home-group > .d-home-entry { border-bottom: 0; }

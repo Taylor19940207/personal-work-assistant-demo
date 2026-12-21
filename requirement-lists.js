@@ -81,7 +81,7 @@ function createRequirementLists({ form, field, select, action, uid, record, norm
     const dueRows=[], readyRows=[];
     for (const item of req.items) {
       const {state,source,output,refs} = rowView(data,item);
-      const hint = [state==="ready" && submitted(req,itemSnapshot(data,item)) ? "已提交" : "",item.note,source && (output ? "來自" : "等") + "「" + source.title + "」",output?.note,item.stepId && task.checklist.find(s=>s.id===item.stepId && !s.done)?.title,refs.length ? refs.length + " 份資料" : ""].filter(Boolean).join(" · ");
+      const hint = [state==="ready" && submitted(req,itemSnapshot(data,item)) ? "已提交" : "",item.note,source && (output ? "來自" : "等") + "「" + source.title + "」",output?.note,item.stepId && data.tasks.find(s=>s.id===item.stepId && s.parentId===task.id && s.status!=="done")?.title,refs.length ? refs.length + " 份資料" : ""].filter(Boolean).join(" · ");
       const context = [task.title,req.title,item.title].join(" / ");
       const files = refs.map(ref=>refButton(data,ref,context)).join(" ");
       const documents = refs.length > 1 ? `<details class="rl-files"><summary>查看 ${refs.length} 份資料</summary>${files}</details>` : files;
@@ -128,7 +128,7 @@ function createRequirementLists({ form, field, select, action, uid, record, norm
     if (currentId && !candidates.some(work => work.id === currentId)) choices.push([currentId, source?.title || "原任務已移除"]);
     const delegateValue = "@new-assignment";
     if (!currentId) choices.push([delegateValue, "新增任務並指派…"]);
-    const activeStep = task.checklist.find(step => step.id === item.stepId && !step.done);
+    const activeStep = data.tasks.find(step => step.id === item.stepId && step.parentId === task.id && step.status !== "done");
     const history = item.history?.length ? '<details><summary>項目紀錄 · '+item.history.length+'</summary>'+item.history.slice().reverse().map(entry=>
       '<p>'+e(entry.date)+' · '+e(statuses[entry.state])+' · '+e(entry.note)+'</p>'+entry.refs.map(ref=>refButton(data,ref)).join(" ")).join("")+'</details>' : "";
     const replace = item.refs.length ? select("檔案用途","replace",[["","加入另一份資料"],...item.refs.map(ref=>[ref.fileId,"更新 "+ref.name])],"") : "";
@@ -183,7 +183,8 @@ function createRequirementLists({ form, field, select, action, uid, record, norm
           }
           if (stepTitle) {
             item.stepId = uid("step");
-            task.checklist.push({id:item.stepId,title:stepTitle,done:false});
+            data.tasks.push({id:item.stepId,title:stepTitle,parentId:task.id,status:"queue",priority:"normal",required:true,owner:"",criteria:"",due:"",dueTime:"",detail:"",requests:[],checklist:[]});
+            normalize(data);
           }
           const rowChanged = sourceChanged || title!==item.title || note!==item.note || refsChanged || next!==state;
           if (rowChanged) {

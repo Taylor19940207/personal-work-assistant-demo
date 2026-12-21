@@ -33,6 +33,12 @@ const workTimeline = (() => {
     }
     for (const task of focus ? [focus] : data.tasks) {
       const put = (value, kind, title, note, target) => add(task, value, kind, title, note, target);
+      // A plain sub-task keeps the look the small items had: its date is a dated mark on the parent's lane, not a lane of its own.
+      if (!focus && window.deliveryModel?.isLight(data, task)) {
+        const parent = data.tasks.find(item => item.id === task.parentId);
+        if (task.status !== "done") add(parent, task.due, "plan", task.title, "預計處理日", {step:true});
+        continue;
+      }
       const active = task.status !== "done";
       if (active) put(task.due, "plan", task.title, "任務期限");
       else put(task.completedAt, "actual", "任務已完成", task.completionNote);
@@ -81,7 +87,7 @@ const workTimeline = (() => {
         if (r.state === "closed") put(r.closedAt, "actual", "未等回覆，直接結案", r.closeReason);
       }
       if (task.listOutput) put(task.listOutput.at, "actual", "已交回任務結果", task.listOutput.note, {refs:task.listOutput.refs});
-      for (const step of task.checklist) if (!step.done) put(step.due, "plan", step.title, "預計處理日", {step:true});
+      if (focus) for (const step of (window.deliveryModel?.openLight(data, task) || [])) put(step.due, "plan", step.title, "預計處理日", {step:true});
       for (const h of task.history) {
         if (!h.title) continue;
         const previousCompletion=h.title.endsWith("→ 已完成") && (!task.completedAt || dayOf(h.at || h.date)!==dayOf(task.completedAt));
@@ -149,6 +155,7 @@ const workTimeline = (() => {
       }
       function workRows(parent, depth) {
         for (const task of children.get(parent?.id || "") || []) {
+          if (window.deliveryModel?.isLight(workspaceData[p.id], task) && !byLane.has(task)) continue;
           rows.push({name:task.title, sub:boardColumns.find(c=>c.id===task.status)?.label, project:p, task,
             depth, parent, events:byLane.get(task) || []});
           workRows(task, depth + 1);
