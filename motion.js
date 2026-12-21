@@ -107,7 +107,7 @@
   const roomKey = () => `${uiState.projectId}/${uiState.projectTab}/${uiState.projectTab === "board" ? uiState.focusRecordId || "" : ""}`;
   let lastRoom = uiState.surface === "project" ? roomKey() : "";
   let lastTab = uiState.projectTab;
-  const tabs = ["overview", "board", "records", "files", "activity"];
+  const tabs = ["overview", "timeline", "board", "records", "files", "activity"];
   const renderRoom = renderProjectRoom;
   renderProjectRoom = function(...args) {
     const key = roomKey(), previousTab = lastTab;

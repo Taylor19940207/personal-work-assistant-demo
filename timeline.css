@@ -169,3 +169,16 @@
 }
 
 .chron-mark.appointment { transform:none; border:1.5px solid var(--ink); border-top-width:3px; background:transparent; border-radius:1px; }
+
+/* A plain sub-task lane is a compact line under its parent; a finished one reads as done. */
+.chron-row.is-light .chron-label { padding-block: 6px; gap: 2px; }
+.chron-row.is-light .chron-plot { --rail-y: 11px; }
+.chron-row.is-light .chron-none { padding: 14px 8px 4px; }
+.chron-row.is-light .chron-parent { display: none; }
+.chron-row.is-done:not(.chron-axis) .chron-label strong { text-decoration: line-through; color: var(--chron-muted); }
+.chron-row.is-done:not(.chron-axis) .chron-label small { color: var(--chron-muted); }
+@container (max-width:620px) {
+  .chron-row.is-light .chron-parent { display: inline; flex-basis: 100%; }
+  .chron-row.is-light:not(.chron-axis) > .chron-label { padding-block: 4px; min-height: 44px; align-items: center; }
+  .chron-row:not(.chron-axis) > button.chron-label { min-height: 44px; }
+}

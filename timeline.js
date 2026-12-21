@@ -33,10 +33,9 @@ const workTimeline = (() => {
     }
     for (const task of focus ? [focus] : data.tasks) {
       const put = (value, kind, title, note, target) => add(task, value, kind, title, note, target);
-      // A plain sub-task keeps the look the small items had: its date is a dated mark on the parent's lane, not a lane of its own.
+      // A plain sub-task has a lane of its own like any other task; its date is marked there once, not again on the parent's lane.
       if (!focus && window.deliveryModel?.isLight(data, task)) {
-        const parent = data.tasks.find(item => item.id === task.parentId);
-        if (task.status !== "done") add(parent, task.due, "plan", task.title, "預計處理日", {step:true});
+        if (task.status !== "done") add(task, task.due, "plan", task.title, "預計處理日", {step:true});
         continue;
       }
       const active = task.status !== "done";
@@ -155,9 +154,8 @@ const workTimeline = (() => {
       }
       function workRows(parent, depth) {
         for (const task of children.get(parent?.id || "") || []) {
-          if (window.deliveryModel?.isLight(workspaceData[p.id], task) && !byLane.has(task)) continue;
           rows.push({name:task.title, sub:boardColumns.find(c=>c.id===task.status)?.label, project:p, task,
-            depth, parent, events:byLane.get(task) || []});
+            depth, parent, light:Boolean(window.deliveryModel?.isLight(workspaceData[p.id], task)), events:byLane.get(task) || []});
           workRows(task, depth + 1);
         }
       }
@@ -292,7 +290,8 @@ const workTimeline = (() => {
       const color=/^#[0-9a-f]{6}$/i.test(row.project.color) ? row.project.color : "#83e8d3";
       const label=route ? '<button type="button" class="chron-label" '+route+'>'+text+'</button>' : '<div class="chron-label">'+text+'</div>';
       const hierarchy = row.parent ? ' data-parent-work="' + e(row.parent.id) + '" style="--lane-color:' + color + ';--depth:' + Math.min(row.depth,4) + '"' : ' style="--lane-color:' + color + '"';
-      return '<div class="chron-row"' + hierarchy + '>'+label+plot(line+marks+(!marks ? '<small class="chron-none">'+(row.events.length ? '本週無事件' : '尚無日期')+'</small>' : ''))+'</div>'+(selection?.row===index ? details(groups.get(selection.i)||[],selection.i,index) : "");
+      const rowClass = "chron-row" + (row.light ? " is-light" : "") + (row.task?.status === "done" ? " is-done" : "");
+      return '<div class="' + rowClass + '"' + hierarchy + '>'+label+plot(line+marks+(!marks ? '<small class="chron-none">'+(row.events.length ? '本週無事件' : row.light && row.task.status === 'done' ? '已完成' : '尚無日期')+'</small>' : ''))+'</div>'+(selection?.row===index ? details(groups.get(selection.i)||[],selection.i,index) : "");
     }).join("");
     const allDetails=selection?.row===-1 ? details(bins[selection.i]||[],selection.i,-1) : "";
     return '<header class="chron-head"><div><h3>'+title+'</h3><time>'+iso(start).replaceAll("-",".")+' — '+iso(end).replaceAll("-",".")+'</time></div>'+modes+'</header><div class="chron-toolbar"><div class="chron-legend">'+legend+'</div>'+(state.mode==="week" ? '<div class="chron-nav">'+btn("prev","‹","上一週")+btn("now","本週")+btn("next","›","下一週")+'</div>' : '')+'</div><div class="chron-grid" style="--cols:'+count+'"><div class="chron-row chron-axis"><div class="chron-label"><small>日期分布</small></div>'+plot(axis)+'</div>'+allDetails+lines+'</div>';

@@ -596,7 +596,6 @@
         ${data.activity.length ? `<section><h3>近期紀錄</h3>${data.activity.slice(0,4).map(item => `<p><small>${e(item.date)}</small><br>${e(item.title)}</p>`).join("")}</section>` : ""}
       </aside></div>
       ${data.tasks.length || data.lifecycle !== "active" ? `<section class="d-goal-summary${sameGoal ? " is-quiet" : ""}"><div>${sameGoal ? "" : `<p class="d-eyebrow">交付目標${data.origin ? ` · 延伸自「${e(data.origin.name)}」` : ""}</p><h2>${e(data.goal.title || project.name)}</h2>`}${data.goal.criteria ? `<p>${sameGoal ? "驗收標準：" : ""}${e(data.goal.criteria)}</p>` : ""}<div class="d-goal-meta">${data.goal.acceptedAt ? `<span>實際交付 ${dateLabel(data.goal.acceptedAt.slice(0, 10))}</span>` : ""}</div></div><div class="d-actions">${action("設定目標", "goal")}${action("延伸新案", "extend-case")}${data.lifecycle === "completed" || canDeliver ? action(data.lifecycle === "completed" ? "重新開啟案件" : "記錄對外交付", "accept-goal") : ""}</div></section>` : ""}
-      ${workTimeline.render([project], project.id)}
       ${(data.goal.history || []).some(entry => entry.action === "accept") ? `<details><summary>歷次對外交付</summary>${data.goal.history.filter(entry => entry.action === "accept").map(entry => `<p>${e(entry.date || entry.at.slice(0,10))} · ${e(entry.recipient || "未記錄對象")} · ${e(entry.result)}</p>${(entry.artifacts || []).map(ref => {
         const version = documentModel.find(ref.documentId)?.versions.find(v => v.id === ref.versionId);
         if (version?.blobId) return `<button type="button" class="d-action" data-workspace-action="open-file" data-file="${e(ref.documentId)}" data-version="${e(ref.versionId)}">${e(ref.name)} ↗</button>`;
@@ -1665,9 +1664,9 @@
     const name = button.dataset.deliveryAction, id = button.dataset.work || "", itemId = button.dataset.item;
     const projectId = button.dataset.project || uiState.projectId;
     if (name === "show-delivery") {
-      openProjectRoom(projectId, "overview");
+      openProjectRoom(projectId, "timeline");
       requestAnimationFrame(() => {
-        if (uiState.projectId === projectId && uiState.projectTab === "overview") workTimeline.focusDelivery(projectId, button.dataset.deliveryDate);
+        if (uiState.projectId === projectId && uiState.projectTab === "timeline") workTimeline.focusDelivery(projectId, button.dataset.deliveryDate);
       });
       return;
     }

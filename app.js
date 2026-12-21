@@ -1612,14 +1612,14 @@ function openProjectRoom(projectId, tab = "overview", pushRoute = true, focusRec
   const targetWork = tab === "board" && workspaceData[projectId]?.tasks.find(work => work.id === focusRecordId);
   const drilling = pushRoute && sameCase && targetWork && (listOrigin ||
     targetWork.parentId === uiState.focusRecordId && uiState.projectTab === "board" ||
-    !uiState.focusRecordId && ["overview", "board"].includes(uiState.projectTab)
+    !uiState.focusRecordId && ["overview", "timeline", "board"].includes(uiState.projectTab)
   );
   const previous = { tab: uiState.projectTab, work: uiState.focusRecordId || "", listOrigin, timelineOrigin };
   if (drilling || timelineOrigin) {
     history.replaceState({ ...history.state, returnScroll: { page: scrollY, room: projectRoomContent.scrollTop, child: focusRecordId, listOrigin, timelineOrigin } }, "");
   }
   if (uiState.surface === "portfolio") portfolioScroll = { page: window.scrollY, list: listView.scrollTop };
-  const allowedTabs = new Set(["overview", "board", "records", "files", "activity"]);
+  const allowedTabs = new Set(["overview", "timeline", "board", "records", "files", "activity"]);
   if (!allowedTabs.has(tab)) tab = "overview";
   uiState.surface = "project";
   uiState.projectId = projectId;
@@ -1720,6 +1720,7 @@ function renderProjectRoom() {
   const openIssues = snapshot.openIssues.length;
   const tabs = [
     ["overview", "現況", ""],
+    ["timeline", "時間軸", ""],
     ["board", "任務板", data.tasks.filter(task => task.status !== "done").length],
     ["records", "問題與決策", openIssues],
     ["files", "文件與連結", data.files.length],
@@ -1750,10 +1751,15 @@ function renderProjectRoom() {
     </button>`).join("");
 
   if (uiState.projectTab === "overview") projectRoomContent.innerHTML = renderProjectOverview(project, data, currentNode);
+  if (uiState.projectTab === "timeline") projectRoomContent.innerHTML = renderProjectTimeline(project, data);
   if (uiState.projectTab === "board") projectRoomContent.innerHTML = renderProjectBoard(project, data);
   if (uiState.projectTab === "records") projectRoomContent.innerHTML = renderProjectRecords(data);
   if (uiState.projectTab === "files") projectRoomContent.innerHTML = renderProjectFiles(data);
   if (uiState.projectTab === "activity") projectRoomContent.innerHTML = renderProjectActivity(data);
+}
+
+function renderProjectTimeline(project) {
+  return `<div class="project-surface d-timeline-tab">${workTimeline.render([project], project.id)}</div>`;
 }
 
 function renderProjectOverview(project, data, currentNode) {
