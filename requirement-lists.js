@@ -15,7 +15,7 @@ function createRequirementLists({ form, field, select, action, uid, record, norm
   }
   function fields() {
     return field("清單項目（每行一項，可貼上多行）", "itemNames", "", "textarea") +
-      '<details class="d-work-options"><summary>清單名稱、往來對象與期限</summary><div>' +
+      '<details class="d-work-options"><summary>清單名稱、提交對象與期限</summary><div>' +
       field("清單名稱", "listTitle") + field("提交對象", "listPerson") + field("清單期限", "listDue", "", "date") + '</div></details>';
   }
   function create(task, values) {

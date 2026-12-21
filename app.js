@@ -899,7 +899,8 @@ function getProjectSnapshot(project) {
   else if (hasOverdueTask) { state = "有逾期任務"; tone = "danger"; }
   else if (blockedTasks.length) { state = "有任務待前置事項完成"; tone = "warning"; }
   else if (openIssues.length) { state = "有待解決問題"; tone = "warning"; }
-  else if (["today", "soon"].includes(deadline.state) || hasNearTask) { state = "期限接近"; tone = "warning"; }
+  else if (["today", "soon"].includes(deadline.state)) { state = "期限接近"; tone = "warning"; }
+  else if (hasNearTask) { state = "任務期限接近"; tone = "warning"; } // no delivery date is near, only a task
   else if (!activeTasks.length) state = project.state;
   const lifecycleLabel = lifecycle === "paused" ? "暫停" : lifecycle === "completed" ? "完成" : lifecycle === "archived" ? "封存" : "進行中";
   return { completed, active: activeTasks, blockedTasks, openIssues, progress, currentTask, state, tone, deadline, hasOverdueTask, hasNearTask, lifecycle, lifecycleLabel };
@@ -1125,11 +1126,11 @@ function setView(view, { persistPreference = true } = {}) {
   const presentation = window.mobileWorkspace?.presentation();
   const showMap = view === "map" && (presentation ? presentation === "canvas" : !isMobile);
   const showMobileOverview = view === "map" && (presentation ? presentation === "tree" : isMobile);
-  const showList = view === "list" || view === "mine";
+  const showList = view === "list" || view === "mine" || view === "cases";
   mapView.hidden = !showMap;
   mobileOverview.hidden = !showMobileOverview;
   listView.hidden = !showList;
-  listView.setAttribute("aria-label", view === "mine" ? "任務與跟進" : "時間軸與完整紀錄");
+  listView.setAttribute("aria-label", view === "mine" ? "任務與跟進" : view === "cases" ? "案件" : "時間軸與完整紀錄");
   appFrame.classList.toggle("is-my-work", view === "mine" && uiState.surface === "portfolio");
   appFrame.classList.toggle("empty-home", view === "mine" && !getPortfolioProjects().length);
   appFrame.classList.toggle("is-list-view", showList && uiState.surface === "portfolio");
@@ -1142,7 +1143,7 @@ function setView(view, { persistPreference = true } = {}) {
     if (button.dataset.view === "map") button.textContent = "拓樸圖";
     if (button.dataset.view === "list") button.textContent = "時間軸";
   });
-  document.querySelector("#workspace-title").textContent = view === "mine" ? "我的任務" : "全部案件";
+  document.querySelector("#workspace-title").textContent = view === "mine" ? "我的任務" : view === "cases" ? "案件" : "全部案件";
   if (showList) renderList();
   if (showMobileOverview) renderMobileOverview();
   window.mobileWorkspace?.sync();
@@ -1210,7 +1211,7 @@ function renderMobileOverview() {
     ? topologyProjects.filter(project => project.id === uiState.focusProjectId)
     : topologyProjects;
   const totalIssues = topologyProjects.reduce((total, project) => total + getProjectSnapshot(project).openIssues.length, 0);
-  const attentionCount = getAttentionItems().length;
+  const attentionCount = getAttentionCount();
   const modeLabel = uiState.mode === "issues" ? "只顯示問題路徑" : uiState.focusProjectId ? "查看單一案件" : "全部案件";
 
   mobileOverview.innerHTML = `
@@ -1368,7 +1369,7 @@ function getAttentionItems() {
       recordId: issue.id,
       kind: "問題",
       title: issue.title,
-      context: `${issueContextLabel(data, issue)} / ${issue.next || issue.detail}`
+      context: [issueContextLabel(data, issue), issue.next || issue.detail].filter(Boolean).join(" / ")
     }));
     data.tasks.filter(task => task.status !== "done").forEach(task => {
       const blockers = getTaskBlockers(data, task);
@@ -1381,14 +1382,18 @@ function getAttentionItems() {
       else if (task.status === "review") { priority = reviewDue?.state === "overdue" ? 0 : 1; kind = reviewDue?.state === "overdue" ? "核對逾期" : "待核對"; }
       else if (blockers.length) { priority = 1; kind = "等待前置任務完成"; }
       else if (task.priority === "high") { priority = 1; kind = "高優先"; }
-      else if (task.status === "doing") { priority = 2; kind = "進行中"; }
       if (priority === null) return;
-      const timing = due.state === "unscheduled" ? priorityLabel(task.priority) : `${due.display} · ${due.short}`;
-      items.push({ priority, dueAt: Math.min(due.dueAt, reviewDue?.dueAt ?? Infinity), projectId: project.id, tab: "board", recordId: task.id, kind, title: task.title, context: `${timing} / ${blockers.length ? `等待：${blockers.map(item => item.title).join("、")}` : task.status === "review" ? `等待 ${task.review?.person || "未指定對象"}：${task.review?.request || "待補確認內容"}${reviewDue?.state !== "unscheduled" && reviewDue ? ` / 回覆${reviewDue.short}` : ""}` : task.detail}` });
+      // Only what is known: no date and a normal priority leave the timing out, and an empty detail leaves no dangling "/".
+      const timing = due.state === "unscheduled" ? (task.priority && task.priority !== "normal" ? priorityLabel(task.priority) : "") : `${due.display} · ${due.short}`;
+      const note = blockers.length ? `等待：${blockers.map(item => item.title).join("、")}` : task.status === "review" ? `等待 ${task.review?.person || "未指定對象"}：${task.review?.request || "待補確認內容"}${reviewDue?.state !== "unscheduled" && reviewDue ? ` / 回覆${reviewDue.short}` : ""}` : (task.detail || "");
+      items.push({ priority, dueAt: Math.min(due.dueAt, reviewDue?.dueAt ?? Infinity), projectId: project.id, tab: "board", recordId: task.id, kind, title: task.title, context: [timing, note].filter(Boolean).join(" / ") });
     });
   });
   return items.sort((a, b) => a.priority - b.priority || a.dueAt - b.dueAt || a.projectId.localeCompare(b.projectId));
 }
+
+// The one count behind the 「優先處理 N」 entry and the panel's own summary, so the two can never disagree.
+function getAttentionCount() { return getAttentionItems().length; }
 
 function openAttentionPanel() {
   const items = getAttentionItems();
@@ -1401,7 +1406,7 @@ function openAttentionPanel() {
   inspectorContent.innerHTML = `
     <p class="inspector-project">跨案件 / 下一步</p>
     <h2 class="inspector-title">優先處理</h2>
-    <div class="attention-summary"><strong>${items.length}</strong><span>件需要注意</span><strong>${affectedProjects}</strong><span>個相關案件</span></div>
+    <div class="attention-summary"><strong>${items.length}</strong><span>件需要處理</span><strong>${affectedProjects}</strong><span>個相關案件</span></div>
     <div class="attention-list">${items.map(item => {
       const project = getProject(item.projectId);
       const target = item.appointmentId || item.requestId || item.milestoneId;
@@ -1409,9 +1414,9 @@ function openAttentionPanel() {
       return `<button class="attention-row" type="button" ${navigation}>
         <span class="attention-kind">${escapeHTML(item.kind)}</span>
         <strong>${escapeHTML(item.title)}</strong>
-        <small>${escapeHTML(project.name)} / ${escapeHTML(item.context)}</small>
+        <small>${escapeHTML([project.name, item.context].filter(Boolean).join(" / "))}</small>
       </button>`;
-    }).join("") || `<div class="empty-state">目前沒有待處理項目。可以從任一案件新增任務或問題。</div>`}</div>
+    }).join("") || `<div class="empty-state">目前沒有需要處理的事。</div>`}</div>
     <div class="inspector-actions"><button type="button" data-action="open-command">搜尋全部</button><button type="button" data-action="close-inspector">${uiState.surface === "project" ? "關閉" : "回到拓樸圖"}</button></div>`;
   inspector.classList.add("is-open");
   inspector.setAttribute("aria-hidden", "false");
@@ -1725,7 +1730,7 @@ function renderProjectRoom() {
     <div class="project-heading-main">
       <button class="project-back" type="button" data-action="leave-project" aria-label="返回案件列表">←</button>
       <div class="project-heading-copy">
-        <p class="project-breadcrumb">${uiState.view === "mine" ? "我的任務" : uiState.view === "list" ? "時間軸" : "拓樸圖"} / 案件工作區</p>
+        <p class="project-breadcrumb">${uiState.view === "mine" ? "我的任務" : uiState.view === "cases" ? "案件" : uiState.view === "list" ? "時間軸" : "拓樸圖"} / 案件工作區</p>
         <h1 tabindex="-1">${escapeHTML(project.name)}</h1>
         <p>目前：${escapeHTML(snapshot.currentTask?.title || currentNode.label)} · 下一期限 ${escapeHTML(snapshot.deadline.display)}</p>
       </div>

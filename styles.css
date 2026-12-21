@@ -985,13 +985,13 @@ button:focus-visible,
 .toast {
   position: fixed;
   left: 50%;
-  bottom: 18px;
+  top: 62px;
   z-index: 60;
   display: flex;
   align-items: center;
   gap: 14px;
   max-width: min(520px, calc(var(--app-width) - 32px));
-  transform: translate(-50%, 14px);
+  transform: translate(-50%, -14px);
   padding: 10px 13px;
   border: 1px solid var(--line-strong);
   background: var(--panel-2);

@@ -197,9 +197,21 @@
   .d-brief-jump { display: block; border: 0; background: transparent; color: var(--signal); min-height: 44px; text-align: end; overflow-wrap: anywhere; cursor: pointer; }
 }
 .d-home h2 small { color: var(--muted); font: 12px var(--mono); }
-.d-home-row { display: grid; gap: 6px; width: 100%; min-height: 52px; text-align: left; color: var(--paper); border: 0; border-bottom: 1px solid var(--line); padding: 12px 4px; background: transparent; cursor: pointer; }
+.d-home-row { display: grid; grid-template-columns: 5.2em minmax(0, 1fr) auto; align-items: center; gap: 6px 12px; width: 100%; min-height: 52px; text-align: left; color: var(--paper); border: 0; border-bottom: 1px solid var(--line); padding: 12px 4px; background: transparent; cursor: pointer; }
 .d-home-row small { color: var(--paper-2); line-height: 1.5; }
-.d-home-action { justify-self: start; color: var(--signal); font-size: .85em; }
+.d-home-text { display: grid; gap: 4px; min-width: 0; }
+.d-home-due { justify-self: start; min-width: 4.4em; padding: 2px 6px; border: 1px solid var(--line-strong); border-radius: 4px; color: var(--paper-2); font-size: 12px; line-height: 1.5; text-align: center; white-space: nowrap; }
+.d-home-due.is-overdue { color: var(--danger); border-color: var(--danger); }
+.d-home-due.is-today { color: var(--warning); border-color: var(--warning); }
+.d-home-action { justify-self: end; display: inline-flex; align-items: center; min-height: 36px; padding: 0 12px; border: 1px solid var(--line-strong); border-radius: var(--radius-control); color: var(--signal); font-size: .85em; white-space: nowrap; }
+.d-home-tier { margin: 14px 0 0; padding-top: 8px; border-top: 1px dashed var(--line-strong); color: var(--muted); font-size: 12px; }
+.d-home-quiet .d-home-row { min-height: 40px; padding-block: 6px; }
+.d-home-quiet .d-home-text { display: flex; align-items: baseline; gap: 10px; }
+.d-home-quiet .d-home-text strong { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; color: var(--paper-2); }
+.d-home-quiet .d-home-text small { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
+.d-home-quiet .d-home-due { opacity: .7; }
+.d-home-quiet .d-home-action { min-height: 30px; border-color: transparent; color: var(--paper-2); }
+.d-home-substeps .d-home-row { grid-template-columns: minmax(0, 1fr) auto; }
 .d-home-row:is(:hover,:focus-visible) strong { color: var(--signal); }
 .d-dialog [data-correction]:not([hidden]) { display: grid; gap: 12px; }
 
@@ -312,3 +324,22 @@
 .d-home-substeps { display: grid; padding-left: 14px; border-left: 2px solid var(--line); margin: 0 0 8px 4px; }
 .d-home-substeps .d-home-row:last-child { border-bottom: 0; }
 @media (pointer:coarse) { .d-board-card { -webkit-touch-callout:none; -webkit-user-select:none; user-select:none; } }
+
+.d-goal-summary { margin-top: 36px; }
+.d-goal-summary.is-quiet { padding-bottom: 12px; border-bottom: 0; justify-content: flex-end; }
+.d-goal-summary.is-quiet > div:first-child:not(:has(p)) { display: none; }
+.d-tree-row.is-new { outline: 2px solid var(--signal); outline-offset: -2px; background: var(--control-hover); animation: d-new-row 2.4s ease-out forwards; }
+@keyframes d-new-row { 0%, 70% { background: var(--control-pressed); } 100% { background: transparent; outline-color: transparent; } }
+@media (prefers-reduced-motion: reduce) { .d-tree-row.is-new { animation: none; } }
+.w-priority { display: none; }
+.is-my-work .w-priority { display: inline-flex; align-items: center; gap: 6px; color: var(--warning); }
+.w-priority b { font: 650 13px var(--mono); }
+.d-trail { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; margin-bottom: 4px; color: var(--muted); }
+.d-trail .d-case-link { margin-bottom: 0; }
+.d-trail-link { border: 0; padding: 0; background: transparent; color: var(--paper-2); font: inherit; font-size: 13px; text-align: left; cursor: pointer; overflow-wrap: anywhere; }
+.d-trail-link:is(:hover, :focus-visible) { color: var(--signal); }
+.project-heading-copy:has(.d-trail) { display: block; }
+.d-trail { display: inline; }
+.d-trail > *, .d-trail-step > * { display: inline; margin-right: 6px; }
+.d-trail + h1 { display: inline; }
+.d-trail .d-case-link { font-size: 13px; }

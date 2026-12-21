@@ -594,6 +594,7 @@
     const projects = getPortfolioProjects();
     portfolioProjectCount.textContent = projects.filter(project => workspaceData[project.id].lifecycle === "active").length;
     portfolioIssueCount.textContent = projects.reduce((count, project) => count + workspaceData[project.id].issues.filter(issue => issue.status === "open").length, 0);
+    document.querySelectorAll(".w-priority b").forEach(count => { count.textContent = getAttentionItems().length; });
     portfolioNearCount.textContent = getAttentionItems().filter(item => ["逾期", "期限", "案件逾期", "案件期限", "重要日期", "行程"].includes(item.kind)).length;
   };
   const previousTopology = renderTopology;
@@ -606,7 +607,7 @@
     }
   };
   const controls = document.createElement("div"); controls.className = "w-overview-actions";
-  controls.innerHTML = `${button("＋ 新增案件", "new-project")}${button("案件與備份", "manager")}`;
+  controls.innerHTML = `<button type="button" class="d-action w-priority" data-action="open-attention">優先處理 <b></b></button>${button("＋ 新增案件", "new-project")}${button("案件與備份", "manager")}`;
   workspaceHeading.querySelector("div")?.append(controls);
   document.querySelector(".sample-flag").textContent = window.exampleWorkspace ? "範例工作區" : "本機工作區";
   const brand = document.querySelector(".identity strong");

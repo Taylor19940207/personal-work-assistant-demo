@@ -494,6 +494,7 @@
   renderMobileOverview = function() { mobileOverview.innerHTML = portfolioList(); };
   renderList = function() {
     if (uiState.view === "mine") { listView.innerHTML = myWorkHome(); return; }
+    if (uiState.view === "cases") { listView.innerHTML = portfolioList(); return; } // same case list the phone shows
     const projects = uiState.focusProjectId ? getPortfolioProjects().filter(project => project.id === uiState.focusProjectId) : getPortfolioProjects();
     listView.innerHTML = `${workTimeline.render(projects)}<details class="chron-history"><summary>完整紀錄</summary><div class="event-tree">${projects.map(project => {
       const data = workspaceData[project.id];
@@ -581,14 +582,9 @@
     const risks = data.tasks.map(task => dependencyRows(data,task,true)).join("");
     const needsAttention = risks || coordination.length || s.issues.length || s.overdue.length || s.changed;
     const canDeliver = data.tasks.length > 0 && !s.incomplete.length && !s.changed;
+    // A goal that only repeats the case name is not shown a second time; its buttons stay.
+    const sameGoal = (!data.goal.title || data.goal.title === project.name) && !data.origin;
     return `<div class="project-surface d-overview">
-      ${data.tasks.length || data.lifecycle !== "active" ? `<section class="d-goal-summary"><div><p class="d-eyebrow">交付目標${data.origin ? ` · 延伸自「${e(data.origin.name)}」` : ""}</p><h2>${e(data.goal.title || project.name)}</h2>${data.goal.criteria ? `<p>${e(data.goal.criteria)}</p>` : ""}<div class="d-goal-meta">${data.goal.acceptedAt ? `<span>實際交付 ${dateLabel(data.goal.acceptedAt.slice(0, 10))}</span>` : ""}</div></div><div class="d-actions">${action("設定目標", "goal")}${action("延伸新案", "extend-case")}${data.lifecycle === "completed" || canDeliver ? action(data.lifecycle === "completed" ? "重新開啟案件" : "記錄對外交付", "accept-goal") : ""}</div></section>` : ""}
-      ${workTimeline.render([project], project.id)}
-      ${(data.goal.history || []).some(entry => entry.action === "accept") ? `<details><summary>歷次對外交付</summary>${data.goal.history.filter(entry => entry.action === "accept").map(entry => `<p>${e(entry.date || entry.at.slice(0,10))} · ${e(entry.recipient || "未記錄對象")} · ${e(entry.result)}</p>${(entry.artifacts || []).map(ref => {
-        const version = documentModel.find(ref.documentId)?.versions.find(v => v.id === ref.versionId);
-        if (version?.blobId) return `<button type="button" class="d-action" data-workspace-action="open-file" data-file="${e(ref.documentId)}" data-version="${e(ref.versionId)}">${e(ref.name)} ↗</button>`;
-        return safeURL(version?.url) ? `<a href="${e(version.url)}" target="_blank" rel="noopener noreferrer">${e(ref.name)} ↗</a>` : e(ref.name);
-      }).join("")}`).join("")}</details>` : ""}
       <div class="d-overview-grid"><section><div class="d-section-title"><h3>案件任務</h3><div class="d-actions">${!data.tasks.length && data.lifecycle === "active" && data.appointments.some(item => item.status === "held") ? action("記錄對外交付", "accept-goal") : ""}${action(data.tasks.length ? "＋ 新增任務" : "新增第一項任務", "create")}</div></div>
       ${children(data).map(task => workRow(project, task)).join("") || `<div class="d-empty">尚未安排任務。${data.origin ? "<p>延伸自「" + e(data.origin.name) + "」</p>" : ""}${data.goal.criteria ? "<p>驗收標準：" + e(data.goal.criteria) + "</p>" : ""}</div>`}</section>
       <aside class="d-side">
@@ -599,6 +595,13 @@
         ${agenda(project, data)}
         ${data.activity.length ? `<section><h3>近期紀錄</h3>${data.activity.slice(0,4).map(item => `<p><small>${e(item.date)}</small><br>${e(item.title)}</p>`).join("")}</section>` : ""}
       </aside></div>
+      ${data.tasks.length || data.lifecycle !== "active" ? `<section class="d-goal-summary${sameGoal ? " is-quiet" : ""}"><div>${sameGoal ? "" : `<p class="d-eyebrow">交付目標${data.origin ? ` · 延伸自「${e(data.origin.name)}」` : ""}</p><h2>${e(data.goal.title || project.name)}</h2>`}${data.goal.criteria ? `<p>${sameGoal ? "驗收標準：" : ""}${e(data.goal.criteria)}</p>` : ""}<div class="d-goal-meta">${data.goal.acceptedAt ? `<span>實際交付 ${dateLabel(data.goal.acceptedAt.slice(0, 10))}</span>` : ""}</div></div><div class="d-actions">${action("設定目標", "goal")}${action("延伸新案", "extend-case")}${data.lifecycle === "completed" || canDeliver ? action(data.lifecycle === "completed" ? "重新開啟案件" : "記錄對外交付", "accept-goal") : ""}</div></section>` : ""}
+      ${workTimeline.render([project], project.id)}
+      ${(data.goal.history || []).some(entry => entry.action === "accept") ? `<details><summary>歷次對外交付</summary>${data.goal.history.filter(entry => entry.action === "accept").map(entry => `<p>${e(entry.date || entry.at.slice(0,10))} · ${e(entry.recipient || "未記錄對象")} · ${e(entry.result)}</p>${(entry.artifacts || []).map(ref => {
+        const version = documentModel.find(ref.documentId)?.versions.find(v => v.id === ref.versionId);
+        if (version?.blobId) return `<button type="button" class="d-action" data-workspace-action="open-file" data-file="${e(ref.documentId)}" data-version="${e(ref.versionId)}">${e(ref.name)} ↗</button>`;
+        return safeURL(version?.url) ? `<a href="${e(version.url)}" target="_blank" rel="noopener noreferrer">${e(ref.name)} ↗</a>` : e(ref.name);
+      }).join("")}`).join("")}</details>` : ""}
     </div>`;
   }
   function taskCard(task, data) {
@@ -623,7 +626,10 @@
     projectRoom.classList.toggle("reading-work",Boolean(selected));
     if (selected) {
       const copy = projectRoomHeader.querySelector(".project-heading-copy");
-      copy.innerHTML = `<button type="button" class="d-case-link" data-project-tab="overview" aria-label="回案件總覽：${e(getProject(uiState.projectId).name)}">${e(getProject(uiState.projectId).name)} <small>案件總覽 ↗</small></button><h1 tabindex="-1">${e(selected.title)}</h1>`;
+      // Case › parent tasks (outermost first) › this task. On a phone only the nearest parent is shown.
+      const ancestors = []; for (let up = data.tasks.find(work => work.id === selected.parentId); up && ancestors.length < 12; up = data.tasks.find(work => work.id === up.parentId)) ancestors.unshift(up);
+      const trail = ancestors.map((up, index) => `<span class="d-trail-step${index < ancestors.length - 1 ? " d-trail-far" : ""}"><span aria-hidden="true">›</span> <button type="button" class="d-trail-link" data-delivery-action="open" data-project="${e(uiState.projectId)}" data-work="${e(up.id)}">${e(up.title)}</button></span>`).join("");
+      copy.innerHTML = `<nav class="d-trail" aria-label="所在位置"><button type="button" class="d-case-link" data-project-tab="overview" title="回案件總覽" aria-label="回案件總覽：${e(getProject(uiState.projectId).name)}">${e(getProject(uiState.projectId).name)}</button>${trail}<span class="d-trail-end" aria-hidden="true">›</span></nav><h1 tabindex="-1">${e(selected.title)}</h1>`;
       projectRoomHeader.querySelector(".project-heading-status")?.remove();
       const fold = projectRoomContent.querySelector(".d-timeline-fold");
       if (fold && openTimeline === selected.id) fold.open = true;
@@ -723,7 +729,7 @@
     const rounds = request.rounds || [];
     const itemAttr = `data-item="${e(request.id)}"`;
     const inbound = request.direction === "inbound";
-    const primary = request.assignment ? (closedRequest(request) ? "" : reviewable(request) ? action("核對交回的資料", "home-check", task.id, itemAttr + ' data-round="' + e(rounds.at(-1).id) + '"') : action("記錄交回", "home-receive", task.id, itemAttr)) : inbound
+    const primary = request.assignment ? (closedRequest(request) ? "" : reviewable(request) ? action("核對交回的資料", "home-check", task.id, itemAttr + ' data-round="' + e(rounds.at(-1).id) + '"') : action("記錄收件", "home-receive", task.id, itemAttr)) : inbound
       ? (request.state === "preparing" ? action("記錄已索取", "send", task.id, itemAttr) : "") + action(request.state === "revise" ? "記錄補件收件" : "記錄收件", "reply", task.id, itemAttr)
       : request.state === "waiting" ? action("記錄回覆", "reply", task.id, itemAttr) : action(["accepted", "cancelled"].includes(request.state) ? "新增一輪" : "記錄送出", "send", task.id, itemAttr);
     const cancel = ["accepted", "cancelled"].includes(request.state) ? "" : action(request.assignment ? "撤回指派" : "結束往來", "cancel-request", task.id, itemAttr);
@@ -776,9 +782,24 @@
   function select(label, name, options, value = "") {
     return `<label for="d-${name}">${label}<select id="d-${name}" name="${name}">${options.map(([id, text]) => `<option value="${e(id)}" ${id === value ? "selected" : ""}>${e(text)}</option>`).join("")}</select></label>`;
   }
+  // After a save, show the row that was just added: bring it into view (clear of the toast and sticky bars) and mark it briefly.
+  function revealNewRows(known) {
+    requestAnimationFrame(() => {
+      const fresh = [...projectRoomContent.querySelectorAll("[data-work-row]")].filter(row => !known.has(row.dataset.workRow));
+      const row = fresh.at(-1);
+      if (!row) return;
+      const box = row.getBoundingClientRect();
+      const top = compactRoomBar() + 64, bottom = innerHeight - 24;
+      if (box.top < top || box.bottom > bottom) row.scrollIntoView({block:"center", behavior:"instant"});
+      row.classList.add("is-new");
+      setTimeout(() => row.classList.remove("is-new"), 2400);
+    });
+  }
+  const compactRoomBar = () => document.querySelector(".command-bar")?.getBoundingClientRect().bottom || 0;
   let afterDialogSave;
+  let savedToast = ""; // a handler may say where the new item went; falls back to the generic line
   function form(title, intro, content, submit, handler, afterSave = null) {
-    afterDialogSave = afterSave;
+    afterDialogSave = afterSave; savedToast = "";
     returnFocus = document.activeElement;
     dialog.innerHTML = `<form><header><div><h2 tabindex="-1" id="d-dialog-title">${title}</h2></div><button type="button" data-dialog-close aria-label="關閉">×</button></header><p class="d-help">${intro}</p><div class="d-form-fields">${content}</div><p class="d-form-error" role="alert"></p><footer><button type="button" data-dialog-close>取消</button><button type="submit" class="primary-action">${submit}</button></footer></form>`;
     submitDialog = handler;
@@ -793,9 +814,10 @@
     event.preventDefault(); if (submitting) return;
     const values = new FormData(event.target);
     const before = window.workspaceManager?.snapshot();
+    const knownRows = new Set([...projectRoomContent.querySelectorAll("[data-work-row]")].map(row => row.dataset.workRow));
     recordBatch = [];
     const settle = () => { submitting = false; dialog.querySelectorAll("button").forEach(button => { button.disabled = false; }); };
-    const failure = error => { recordBatch = null; settle(); dialog.querySelector(".d-form-error").textContent = error.message; };
+    const failure = error => { recordBatch = null; savedToast = ""; settle(); dialog.querySelector(".d-form-error").textContent = error.message; };
     const finish = saved => {
       flushRecords();
       // Store first. If the store refuses, undo the in-memory change and keep the form open for a retry.
@@ -806,8 +828,10 @@
       }
       settle(); dialog.close();
       if (saved === alreadySaved) showToast("已儲存");
-      else { refreshProjectDataSurface(); showToast("已儲存，所有檢視已同步"); }
+      else { refreshProjectDataSurface(); showToast(savedToast || "已儲存，所有檢視已同步"); }
+      savedToast = "";
       afterDialogSave?.();
+      revealNewRows(knownRows);
     };
     try {
       const result = submitDialog(values);
@@ -950,6 +974,12 @@
   const closedRequest = request => ["accepted", "cancelled"].includes(request.state);
   const assignmentOf = task => task?.requests?.find(request => request.assignment);
   const reviewable = request => request?.state === "checking";
+  // One way to create an assignment, shared by the 「指派」 form and the 「誰做」 field of the add forms.
+  function createAssignment(data, task, person, { returnTo = "", due = "", followOn = "" } = {}) {
+    const target = { id: uid("request"), assignment: true, direction: "inbound", state: "waiting", rounds: [], title: task.title, person, returnTo: returnTo || "我", due, followOn, expectedDate: due };
+    (task.requests ||= []).unshift(target);
+    return target;
+  }
   function assignmentForm(data, task) {
     const priorAssignment = assignmentOf(task);
     const assignment = priorAssignment && !closedRequest(priorAssignment) ? priorAssignment : null;
@@ -999,7 +1029,7 @@
     form("記錄收件", e(request.person) + " → " + e(request.returnTo) + " · " + e(task.title),
       field("實際收件日", "receivedDate", localISODate(), "date", true) +
       select("收件結果", "result", [["checking", "收到，待核對"], ["accepted", complete ? "已核對，完成任務" : "已核對合格，繼續其他任務"]], acceptImmediately ? "accepted" : "checking") +
-      artifactFields(data, task) + field("收件說明（沒附文件時必填）", "note", "", "textarea") + (previousFile ? '<label class="d-check"><input type="checkbox" checked name="updatePrior"><span>上傳檔案作為「' + e(previousFile.name) + '」的新版本</span></label>' : ""),
+      artifactFields(data, task) + field("收件說明（選填；若要直接記為已核對且沒附文件則必填）", "note", "", "textarea") + (previousFile ? '<label class="d-check"><input type="checkbox" checked name="updatePrior"><span>上傳檔案作為「' + e(previousFile.name) + '」的新版本</span></label>' : ""),
       "記錄收件", values => {
         const receivedDate = requiredValue(values, "receivedDate", "請填實際收件日");
         if (receivedDate > localISODate()) throw Error("收件日不能在未來");
@@ -1105,7 +1135,7 @@
       const progress = (next ? "「" + req.title + "」" : "清單") + "已備妥 " + ready + "/" + req.items.length + " 項";
       const info = [progress,
         req.person && "提交對象：" + req.person, req.due && "清單期限 " + req.due];
-      const brief = {route:"open-request", cta:"查看清單", day:req.due, detail:info.filter(Boolean).join(" · ")};
+      const brief = {route:"open-request", cta:"開啟清單", day:req.due, detail:info.filter(Boolean).join(" · ")};
       if (!next) {
         brief.waiting = req.state === "waiting";
         brief.contact = brief.waiting && req.person;
@@ -1117,7 +1147,7 @@
       const item = "「" + next.item.title + "」";
       if (next.state === "checking") {
         brief.title = item + versionInBrief(next.output?.refs || next.refs) + (next.output ? "已交回，請核對。" : "待核對。");
-        brief.cta = "查看待核對項目";
+        brief.cta = "核對清單";
       } else if (next.state === "revise") {
         brief.title = item + "需要補件" + (next.item.note ? "：" + next.item.note : "。");
       } else if (next.source) {
@@ -1144,7 +1174,7 @@
       }
       const title = req.state === "revise" ? "已請" + person + "補件" : "等" + person + (inbound ? "交件" : "回覆");
       return {title:title + " · " + req.title, waiting:true, contact:req.person, day:follow, route:req.assignment ? "home-receive" : "home-reply",
-        cta:inbound ? "記錄收件" : "記錄回覆", secondary:follow && follow <= today ? "記錄跟進" : "調整跟進日",
+        late:inbound ? due : "", cta:inbound ? "記錄收件" : "記錄回覆", secondary:follow && follow <= today ? "記錄跟進" : "調整跟進日",
         detail:[req.state === "revise" && req.reply, followTiming(due, req.followOn, today, inbound)].filter(Boolean).join(" · ")};
     }
     const title = inbound ? "請向" + person + "索取「" + req.title + "」。" : req.state === "revise" ?
@@ -1166,6 +1196,20 @@
     if (!waiting.length) return [brief];
     const hasWork = lists.nextItem(data, req) || lists.hasUnsent(data, req);
     return hasWork ? [brief, ...waiting] : waiting;
+  }
+
+  // Due-state tag for a home row: one word that says how urgent it is, so rows need not be read for their dates.
+  function homeTag(day, today, lapsed = true) {
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(day || "");
+    if (!m) return ["未排定", ""];
+    if (day === today) return ["今天", "is-today"];
+    const gap = Math.round((Date.UTC(+m[1], +m[2] - 1, +m[3]) - Date.UTC(...today.split("-").map((n, i) => i === 1 ? n - 1 : +n))) / 86400000);
+    if (gap < 0 && lapsed) return ["逾期 " + -gap + " 天", "is-overdue"];
+    return [m[2] + "/" + m[3], ""];
+  }
+  function homeDue(day, today, lapsed) {
+    const [text, tone] = homeTag(day, today, lapsed);
+    return `<span class="d-home-due${tone ? " " + tone : ""}">${text}</span>`;
   }
 
   function myWorkHome() {
@@ -1191,7 +1235,7 @@
       if (data.lifecycle === "active" && (first || totals.direct.length && !totals.incomplete.length && !totals.changed)) {
         const label = first ? "請安排這個案件的第一項任務。" : "必要任務已完成，實際交付後請登記。";
         const cta = first ? "安排任務" : "記錄交付";
-        mine.push({day:data.deadlineDate,html:`<div class="d-home-entry"><button type="button" class="d-home-row" data-delivery-action="${first ? "home-first" : "home-deliver"}" data-project="${e(project.id)}"><strong>${label}</strong><small>${e(project.name)}</small><span class="d-home-action">${cta}</span></button></div>`});
+        mine.push({day:data.deadlineDate,html:`<div class="d-home-entry"><button type="button" class="d-home-row" data-delivery-action="${first ? "home-first" : "home-deliver"}" data-project="${e(project.id)}">${homeDue(data.deadlineDate, today)}<span class="d-home-text"><strong>${label}</strong><small>${e(project.name)}</small></span><span class="d-home-action">${cta}</span></button></div>`});
       }
       for (const task of data.tasks) {
         if (isLight(data, task)) continue; // a plain sub-task is listed on its parent's row
@@ -1199,12 +1243,13 @@
         if (finished && !outstandingRequests(data, task).length) continue;
         const waitingOnChildren = children(data, task.id).some(child => child.required && child.status !== "done");
         const assignment = assignmentOf(task);
-        const add = (group, title, day, route, cta, detail = "", extra = "", secondary = "") => {
+        const add = (group, title, day, route, cta, detail = "", extra = "", secondary = "", opts = {}) => {
           const target = `data-project="${e(project.id)}" data-work="${e(task.id)}" ${extra}`;
-          const context = [project.name, !title.includes(task.title) && task.title, detail].filter(Boolean).join(" · ");
-          const row = `<button type="button" class="d-home-row" data-delivery-action="${route}" ${target}><strong>${e(title)}</strong><small>${e(context)}</small><span class="d-home-action">${e(cta)}</span></button>`;
+          const context = [opts.lead, project.name, !title.includes(task.title) && task.title, detail].filter(Boolean).join(" · ");
+          const tag = opts.late && opts.late < today ? homeDue(opts.late, today) : homeDue(day, today, group === mine);
+          const row = `<button type="button" class="d-home-row" data-delivery-action="${route}" ${target}>${tag}<span class="d-home-text"><strong>${e(title)}</strong><small>${e(context)}</small></span><span class="d-home-action">${e(cta)}</span></button>`;
           const followButton = secondary ? `<button type="button" class="d-home-follow" data-delivery-action="home-follow" ${target}>${secondary}</button>` : "";
-          group.push({day, html:`<div class="d-home-entry">${row}${followButton}</div>`});
+          group.push({day, plain:Boolean(opts.plain), html:`<div class="d-home-entry${opts.plain ? " d-home-quiet" : ""}">${row}${followButton}</div>`});
         };
         const requests = outstandingRequests(data, task);
         for (const req of requests) for (const brief of requestBriefs(data, req, today)) {
@@ -1212,13 +1257,13 @@
           const target = 'data-item="' + e(req.id) + '"' +
             (brief.roundId ? ' data-round="' + e(brief.roundId) + '"' : "") +
             (brief.rowId ? ' data-row="' + e(brief.rowId) + '"' : "");
-          add(brief.waiting ? following : mine, brief.title, brief.day, brief.route, brief.cta, brief.detail, target, brief.secondary);
+          add(brief.waiting ? following : mine, brief.title, brief.day, brief.route, brief.cta, brief.detail, target, brief.secondary, {late:brief.late});
         }
         if (finished) continue;
         const openSteps = openLight(data, task);
         if (openSteps.length === 1) {
           const step = openSteps[0];
-          add(mine, step.title, step.due, "home-step", "標記完成", step.due && "期限 " + step.due, 'data-item="' + e(step.id) + '"');
+          add(mine, step.title, step.due, "home-step", "標記完成", step.due && "期限 " + step.due, 'data-item="' + e(step.id) + '"', "", {plain:!step.due});
         } else if (openSteps.length > 1) {
           // Several small items of one task share one home row; the row completes the first, the control lists each.
           const first = openSteps[0], opened = homeStepsOpen.has(task.id);
@@ -1226,7 +1271,7 @@
           const target = `data-project="${e(project.id)}" data-work="${e(task.id)}"`;
           const context = [project.name, task.title, dues[0] && "最早期限 " + dues[0]].filter(Boolean).join(" · ");
           const sub = opened ? `<div class="d-home-substeps">${openSteps.map(step => `<button type="button" class="d-home-row d-home-sub" data-delivery-action="home-step" ${target} data-item="${e(step.id)}"><strong>${e(step.title)}</strong><small>${e(step.due ? "期限 " + step.due : "")}</small><span class="d-home-action">標記完成</span></button>`).join("")}</div>` : "";
-          mine.push({day:dues[0] || "", html:`<div class="d-home-group"><div class="d-home-entry"><button type="button" class="d-home-row" data-delivery-action="home-step" ${target} data-item="${e(first.id)}"><strong>${e(first.title)}等 ${openSteps.length} 項</strong><small>${e(context)}</small><span class="d-home-action">完成第一項</span></button><button type="button" class="d-home-follow" data-delivery-action="home-steps" ${target} aria-expanded="${opened}">${opened ? "收合 ▴" : "展開 ▾"}</button></div>${sub}</div>`});
+          mine.push({day:dues[0] || "", plain:!dues[0], html:`<div class="d-home-group${dues[0] ? "" : " d-home-quiet"}"><div class="d-home-entry"><button type="button" class="d-home-row" data-delivery-action="home-step" ${target} data-item="${e(first.id)}">${homeDue(dues[0], today)}<span class="d-home-text"><strong>${e(first.title)}等 ${openSteps.length} 項</strong><small>${e(context)}</small></span><span class="d-home-action">完成第一項</span></button><button type="button" class="d-home-follow" data-delivery-action="home-steps" ${target} aria-expanded="${opened}">${opened ? "收合 ▴" : "展開 ▾"}</button></div>${sub}</div>`});
         }
         if (assignment?.state === "accepted" && !stillNeeded(data, task, assignment)) {
           add(mine, "交件已核對合格，請確認任務是否完成。", "", "home-complete", "確認完成", assignment.returnTo && "交回給" + assignment.returnTo);
@@ -1237,7 +1282,7 @@
           const review = task.reviewRounds.findLast(round => round.state === "waiting") || task.review;
           const mineToReview = review?.person === "我";
           if (review?.person && !mineToReview) contacts.add(review.person);
-          add(mineToReview ? mine : following, mineToReview ? "任務已交回，請核對結果。" : "任務已交回，" + (review?.person ? "等" + review.person + "確認。" : "確認人未指定。"), review?.expectedDate, "open", "查看任務", review?.expectedDate && "預計回覆 " + review.expectedDate);
+          add(mineToReview ? mine : following, mineToReview ? "任務已交回，請核對結果。" : "任務已交回，" + (review?.person ? "等" + review.person + "確認。" : "確認人未指定。"), review?.expectedDate, "open", "開啟任務", review?.expectedDate && "預計回覆 " + review.expectedDate);
         }
         if ((!assignment || assignment.state === "cancelled") && !requests.length && !openSteps.length && !waitingOnChildren) {
           if (task.status === "review") {
@@ -1249,24 +1294,32 @@
             const owner = String(task.owner || "").trim();
             const elsewhere = owner && !/^(我|自己|me)$/i.test(owner) && !task.listOutput;
             if (elsewhere) contacts.add(owner);
-            const title = task.listOutput ? "「" + task.title + "」已交回結果，請確認任務是否完成。" : elsewhere ? "等" + owner + " · " + task.title : statusName(task.status) + " · " + task.title;
-            add(elsewhere ? following : mine, title, deadline || appointment?.date, "open", "查看任務", deadline ? "任務期限 " + dateLabel(deadline) : workAppointmentLabel(appointment));
+            const generic = !task.listOutput && !elsewhere;
+            const title = task.listOutput ? "「" + task.title + "」已交回結果，請確認任務是否完成。" : elsewhere ? "等" + owner + " · " + task.title : task.title;
+            const when = deadline || appointment?.date;
+            add(elsewhere ? following : mine, title, when, "open", "開啟任務", deadline ? "任務期限 " + dateLabel(deadline) : workAppointmentLabel(appointment), "", "", generic ? {lead:statusName(task.status), plain:!when} : {});
           }
         }
       }
     }
     function group(id, title, rows, empty, jump = "") {
-      rows.sort((a, b) => (a.day || "9999").localeCompare(b.day || "9999"));
-      return '<section><header class="d-home-heading"><h2 id="brief-' + id + '" tabindex="-1">' + title + ' <small>' + rows.length + '</small></h2>' + jump + '</header>' + (rows.map(row => row.html).join("") || '<p class="d-help">' + empty + '</p>') + '</section>';
+      rows.sort((a, b) => Boolean(a.plain) - Boolean(b.plain) || (a.day || "9999").localeCompare(b.day || "9999"));
+      // Tasks with no date that nobody is waiting on are kept in the same list, one tier lower.
+      const quiet = rows.findIndex(row => row.plain);
+      const body = rows.map((row, index) => (index === quiet ? '<p class="d-home-tier">其他任務（沒有期限，也沒有人在等你）</p>' : "") + row.html).join("");
+      return '<section><header class="d-home-heading"><h2 id="brief-' + id + '" tabindex="-1">' + title + ' <small>' + rows.length + '</small></h2>' + jump + '</header>' + (body || '<p class="d-help">' + empty + '</p>') + '</section>';
     }
     const who = [...contacts].slice(0, 2).join("、");
     const jump = (id, label) => '<button class="d-brief-jump" type="button" data-delivery-action="brief-jump" aria-controls="brief-' + id + '">' + e(label) + '</button>';
     const toFollow = following.length ? jump("following", "我在跟進 " + following.length + (who ? " · " + who : "") + " ↓") : "";
     const todaySection = todaysAgenda.length ? `<section class="d-home-agenda"><h2>今日行程</h2>${todaysAgenda.sort((a,b)=>a.time.localeCompare(b.time)).map(row=>row.html).join("")}</section>` : "";
     return todaySection + '<div class="d-home">' + group("mine", "輪到我", mine, "目前沒有要處理的事。", toFollow) +
-      group("following", "我在跟進", following, "目前沒有待跟進的事項。", mine.length ? jump("mine", "返回我的任務 ↑") : "") + '</div>';
+      group("following", "我在跟進", following, "目前沒有待跟進的事項。", following.length && mine.length ? jump("mine", "返回我的任務 ↑") : "") + '</div>';
   }
 
+  // Typing 「我」 in 「誰做」 means doing it myself, which is the empty case, not an assignment to myself.
+  const selfAsEmpty = name => /^(我|我自己|自己)$/.test(name) ? "" : name;
+  const whoDoesLabel = "誰做（別人做時填寫，自己做免填）";
   function workForm(data, task, parentId = "") {
     const excluded = new Set(task ? [task.id, ...descendants(data, task.id).map(item => item.id)] : []);
     const parents = [["", "直接列於案件下"], ...data.tasks.filter(item => !excluded.has(item.id)).map(item => [item.id, item.title])];
@@ -1274,23 +1327,32 @@
       field("任務名稱", "title", task?.title, "text", true) +
       field("任務期限（選填）", "due", normalizeDateValue(task?.due), "date") +
       (task ? "" : '<details class="d-work-options"><summary>＋ 加入清單</summary><div>' + lists.fields() + '</div></details>') +
-      `<details class="d-work-options" ${task ? "open" : ""}><summary>分工與完成標準</summary><div>` +
-      select("任務歸屬", "parentId", parents, task?.parentId || parentId) +
-      field("完成標準", "criteria", task?.criteria, "textarea") + field("目前進度", "detail", task?.detail, "textarea") +
-      field("往來對象（選填）", "owner", task?.owner) +
+      `<details class="d-work-options" ${task ? "open" : ""}><summary>誰做與完成標準</summary><div>` +
+      (task ? field("往來對象（選填）", "owner", task.owner) : field(whoDoesLabel, "owner", "")) +
+      field("完成標準", "criteria", task?.criteria, "textarea") +
+      select("任務歸屬", "parentId", parents, task?.parentId || parentId) + field("目前進度", "detail", task?.detail, "textarea") +
       field("到期時間（選填）", "dueTime", task?.dueTime, "time") +
       `<label class="d-check"><input type="checkbox" name="required" ${task?.required !== false ? "checked" : ""}>交付前必須完成這項任務</label></div></details>`, "儲存任務", values => {
         const title = requiredValue(values, "title", "請填任務名稱");
         const nextParent = textValue(values, "parentId");
         if (excluded.has(nextParent) || nextParent && !data.tasks.some(item => item.id === nextParent)) throw new Error("請選擇有效的上層任務，不能選自己或自己的子任務");
         if (task && nextParent && values.has("required") && hasPath(data, task.id, nextParent)) throw new Error("這兩項任務會互相等待，請選其他所屬任務");
-        const updated = { title, parentId: nextParent, criteria: textValue(values, "criteria"), detail: textValue(values, "detail"), owner: textValue(values, "owner"), due: textValue(values, "due"), dueTime: textValue(values, "due") ? textValue(values, "dueTime") : "", required: values.has("required") };
+        // New work: the field is 「誰做」 and becomes an assignment; editing keeps the existing 往來對象 meaning.
+        const assignee = task ? "" : selfAsEmpty(textValue(values, "owner"));
+        const updated = { title, parentId: nextParent, criteria: textValue(values, "criteria"), detail: textValue(values, "detail"), owner: task ? textValue(values, "owner") : "", due: textValue(values, "due"), dueTime: textValue(values, "due") ? textValue(values, "dueTime") : "", required: values.has("required") };
         // Use a local: assigning the shared `task` would make a retry after a failed save edit an orphan.
         let saved = task;
         if (saved) Object.assign(saved, updated);
         else { saved = { id: uid("work"), status: "queue", priority: "normal", ...updated }; data.tasks.push(saved); }
         if (values.has("itemNames")) lists.create(saved,values);
-        normalize(data); record(data, saved, "設定任務", title);
+        const parentWork = saved.parentId && data.tasks.find(work => work.id === saved.parentId);
+        if (assignee) createAssignment(data, saved, assignee, { returnTo: assignmentOf(parentWork)?.person, due: saved.due });
+        normalize(data);
+        if (task) record(data, saved, "設定任務", title);
+        else {
+          record(data, saved, "新增任務：" + title, assignee ? "指派給 " + assignee : "");
+          savedToast = `已新增任務「${title}」${parentWork ? `，在「${parentWork.title}」底下` : ""}${assignee ? `，已指派給${assignee}` : ""}。`;
+        }
       });
     if (task) requireFormChange();
   }
@@ -1352,7 +1414,7 @@
       const reminder = parts.length ? `仍有 ${parts.join("、")}。請先收尾；若不影響本次交付，請在驗收結果說明原因。` : "";
       const visit = workAppointment(data, task);
       const offerVisit = mode === "complete" && visit?.status === "scheduled" && visit.date <= localISODate();
-      form(mode === "return" ? returnStatus === "queue" ? "撤回確認，移至待處理" : "記錄修改要求" : "確認任務完成", mode === "return" ? `保留本輪回覆，任務回到${statusName(returnStatus)}。之後可再送出新一輪確認。` : `依完成標準驗收：${e(task.criteria || "依實際交回內容確認")}。${reminder}`,
+      form(mode === "return" ? returnStatus === "queue" ? "撤回確認，移至待處理" : "記錄修改要求" : "確認任務完成", mode === "return" ? `保留本輪回覆，任務回到${statusName(returnStatus)}。之後可再送出新一輪確認。` : (task.criteria ? `依完成標準驗收：${e(task.criteria)}。${reminder}` : `這項任務還沒設定完成標準，將依實際交回的內容確認。${reminder}`),
         (offerVisit ? '<label class="d-check"><input type="checkbox" name="held"><span>同時記錄「' + e(visit.title) + '」已舉行（' + e(visit.date) + '）</span></label>' : "") +
         (waitingReview ? select("確認結果", "reviewOutcome", [["confirmed", waitingWho + "已確認，完成任務"], ["skip", "不等" + waitingWho + "回覆，直接結案"]], "confirmed") : "") +
         field(mode === "return" ? "修改要求或撤回原因" : reminder ? "結案原因" : "驗收備註（選填）", "result", "", "textarea", mode === "return" || Boolean(reminder)), mode === "return" ? `回到${statusName(returnStatus)}` : "確認完成", values => {
@@ -1463,7 +1525,7 @@
     form(request ? "編輯資料往來" : "新增資料往來", "",
       select("往來類型", "direction", [["outbound", "提供資料"], ["inbound", "索取資料"]], request?.direction || "outbound") +
       field("資料名稱", "title", request?.title, "text", true) + field("往來對象", "person", request?.person ?? task.owner, "text", true) + field("資料規格或確認事項", "criteria", request?.criteria, "textarea") +
-      `<div class="d-form-columns">${field("提供期限", "due", request?.due, "date")}${field("預計回覆", "expectedDate", request?.expectedDate, "date")}</div>` + (request ? '<details class="d-work-options" data-expand-request><summary>拆成清單項目</summary>'+field("每行一項","listLines","","textarea")+'</details>' : ""), "儲存要求", values => {
+      `<div class="d-form-columns">${field("提供期限", "due", request?.due, "date")}${field("預計回覆", "expectedDate", request?.expectedDate, "date")}</div>` + (request ? '<details class="d-work-options" data-expand-request><summary>拆成清單項目</summary>'+field("每行一項","listLines","","textarea")+'</details>' : ""), "儲存資料往來", values => {
         const direction = request?.rounds.length ? request.direction : textValue(values, "direction");
         const updated = { direction, title: requiredValue(values, "title", "請填要提供或取得的資料"), person: requiredValue(values, "person", "請填寫往來對象"), criteria: textValue(values, "criteria"), due: textValue(values, "due"), expectedDate: direction === "inbound" ? textValue(values, "due") : textValue(values, "expectedDate") };
         if (request) {
@@ -1792,13 +1854,17 @@
     if (name === "complete" || name === "return") return confirmationForm(data, task, name);
     if (name === "progress" || name === "note") return progressForm(data, task, name);
     if (name === "sub" || name === "step") return form("新增子任務", "所屬：" + e(task.title),
-      field("子任務名稱", "title", "", "text", true) +
-      '<details class="d-work-options"><summary>需要時再填：期限、負責人、完成標準</summary><div>' +
-      field("期限", "due", "", "date") + field("負責人（別人做時填寫，自己做免填）", "owner", "") + field("完成標準", "criteria", "", "textarea") + '</div></details>', "新增子任務", values => {
+      field("子任務名稱", "title", "", "text", true) + field("期限（選填）", "due", "", "date") +
+      '<details class="d-work-options"><summary>誰做與完成標準</summary><div>' +
+      field(whoDoesLabel, "owner", "") + field("完成標準", "criteria", "", "textarea") + '</div></details>', "新增子任務", values => {
         const title = requiredValue(values, "title", "請填寫子任務名稱");
-        const owner = textValue(values, "owner"), criteria = textValue(values, "criteria"), due = textValue(values, "due");
-        const created = { id: uid(owner || criteria ? "work" : "step"), status: "queue", priority: "normal", title, parentId: task.id, criteria, detail: "", owner, due, dueTime: "", required: true };
-        data.tasks.push(created); normalize(data); record(data, owner || criteria ? created : task, "新增子任務", title + (owner ? " · " + owner : ""));
+        const owner = selfAsEmpty(textValue(values, "owner")), criteria = textValue(values, "criteria"), due = textValue(values, "due");
+        // 「誰做」 filled = an assignment, the same record the 「指派」 form makes (not started, since this only adds it).
+        const created = { id: uid(owner || criteria ? "work" : "step"), status: "queue", priority: "normal", title, parentId: task.id, criteria, detail: "", owner: "", due, dueTime: "", required: true };
+        data.tasks.push(created);
+        if (owner) createAssignment(data, created, owner, { returnTo: assignmentOf(task)?.person, due });
+        normalize(data); record(data, owner || criteria ? created : task, "新增子任務：" + title, owner ? "指派給 " + owner : "");
+        savedToast = `已新增子任務「${title}」，在「${task.title}」底下${owner ? `，已指派給${owner}` : ""}。`;
       });
     if (name === "milestone" || name === "timeline-edit-date") {
       const milestone = task.milestones.find(item => item.id === itemId);

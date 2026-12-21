@@ -64,6 +64,20 @@
   .d-tree-row { gap: 6px; }
   .d-tree-row > .d-status { font-size: 11px; }
   .d-row-tools { gap: 2px; }
+  .d-trail-far, .d-trail-end { display: none !important; }
+  .d-trail, .d-trail + h1 { display: block; }
+  .d-trail-step { display: inline-flex; align-items: center; }
+  .d-trail .d-case-link { display: inline-flex; align-items: center; }
+  .d-trail-link { min-height: 44px; padding: 0 4px; }
+  .toast { top: calc(var(--m-bar-height) + 8px); }
+  .d-home-row { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "due due" "text action"; }
+  .d-home-row > .d-home-due { grid-area: due; }
+  .d-home-row > .d-home-text { grid-area: text; }
+  .d-home-row > .d-home-action { grid-area: action; min-height: 44px; }
+  .d-home-quiet .d-home-row { grid-template-areas: "due due" "text action"; min-height: 44px; }
+  .d-home-quiet .d-home-text { display: grid; gap: 2px; }
+  .d-home-quiet .d-home-text strong, .d-home-quiet .d-home-text small { white-space: normal; }
+  .d-home-substeps .d-home-row { grid-template-areas: "text action"; }
   .d-row-add, .d-row-remove { min-height: 44px !important; padding: 4px 8px !important; }
   .project-room { display: block; min-height: calc(100dvh - var(--m-bar-height)); overflow: visible; }
   .project-room-header { display: flex; min-height: 0; align-items: center; flex-wrap: wrap; gap: 0 10px; padding: 4px 12px; }
