@@ -642,16 +642,19 @@
       });
     }
   };
+  // The heading's figures follow the picked case, like the two counts in the top bar; 待解決問題 is that same count.
   updatePortfolioSummary = function() {
-    const projects = getPortfolioProjects();
+    const inScope = id => !uiState.focusProjectId || uiState.focusProjectId === id;
+    const projects = getPortfolioProjects().filter(project => inScope(project.id));
     portfolioProjectCount.textContent = projects.filter(project => workspaceData[project.id].lifecycle === "active").length;
-    portfolioIssueCount.textContent = projects.reduce((count, project) => count + workspaceData[project.id].issues.filter(issue => issue.status === "open").length, 0);
-    document.querySelectorAll(".w-priority b").forEach(count => { count.textContent = getAttentionItems().length; });
-    portfolioNearCount.textContent = getAttentionItems().filter(item => ["逾期", "期限", "案件逾期", "案件期限", "重要日期", "行程"].includes(item.kind)).length;
+    portfolioIssueCount.textContent = deliveryModel.openIssueCount(uiState.focusProjectId);
+    portfolioNearCount.textContent = getAttentionItems().filter(item => inScope(item.projectId) && ["逾期", "期限", "案件逾期", "案件期限", "重要日期", "行程"].includes(item.kind)).length;
   };
   const previousTopology = renderTopology;
   renderTopology = function() {
+    syncCaseFilter();
     previousTopology();
+    syncTopCounts();
     if (workspaceUnreadable) {
       topologyLayout = { width: 800, height: 380, projectY: new Map() };
       mapStage.style.width = "800px"; mapStage.style.height = "380px";
@@ -663,7 +666,7 @@
     }
   };
   const controls = document.createElement("div"); controls.className = "w-overview-actions";
-  controls.innerHTML = `<button type="button" class="d-action w-priority" data-action="open-attention">今日要處理 <b></b></button>${button("＋ 新增案件", "new-project")}${button("案件與備份", "manager")}`;
+  controls.innerHTML = `<button type="button" class="primary-action" data-workspace-action="new-project">＋ 新增案件</button>${button("案件與備份", "manager")}`;
   workspaceHeading.querySelector("div")?.append(controls);
   document.querySelector(".sample-flag").textContent = window.exampleWorkspace ? "範例工作區" : "本機工作區";
   const brand = document.querySelector(".identity strong");

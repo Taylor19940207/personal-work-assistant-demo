@@ -5,13 +5,13 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="color-scheme" content="dark" />
     <title>個人工作台 - 拓樸圖</title>
-    <link rel="stylesheet" href="./styles.css?v=20261110-work-copy" />
+    <link rel="stylesheet" href="./styles.css?v=20261222-topbar-2" />
     <link rel="stylesheet" href="./timeline.css?v=20261110-agenda" />
-    <link rel="stylesheet" href="./delivery.css?v=20261110-date-purpose" />
-    <link rel="stylesheet" href="./workspace.css?v=20261109-report-return" />
+    <link rel="stylesheet" href="./delivery.css?v=20261222-topbar-2" />
+    <link rel="stylesheet" href="./workspace.css?v=20261222-topbar-2" />
     <link rel="stylesheet" href="./documents.css?v=20261109-scale" />
     <link rel="stylesheet" href="./motion.css?v=20261109-timeline-1" />
-    <link rel="stylesheet" href="./mobile.css?v=20261109-timeline-1" />
+    <link rel="stylesheet" href="./mobile.css?v=20261222-topbar-2" />
     <meta name="robots" content="noindex, nofollow" />
   </head>
   <body>
@@ -34,26 +34,25 @@
 
         <div class="command-actions">
           <button class="command-trigger" type="button" data-action="open-command"><span>搜尋</span><kbd>⌘ K</kbd></button>
-          <button class="text-action portfolio-only map-only" type="button" data-action="fit">顯示全圖</button>
           <button class="primary-action portfolio-only" type="button" data-action="new-event">新增紀錄</button>
+          <div class="status-strip">
+            <button id="today-count" class="count-button" type="button" data-action="open-attention" aria-expanded="false" aria-controls="node-inspector"></button>
+            <button id="issue-count" class="count-button" type="button" data-action="open-issues" aria-expanded="false" aria-controls="node-inspector"></button>
+            <div class="local-indicator" data-storage-state="local"><span aria-hidden="true"></span><small>本機</small></div>
+          </div>
         </div>
       </header>
 
-      <nav class="control-spine" aria-label="工作區導覽">
-        <button class="spine-button is-active" type="button" aria-pressed="true" data-mode="portfolio"><span>全</span><small>全局</small></button>
-        <button class="spine-button" type="button" aria-pressed="false" data-mode="focus"><span>案</span><small>選案</small></button>
-        <button class="spine-button" type="button" aria-pressed="false" data-mode="issues"><span>題</span><small>問題</small></button>
-        <button class="spine-button" type="button" data-action="open-attention"><span>今</span><small>優先</small></button>
-        <div class="spine-rule" aria-hidden="true"></div>
-        <button class="spine-button" type="button" data-action="reset"><span>原</span><small>重設</small></button>
-        <div class="local-indicator"><span aria-hidden="true"></span><small>本機</small></div>
-      </nav>
 
       <main id="workspace" class="workspace" tabindex="-1">
         <section class="workspace-heading" aria-labelledby="workspace-title">
           <div>
             <p id="portfolio-period" class="workspace-path mono"></p>
-            <h1 id="workspace-title">全部案件</h1>
+            <h1 id="workspace-title">拓樸圖</h1>
+            <div id="case-filter" class="case-filter" hidden>
+              <select id="case-filter-select" aria-label="只看一個案件"></select>
+              <button type="button" class="d-action" data-action="clear-focus" hidden>顯示全部案件</button>
+            </div>
           </div>
           <div class="workspace-summary" aria-label="案件摘要">
             <span><b id="portfolio-project-count">4</b> 個進行中</span>
@@ -63,14 +62,6 @@
         </section>
 
         <section id="map-view" class="map-region" aria-label="拓樸圖">
-          <div class="map-legend" aria-label="節點圖例">
-            <span><i class="legend-mark event"></i>進度紀錄</span>
-            <span><i class="legend-mark task"></i>任務</span>
-            <span><i class="legend-mark decision"></i>決策</span>
-            <span><i class="legend-mark issue"></i>問題</span>
-            <span><i class="legend-mark current"></i>目前位置</span>
-          </div>
-
           <div id="map-viewport" class="map-viewport">
             <div id="map-stage" class="map-stage" aria-live="polite"></div>
           </div>
@@ -82,9 +73,13 @@
             <button type="button" data-action="fit">顯示全圖</button>
           </div>
 
-          <div class="map-note">
-            <span class="mono">操作</span>
-            <p>滾輪縮放，拖曳空白處移動畫布。選擇節點可查看當時做了什麼、遇到什麼問題，以及下一步。</p>
+          <div class="map-guide">
+            <div class="map-legend" aria-label="節點圖例">
+              <span>交付目標 → 主要任務 → 子任務</span>
+              <span><i class="legend-mark current"></i>進行中的任務</span>
+              <span><i class="chron-mark plan"></i>預計交付</span>
+            </div>
+            <p>雙指或滾輪縮放，拖曳移動畫布。點名稱開啟任務，＋ 展開子任務，點交付日期開啟案件時間軸。</p>
           </div>
         </section>
 
@@ -306,14 +301,14 @@
     <input id="evidence-input" class="visually-hidden" type="file" multiple tabindex="-1" aria-label="選擇要加入的檔案" />
     <input id="backup-input" class="visually-hidden" type="file" accept="application/json,.json" tabindex="-1" aria-label="選擇要還原的備份檔" />
     <div id="toast" class="toast" role="status" aria-live="polite"></div>
-    <script src="./app.js?v=20261110-agenda"></script>
+    <script src="./app.js?v=20261222-topbar-2"></script>
     <script src="./documents-model.js?v=20261110-handoffs"></script>
     <script src="./requirement-lists.js?v=20261110-handoffs"></script>
     <script src="./timeline.js?v=20261110-handoffs"></script>
-    <script src="./delivery.js?v=20261110-handoffs"></script>
-    <script src="./workspace.js?v=20261110-agenda"></script>
+    <script src="./delivery.js?v=20261222-topbar-2"></script>
+    <script src="./workspace.js?v=20261222-topbar-2"></script>
     <script src="./documents-ui.js?v=20261110-handoffs"></script>
     <script src="./motion.js?v=20261110-terms"></script>
-    <script src="./mobile.js?v=20261110-agenda"></script>
+    <script src="./mobile.js?v=20261222-topbar-2"></script>
   </body>
 </html>

@@ -318,7 +318,6 @@ const uiState = {
   preferredView: initialPortfolioView,
   mobilePreferredView: initialPortfolioView,
   mobileExpandedProjectId: null,
-  mode: "portfolio",
   surface: "portfolio",
   projectId: null,
   projectTab: "overview",
@@ -391,8 +390,10 @@ const commandResults = document.querySelector("#command-results");
 const portfolioProjectCount = document.querySelector("#portfolio-project-count");
 const portfolioIssueCount = document.querySelector("#portfolio-issue-count");
 const portfolioNearCount = document.querySelector("#portfolio-near-count");
-const focusModeButton = document.querySelector('[data-mode="focus"]');
-const resetMapButton = document.querySelector('[data-action="reset"]');
+const todayCountButton = document.querySelector("#today-count");
+const issueCountButton = document.querySelector("#issue-count");
+const caseFilter = document.querySelector("#case-filter");
+const caseFilterSelect = document.querySelector("#case-filter-select");
 const captureTaskFields = document.querySelector("#capture-task-fields");
 const scheduleDialog = document.querySelector("#schedule-dialog");
 const scheduleForm = document.querySelector("#schedule-form");
@@ -470,35 +471,61 @@ const capturePresets = {
   }
 };
 
-function setActiveMode() { syncRail(); }
-
-// Which rail button is "where I am": an open side panel first, then the case page, then the global views.
-function syncRail() {
-  const panel = inspector.classList.contains("is-open") ? inspector.getAttribute("aria-label") : "";
-  let current;
-  if (panel === "今日要處理") current = "attention";
-  else if (panel === "選擇案件") current = "focus";
-  else if (panel === "待解決問題") current = "issues";
-  else if (uiState.surface === "project") current = uiState.projectTab === "records" ? "issues" : "focus";
-  else if (uiState.mode === "issues") current = "issues";
-  else if (uiState.focusProjectId) current = "focus";
-  else current = "portfolio";
-  document.querySelectorAll(".control-spine .spine-button").forEach(button => {
-    const key = button.dataset.mode || (button.dataset.action === "open-attention" ? "attention" : "");
-    if (!key) return;
-    const active = key === current;
-    button.classList.toggle("is-active", active);
-    button.setAttribute("aria-pressed", String(active));
-  });
+// ---- 頂列「今日 N」「問題 N」 (every screen, same place). The numbers are deliveryModel.todayCount / openIssueCount and nothing else;
+// the panels list exactly those rows. With one case picked, both count that case only and say so on the button.
+const TODAY_PANEL = "今日要處理", ISSUES_PANEL = "待解決問題";
+const openPanelName = () => inspector.classList.contains("is-open") ? inspector.getAttribute("aria-label") : "";
+let shownPanelHTML = "";
+function syncTopCounts() {
+  if (!window.deliveryModel) return;
+  const focused = uiState.focusProjectId ? getProject(uiState.focusProjectId) : null;
+  const today = deliveryModel.todayCount(focused?.id), issues = deliveryModel.openIssueCount(focused?.id);
+  const paint = (button, name, total, late, spoken) => {
+    const html = `<span class="count-face">${focused ? '<small class="count-scope">單案</small>' : ""}<span>${name} <b>${total}</b></span>${late ? `<span class="count-late">逾期 ${late}</span>` : ""}</span>`;
+    if (button.innerHTML !== html) button.innerHTML = html;
+    button.classList.toggle("is-zero", !total);
+    button.classList.toggle("is-scoped", Boolean(focused));
+    button.setAttribute("aria-label", (focused ? `只算「${focused.name}」：` : "") + spoken);
+    button.title = focused ? `只算「${focused.name}」` : "";
+  };
+  paint(todayCountButton, "今日", today.total, today.overdue, `今日 ${today.total} 件${today.overdue ? `，其中逾期 ${today.overdue}` : ""}`);
+  paint(issueCountButton, "問題", issues, 0, `問題 ${issues} 個`);
+  // An open panel never shows other rows than the number on its button.
+  const panel = openPanelName(), html = panel === TODAY_PANEL ? todayPanelHTML() : panel === ISSUES_PANEL ? issuesPanelHTML() : "";
+  if (html && html !== shownPanelHTML) {
+    const held = inspectorContent.contains(document.activeElement);
+    inspectorContent.innerHTML = shownPanelHTML = html;
+    if (held) inspector.querySelector(".inspector-close").focus();
+  }
+}
+function syncTopPanels() {
+  const panel = openPanelName();
+  todayCountButton.setAttribute("aria-expanded", String(panel === TODAY_PANEL));
+  issueCountButton.setAttribute("aria-expanded", String(panel === ISSUES_PANEL));
 }
 
-function syncDepthNavigation() {
-  const inProject = uiState.surface === "project";
-  const focusLabel = focusModeButton?.querySelector("small");
-  if (focusLabel) focusLabel.textContent = "選案";
-  if (focusModeButton) focusModeButton.title = inProject ? "回到案件總覽" : "選擇要查看的案件";
-  if (resetMapButton) resetMapButton.hidden = inProject;
+// ---- 單案篩選: one value (uiState.focusProjectId) for 案件, 拓樸圖, 時間軸 and the two counts. On a phone the toolbar holds the same list.
+// 我的任務 only shows it while a case is picked, so a shortened list always says why and can be widened there.
+function syncCaseFilter() {
+  const projects = getPortfolioProjects();
+  if (uiState.focusProjectId && !projects.some(project => project.id === uiState.focusProjectId)) uiState.focusProjectId = null;
+  const options = '<option value="">全部案件</option>' + projects.map(project => `<option value="${escapeHTML(project.id)}">${escapeHTML(project.name)}</option>`).join("");
+  if (caseFilterSelect.dataset.options !== options) { caseFilterSelect.innerHTML = options; caseFilterSelect.dataset.options = options; }
+  caseFilterSelect.value = uiState.focusProjectId || "";
+  caseFilter.classList.toggle("is-on", Boolean(uiState.focusProjectId));
+  caseFilter.querySelector('[data-action="clear-focus"]').hidden = !uiState.focusProjectId;
+  caseFilter.hidden = !projects.length || uiState.view === "mine" && !uiState.focusProjectId;
 }
+function setCaseFilter(projectId) {
+  uiState.focusProjectId = projectId || null;
+  syncCaseFilter();
+  renderTopology();
+  renderList();
+  renderMobileOverview();
+  aimMap();
+  window.mobileWorkspace?.sync();
+}
+caseFilterSelect.addEventListener("change", () => setCaseFilter(caseFilterSelect.value));
 
 function seedDeadlineFromText(value = "") {
   const match = String(value).match(/^(\d{1,2})\/(\d{1,2})(?:\s+(.+))?$/);
@@ -1112,11 +1139,10 @@ function updatePortfolioSummary() {
 }
 
 function updateFocusClasses() {
-  const issuesOnly = uiState.mode === "issues";
   document.querySelectorAll("[data-project-path]").forEach(path => {
     const id = path.dataset.projectPath;
     path.classList.toggle("is-focused", uiState.focusProjectId === id);
-    path.classList.toggle("is-muted", issuesOnly || Boolean(uiState.focusProjectId && uiState.focusProjectId !== id));
+    path.classList.toggle("is-muted", Boolean(uiState.focusProjectId && uiState.focusProjectId !== id));
   });
   document.querySelectorAll(".event-node").forEach(node => {
     node.classList.toggle("is-muted", issuesOnly && node.dataset.type !== "issue" && node.dataset.hasIssue !== "true");
@@ -1143,6 +1169,7 @@ function applyTransform() {
 
 let mapCameraReady = false;
 let mapCameraSize = null;
+let mapAimPending = false;
 let portfolioScroll = { page: 0, list: 0 };
 // Pointer coordinates and DOMRects are visual pixels. Pan, scroll and CSS
 // translations are stored in layout pixels, independently of browser zoom.
@@ -1159,7 +1186,7 @@ function mapPoint(clientX, clientY) {
 function resizeMapCamera() {
   const width = mapViewport.clientWidth, height = mapViewport.clientHeight;
   if (!width || !height) return;
-  if (!mapCameraReady) return fitMap();
+  if (!mapCameraReady || mapAimPending) return aimMap();
   if (mapCameraSize) {
     uiState.x += (width - mapCameraSize.width) / 2;
     uiState.y += (height - mapCameraSize.height) / 2;
@@ -1172,12 +1199,27 @@ function fitMap() {
   const width = mapViewport.clientWidth, height = mapViewport.clientHeight;
   if (!width || !height) return;
   mapCameraReady = true;
+  mapAimPending = false;
   mapCameraSize = { width, height };
   const scaleX = (width - 30) / topologyLayout.width;
   const scaleY = (height - 20) / topologyLayout.height;
   uiState.scale = Math.min(1, Math.max(.55, Math.min(scaleX, scaleY)));
   uiState.x = Math.max(10, (width - topologyLayout.width * uiState.scale) / 2);
   uiState.y = Math.max(2, (height - topologyLayout.height * uiState.scale) / 2);
+  applyTransform();
+}
+
+// Point the camera at the picked case, or at everything. The filter can be set while the map is not on screen: then it waits until it is.
+function aimMap() {
+  const width = mapViewport.clientWidth, height = mapViewport.clientHeight;
+  if (!width || !height) { mapAimPending = true; return; }
+  const project = getProject(uiState.focusProjectId);
+  if (!project) return fitMap();
+  mapCameraReady = true;
+  mapAimPending = false;
+  mapCameraSize = { width, height };
+  uiState.scale = Math.max(.78, uiState.scale);
+  uiState.y = height / 2 - projectLaneY(project) * uiState.scale;
   applyTransform();
 }
 
@@ -1200,7 +1242,7 @@ function setZoomAt(nextScale, clientX, clientY) {
 function setView(view, { persistPreference = true } = {}) {
   const isMobile = window.innerWidth < 720;
   uiState.view = view;
-  if (view !== "mine") uiState.lastGlobalView = view;
+  workspaceHeading.dataset.tab = view;
   if (persistPreference) {
     if (isMobile) uiState.mobilePreferredView = view;
     else uiState.preferredView = view;
@@ -1225,7 +1267,8 @@ function setView(view, { persistPreference = true } = {}) {
     if (button.dataset.view === "map") button.textContent = "拓樸圖";
     if (button.dataset.view === "list") button.textContent = "時間軸";
   });
-  document.querySelector("#workspace-title").textContent = view === "mine" ? "我的任務" : view === "cases" ? "案件" : "全部案件";
+  document.querySelector("#workspace-title").textContent = { mine: "我的任務", cases: "案件", list: "時間軸" }[view] || "拓樸圖";
+  syncCaseFilter();
   if (showList) renderList();
   if (showMobileOverview) renderMobileOverview();
   window.mobileWorkspace?.sync();
@@ -1238,7 +1281,6 @@ function renderList() {
     const snapshot = getProjectSnapshot(project);
     const nodes = getProjectNodes(project, true)
       .filter(node => node.type !== "cluster")
-      .filter(node => uiState.mode !== "issues" || node.type === "issue")
       .sort((a, b) => a.x - b.x);
     return `<details class="tree-project" open>
       <summary><strong>${escapeHTML(project.name)}</strong><span>${snapshot.progress}% / ${escapeHTML(snapshot.state)} / ${escapeHTML(snapshot.deadline.display)}</span></summary>
@@ -1274,10 +1316,6 @@ function mobileProjectNodes(project) {
   const add = node => {
     if (node && !relevant.some(item => item.id === node.id)) relevant.push(node);
   };
-  if (uiState.mode === "issues") {
-    nodes.filter(node => node.type === "issue").forEach(add);
-    return relevant.slice(0, 6);
-  }
   add(nodes.find(node => node.semanticMain));
   nodes.filter(node => node.current).forEach(add);
   nodes.filter(node => isOpenIssueNode(project, node)).slice(0, 2).forEach(add);
@@ -1294,7 +1332,7 @@ function renderMobileOverview() {
     : topologyProjects;
   const totalIssues = topologyProjects.reduce((total, project) => total + getProjectSnapshot(project).openIssues.length, 0);
   const attentionCount = getAttentionCount();
-  const modeLabel = uiState.mode === "issues" ? "只顯示問題路徑" : uiState.focusProjectId ? "查看單一案件" : "全部案件";
+  const modeLabel = uiState.focusProjectId ? "查看單一案件" : "全部案件";
 
   mobileOverview.innerHTML = `
     <div class="mobile-global-heading">
@@ -1436,6 +1474,8 @@ function getAttentionItems() {
       items.push({
         priority: projectDeadline.state === "overdue" ? 0 : 1,
         dueAt: projectDeadline.dueAt,
+        days: projectDeadline.days,
+        late: projectDeadline.state === "overdue",
         projectId: project.id,
         tab: "overview",
         kind: projectDeadline.state === "overdue" ? "案件逾期" : "案件期限",
@@ -1461,45 +1501,56 @@ function getAttentionItems() {
 // The one count behind the 「今日要處理 N」 entry and the panel's own summary, so the two can never disagree.
 function getAttentionCount() { return getAttentionItems().length; }
 
-function openAttentionPanel() {
-  const items = getAttentionItems();
-  const affectedProjects = new Set(items.map(item => item.projectId)).size;
-  inspector.setAttribute("aria-label", "今日要處理");
-  inspectorTrigger = document.activeElement;
+// The two panels behind the top counts share one way in and out: the button toggles its own panel, Esc closes it, and focus goes back to the button.
+function showCountPanel(label, html, trigger) {
+  if (openPanelName() === label && trigger?.classList.contains("count-button")) return closeInspector();
+  inspector.setAttribute("aria-label", label);
+  inspectorTrigger = trigger && !trigger.closest("dialog") ? trigger : document.activeElement;
   inspectorTriggerNodeId = null;
   uiState.selectedNodeId = null;
   if (uiState.surface === "portfolio") history.replaceState(null, "", location.pathname);
-  inspectorContent.innerHTML = `
-    <p class="inspector-project">跨案件 / 下一步</p>
-    <h2 class="inspector-title">今日要處理</h2>
-    <div class="attention-summary"><strong>${items.length}</strong><span>件需要處理</span><strong>${affectedProjects}</strong><span>個相關案件</span></div>
-    <div class="attention-list">${items.map(item => {
-      const project = getProject(item.projectId);
-      const target = item.appointmentId || item.requestId || item.milestoneId;
-      const navigation = target ? `data-delivery-action="${item.appointmentId ? "appointment" : item.requestId ? "open-request" : "open-milestone"}" data-project="${escapeHTML(item.projectId)}" data-work="${escapeHTML(item.recordId)}" data-item="${escapeHTML(target)}"` : `data-open-project-tab="${item.tab}" data-project-id="${item.projectId}" ${item.recordId ? `data-record-id="${escapeHTML(item.recordId)}"` : ""}`;
-      return `<button class="attention-row" type="button" ${navigation}>
-        <span class="attention-kind">${escapeHTML(item.label || item.kind)}</span>
-        <strong>${escapeHTML(item.title)}</strong>
-        <small>${escapeHTML([project.name, item.context].filter(Boolean).join(" / "))}</small>
-      </button>`;
-    }).join("") || `<div class="empty-state">目前沒有需要處理的事。</div>`}</div>
-    <div class="inspector-actions"><button type="button" data-action="open-command">搜尋全部</button><button type="button" data-action="close-inspector">${uiState.surface === "project" ? "關閉" : "回到拓樸圖"}</button></div>`;
+  inspectorContent.innerHTML = shownPanelHTML = html;
   inspector.classList.add("is-open");
   inspector.setAttribute("aria-hidden", "false");
   inspector.inert = false;
+  inspector.scrollTop = 0;
   requestAnimationFrame(() => inspector.querySelector(".inspector-close")?.focus());
 }
+const panelScope = () => {
+  const focused = uiState.focusProjectId && getProject(uiState.focusProjectId);
+  return focused ? `<p class="panel-scope">只算「${escapeHTML(focused.name)}」 <button type="button" class="d-action" data-action="clear-focus">顯示全部案件</button></p>` : `<p class="inspector-project">全部案件</p>`;
+};
 
-function openIssuesPanel() {
-  inspector.setAttribute("aria-label", "待解決問題");
-  inspectorTrigger = document.activeElement;
-  inspectorTriggerNodeId = null;
-  uiState.selectedNodeId = null;
-  if (uiState.surface === "portfolio") history.replaceState(null, "", location.pathname);
-  const rows = topologyProjects.flatMap(project => getProjectSnapshot(project).openIssues.map(issue => ({ project, issue })));
-  inspectorContent.innerHTML = `
-    <p class="inspector-project">跨案件</p>
-    <h2 class="inspector-title">待解決問題</h2>
+// Rows: exactly deliveryModel.todayCount().items, in the words and order of home 「輪到我」. What is dated within a week, or worth a look but not counted, follows in quieter sections.
+function todayPanelHTML() {
+  const today = deliveryModel.todayCount(uiState.focusProjectId).items;
+  const { week, other } = deliveryModel.beyondToday(uiState.focusProjectId);
+  const row = item => {
+    const target = item.appointmentId || item.requestId || item.milestoneId;
+    const work = item.recordId ?? item.taskId ?? "";
+    const navigation = target ? `data-delivery-action="${item.appointmentId ? "appointment" : item.requestId ? "open-request" : "open-milestone"}" data-project="${escapeHTML(item.projectId)}" data-work="${escapeHTML(work)}" data-item="${escapeHTML(target)}"` : `data-open-project-tab="${item.tab || "board"}" data-project-id="${escapeHTML(item.projectId)}" ${work ? `data-record-id="${escapeHTML(work)}"` : ""}`;
+    // Each part of a label stays on one line: 「逾期 11 天」 never breaks in the middle.
+    const label = String(item.tag || item.kind).split(" · ").map((part, index) => `<span>${index ? "· " : ""}${escapeHTML(part)}</span>`).join(" ");
+    return `<button class="attention-row" type="button" ${navigation}>
+        <span class="attention-kind${item.tone ? " " + item.tone : ""}">${label}</span>
+        <strong>${escapeHTML(item.heading || item.title)}</strong>
+        <small>${escapeHTML(item.note || [getProject(item.projectId)?.name, item.context].filter(Boolean).join(" · "))}</small>
+      </button>`;
+  };
+  const more = (id, title, items) => items.length ? `<section class="attention-more" data-panel-section="${id}" aria-labelledby="panel-${id}"><h3 id="panel-${id}">${title} <small>${items.length}</small></h3><div class="attention-list">${items.map(row).join("")}</div></section>` : "";
+  return `
+    ${panelScope()}<h2 class="inspector-title">今日要處理</h2>
+    <div class="attention-summary"><strong>${today.length}</strong><span>件需要處理</span><strong>${new Set(today.map(item => item.projectId)).size}</strong><span>個相關案件</span></div>
+    <div class="attention-list" data-panel-section="today">${today.map(row).join("") || `<div class="empty-state">今天沒有需要處理的事。</div>`}</div>
+    ${more("week", "接下來 7 天", week)}${more("other", "其他提醒", other)}
+    <div class="inspector-actions"><button type="button" data-action="open-command">搜尋全部</button><button type="button" data-action="close-inspector">關閉</button></div>`;
+}
+function openAttentionPanel(trigger) { showCountPanel(TODAY_PANEL, todayPanelHTML(), trigger); }
+
+function issuesPanelHTML() {
+  const rows = deliveryModel.openIssues(uiState.focusProjectId);
+  return `
+    ${panelScope()}<h2 class="inspector-title">待解決問題</h2>
     <div class="attention-summary"><strong>${rows.length}</strong><span>個待解決問題</span></div>
     <div class="attention-list">${rows.map(({ project, issue }) => `<button class="attention-row" type="button" data-open-issues-project="${escapeHTML(project.id)}">
         <span class="attention-kind">問題</span>
@@ -1507,56 +1558,42 @@ function openIssuesPanel() {
         <small>${escapeHTML(project.name)}</small>
       </button>`).join("") || `<div class="empty-state">目前沒有待解決問題。</div>`}</div>
     <div class="inspector-actions"><button type="button" data-action="close-inspector">關閉</button></div>`;
-  inspector.classList.add("is-open");
-  inspector.setAttribute("aria-hidden", "false");
-  inspector.inert = false;
-  requestAnimationFrame(() => inspector.querySelector(".attention-row, .inspector-close")?.focus());
 }
+function openIssuesPanel(trigger) { showCountPanel(ISSUES_PANEL, issuesPanelHTML(), trigger); }
 
-function openProjectPicker(purpose = "focus") {
-  const choosingFocus = purpose === "focus";
-  inspector.setAttribute("aria-label", choosingFocus ? "選擇案件" : "選擇要新增紀錄的案件");
+function openCapturePicker() {
+  inspector.setAttribute("aria-label", "選擇要新增紀錄的案件");
   inspectorTrigger = document.activeElement;
   inspectorTriggerNodeId = null;
   uiState.selectedNodeId = null;
   if (uiState.surface === "portfolio") history.replaceState(null, "", location.pathname);
   const rows = topologyProjects.map(project => {
     const snapshot = getProjectSnapshot(project);
-    const isCurrent = choosingFocus && uiState.focusProjectId === project.id;
-    const action = choosingFocus ? `data-choose-focus-project="${project.id}"` : `data-capture-project="${project.id}"`;
-    return `<button class="attention-row" type="button" ${action} ${isCurrent ? "disabled" : ""}>
-      <span class="attention-kind">${isCurrent ? "已選擇" : snapshot.openIssues.length ? `${snapshot.openIssues.length} 問題` : "案件"}</span>
+    return `<button class="attention-row" type="button" data-capture-project="${project.id}">
+      <span class="attention-kind">${snapshot.openIssues.length ? `${snapshot.openIssues.length} 問題` : "案件"}</span>
       <strong>${escapeHTML(project.name)}</strong>
       <small>${escapeHTML(snapshot.state)} / ${snapshot.progress}% / ${escapeHTML(snapshot.deadline.display)}</small>
     </button>`;
   }).join("");
   inspectorContent.innerHTML = `
-    <p class="inspector-project">${choosingFocus ? "查看案件" : "案件紀錄"}</p>
-    <h2 class="inspector-title">${choosingFocus ? "選擇案件" : "選擇紀錄所屬案件"}</h2>
-    <section class="inspector-section"><p>${choosingFocus ? "選擇要單獨查看的案件。" : "選擇後會進入該案件，並直接開啟新增紀錄。"}</p></section>
+    <p class="inspector-project">案件紀錄</p>
+    <h2 class="inspector-title">選擇紀錄所屬案件</h2>
+    <section class="inspector-section"><p>選擇後會進入該案件，並直接開啟新增紀錄。</p></section>
     <div class="attention-list">${rows}</div>
-    <div class="inspector-actions">${choosingFocus && uiState.focusProjectId ? `<button type="button" data-action="clear-focus">顯示全部案件</button>` : ""}<button type="button" data-action="close-inspector">取消</button></div>`;
+    <div class="inspector-actions"><button type="button" data-action="close-inspector">取消</button></div>`;
   inspector.classList.add("is-open");
   inspector.setAttribute("aria-hidden", "false");
   inspector.inert = false;
-  requestAnimationFrame(() => inspector.querySelector(".attention-row:not(:disabled)")?.focus());
-}
-
-function chooseFocusProject(projectId) {
-  const project = getProject(projectId);
-  if (!project) return;
-  focusProject(projectId);
-  closeInspector();
-  showToast(`已選擇「${project.name}」`);
+  requestAnimationFrame(() => inspector.querySelector(".attention-row")?.focus());
 }
 
 function clearProjectFocus() {
-  uiState.focusProjectId = null;
-  uiState.mode = "portfolio";
-  setActiveMode("portfolio");
-  closeInspector();
-  requestAnimationFrame(fitMap);
-  showToast("已回到全部案件");
+  const inPanel = inspectorContent.contains(document.activeElement), inHeading = caseFilter.contains(document.activeElement);
+  setCaseFilter(null);
+  // The button that was pressed is gone: keep the keyboard where the person was.
+  if (inPanel && openPanelName()) inspector.querySelector(".inspector-close").focus();
+  else if (inHeading) (caseFilter.hidden ? todayCountButton : caseFilterSelect).focus();
+  showToast("已顯示全部案件");
 }
 
 function chooseCaptureProject(projectId) {
@@ -1565,43 +1602,28 @@ function chooseCaptureProject(projectId) {
   requestAnimationFrame(() => openCaptureDialog("note"));
 }
 
-function focusProject(projectId) {
-  uiState.focusProjectId = uiState.focusProjectId === projectId ? null : projectId;
-  uiState.mode = uiState.focusProjectId ? "focus" : "portfolio";
-  setActiveMode(uiState.mode);
-  renderTopology();
-  renderList();
-  renderMobileOverview();
-  if (uiState.focusProjectId) {
-    const project = topologyProjects.find(item => item.id === projectId);
-    uiState.scale = Math.max(.78, uiState.scale);
-    uiState.y = mapViewport.clientHeight / 2 - projectLaneY(project) * uiState.scale;
-    applyTransform();
-  } else fitMap();
-}
+function focusProject(projectId) { setCaseFilter(uiState.focusProjectId === projectId ? null : projectId); }
 
-function showIssuesOnly() {
-  uiState.focusProjectId = null;
-  uiState.mode = "issues";
-  setActiveMode("issues");
-  renderTopology();
-  renderList();
-  renderMobileOverview();
-}
-
-function resetMap() {
-  uiState.focusProjectId = null;
+// 顯示全圖: everything back in view, with no node picked and no panel open. The picked case stays picked; 顯示全部案件 is what clears it.
+function showWholeMap() {
+  const wasNodeInspector = Boolean(uiState.selectedNodeId);
   uiState.selectedNodeId = null;
-  uiState.mode = "portfolio";
   inspector.classList.remove("is-open");
   inspector.setAttribute("aria-hidden", "true");
   inspector.inert = true;
-  history.replaceState(null, "", location.pathname);
-  setActiveMode("portfolio");
-  renderTopology();
-  renderList();
-  renderMobileOverview();
+  if (wasNodeInspector) { history.replaceState(null, "", location.pathname); renderTopology(); }
   fitMap();
+}
+
+// The four tabs work from a case or task page too: straight to that view, whatever the depth.
+function openPortfolioView(view) {
+  if (uiState.surface === "project") {
+    history.replaceState({ surface: "portfolio" }, "", location.pathname);
+    portfolioScroll = view === uiState.view ? portfolioScroll : { page: 0, list: 0 };
+    if (openPanelName()) closeInspector();
+    showPortfolioSurface();
+  }
+  setView(view);
 }
 
 function escapeHTML(value = "") {
@@ -1725,8 +1747,6 @@ function openProjectRoom(projectId, tab = "overview", pushRoute = true, focusRec
   inspector.classList.remove("is-open");
   inspector.setAttribute("aria-hidden", "true");
   inspector.inert = true;
-  setActiveMode("focus");
-  syncDepthNavigation();
   const recordRoute = focusRecordId ? `&record=${encodeURIComponent(focusRecordId)}` : "";
   if (pushRoute) {
     const oldDepth = history.state?.projectDepth ?? (history.state?.returnToPortfolio ? 1 : 0);
@@ -1756,11 +1776,9 @@ function showPortfolioSurface() {
   workspaceHeading.hidden = false;
   workspace.classList.remove("is-project-depth");
   appFrame.classList.remove("is-project-depth");
-  syncDepthNavigation();
   renderTopology();
   renderList();
   renderMobileOverview();
-  setActiveMode(uiState.mode === "issues" ? "issues" : uiState.focusProjectId ? "focus" : "portfolio");
   setView(window.innerWidth < 720 ? uiState.mobilePreferredView : uiState.preferredView, { persistPreference: false });
   requestAnimationFrame(() => { if (uiState.surface === "portfolio") { window.scrollTo({ top: portfolioScroll.page, behavior: "instant" }); listView.scrollTop = portfolioScroll.list; } });
 }
@@ -1805,7 +1823,6 @@ function renderProjectRoom() {
   const projectNodes = getProjectNodes(project, true);
   const currentNode = projectNodes.find(node => node.current) || projectNodes.filter(node => node.semanticMain).at(-1) || project.nodes.at(-1) || { label: "尚未新增任務", summary: "尚未新增任務", next: "新增這個目標需要的主要任務" };
   const snapshot = getProjectSnapshot(project);
-  setActiveMode(uiState.projectTab === "records" ? "issues" : "focus");
   const openIssues = snapshot.openIssues.length;
   const tabs = [
     ["overview", "現況", ""],
@@ -2736,9 +2753,6 @@ document.addEventListener("click", event => {
 
   const issuesRow = event.target.closest("[data-open-issues-project]");
   if (issuesRow) { const id = issuesRow.dataset.openIssuesProject; closeInspector(); openProjectRoom(id, "records"); return; }
-  const chooseFocusButton = event.target.closest("[data-choose-focus-project]");
-  if (chooseFocusButton) return chooseFocusProject(chooseFocusButton.dataset.chooseFocusProject);
-
   const captureProjectButton = event.target.closest("[data-capture-project]");
   if (captureProjectButton) return chooseCaptureProject(captureProjectButton.dataset.captureProject);
 
@@ -2746,40 +2760,16 @@ document.addEventListener("click", event => {
   if (focusButton) return focusProject(focusButton.dataset.focusProject);
 
   const viewButton = event.target.closest("[data-view]");
-  if (viewButton) return setView(viewButton.dataset.view);
-
-  const modeButton = event.target.closest("[data-mode]");
-  if (modeButton) {
-    if (uiState.surface === "project") {
-      if (modeButton.dataset.mode === "portfolio") {
-        // 全局 goes back to the global view last looked at, not to 我的任務 (which has no rail).
-        const target = uiState.lastGlobalView || "map";
-        history.replaceState({ surface: "portfolio" }, "", "#view=" + target);
-        showPortfolioSurface();
-        setView(target);
-        syncRail();
-      }
-      if (modeButton.dataset.mode === "focus") openProjectPicker("focus");
-      if (modeButton.dataset.mode === "issues") setProjectTab("records");
-      return;
-    }
-    if (uiState.view === "mine") setView(uiState.lastGlobalView || "map");
-    if (modeButton.dataset.mode === "portfolio") resetMap();
-    if (modeButton.dataset.mode === "focus") openProjectPicker("focus");
-    // 問題: a list of the open problems across cases (with a plain empty state), never a silent change or a fully dimmed map.
-    if (modeButton.dataset.mode === "issues") { uiState.mode = "portfolio"; openIssuesPanel(); }
-    syncRail();
-    return;
-  }
+  if (viewButton) return openPortfolioView(viewButton.dataset.view);
 
   const action = event.target.closest("[data-action]")?.dataset.action;
   if (!action) return;
   if (action === "zoom-in") setZoom(uiState.scale + .1);
   if (action === "zoom-out") setZoom(uiState.scale - .1);
-  if (action === "fit") fitMap();
-  if (action === "reset" && uiState.surface === "portfolio") resetMap();
+  if (action === "fit") showWholeMap();
   if (action === "close-inspector") closeInspector();
-  if (action === "open-attention") openAttentionPanel();
+  if (action === "open-attention") openAttentionPanel(event.target.closest("[data-action]"));
+  if (action === "open-issues") openIssuesPanel(event.target.closest("[data-action]"));
   if (action === "open-command") openCommandDialog();
   if (action === "close-command") closeCommandDialog();
   if (action === "leave-project") leaveProjectRoom();
@@ -2791,7 +2781,7 @@ document.addEventListener("click", event => {
   if (action === "choose-files") chooseEvidenceFiles();
   if (action === "open-link") openLinkDialog();
   if (action === "close-link") closeLinkDialog();
-  if (action === "new-event") openProjectPicker("capture");
+  if (action === "new-event") openCapturePicker();
   if (action === "clear-focus") clearProjectFocus();
 });
 
@@ -3228,11 +3218,11 @@ document.addEventListener("keydown", event => {
     return;
   }
   if (event.target.matches("input, textarea, select")) return;
+  if (event.key === "Escape" && openPanelName() && !document.querySelector("dialog[open]")) return closeInspector();
   if (uiState.surface === "project") return;
-  if (event.key === "Escape") closeInspector();
   if ((event.key === "+" || event.key === "=") && !event.metaKey && !event.ctrlKey) setZoom(uiState.scale + .1);
   if (event.key === "-" && !event.metaKey && !event.ctrlKey) setZoom(uiState.scale - .1);
-  if (event.key === "0" && !event.metaKey && !event.ctrlKey) fitMap();
+  if (event.key === "0" && !event.metaKey && !event.ctrlKey) showWholeMap();
 });
 
 let resizeTimer;
@@ -3249,8 +3239,5 @@ const portfolioPeriod = document.querySelector("#portfolio-period");
 if (portfolioPeriod) portfolioPeriod.textContent = `${getISOWeekLabel()}`;
 // delivery.js normalizes the delivery model before the first save and render.
 
-// Keep the rail honest: it follows panels opening and closing and every click that moves around.
-new MutationObserver(syncRail).observe(inspector, { attributes: true, attributeFilter: ["class", "aria-label"] });
-document.addEventListener("click", () => setTimeout(syncRail, 0));
-window.addEventListener("popstate", () => setTimeout(syncRail, 0));
-syncRail();
+// The two count buttons say whether their panel is open, however it was opened or closed.
+new MutationObserver(syncTopPanels).observe(inspector, { attributes: true, attributeFilter: ["class", "aria-label"] });

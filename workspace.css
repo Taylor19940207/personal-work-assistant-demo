@@ -1,5 +1,7 @@
-.w-overview-actions { display: flex; gap: 8px; margin-top: 14px; }
-.w-overview-actions .d-action { min-height: 34px; font-size: 12px; }
+.w-overview-actions { display: flex; gap: 8px; }
+/* ＋ 新增案件 has one place: the 案件 tab (the phone keeps it in its toolbar). */
+.workspace-heading:not([data-tab="cases"]) .w-overview-actions [data-workspace-action="new-project"] { display: none; }
+.w-overview-actions :is(.d-action, .primary-action) { min-height: 34px; font-size: 12px; }
 .w-brand { border: 0; padding: 6px 0; background: transparent; color: var(--paper); font: inherit; font-size: 13px; font-weight: 650; cursor: pointer; white-space: nowrap; }
 .w-brand span { color: var(--muted); margin-left: 5px; }
 .w-project-tools { display: flex; align-items: center; gap: 8px; margin-top: 10px; }
@@ -55,7 +57,7 @@
   .w-files-surface .surface-actions button { min-height: 44px; white-space: nowrap; }
   .w-file-actions .d-action, .w-file-actions a { min-height: 44px; }
 }
-@media (max-width: 719px) { .w-dialog form { padding: 20px; } .w-dialog h2 { font-size: 21px; } .w-brand { font-size: 12px; } .w-overview-actions { margin-top: 14px; } .workspace-heading { min-height: 132px; } .w-project-tools { margin-top: 8px; } .w-manager-tools .d-action { font-size: 12px; } .w-drop-zone { flex-direction: column; gap: 8px; padding: 20px 16px; } .w-evidence-library .evidence-item { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 719px) { .w-dialog form { padding: 20px; } .w-dialog h2 { font-size: 21px; } .w-brand { font-size: 12px; } .workspace-heading { min-height: 132px; } .w-project-tools { margin-top: 8px; } .w-manager-tools .d-action { font-size: 12px; } .w-drop-zone { flex-direction: column; gap: 8px; padding: 20px 16px; } .w-evidence-library .evidence-item { grid-template-columns: minmax(0, 1fr); } }
 
 .w-file-preview { width:min(820px,calc(var(--app-width) - 32px)); max-height:calc(var(--app-height) - 32px); padding:0; border:1px solid var(--line-strong); border-radius:10px; color:var(--paper); background:var(--canvas-2); }
 .w-file-preview[open] { display:flex; flex-direction:column; }

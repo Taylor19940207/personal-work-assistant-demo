@@ -6,7 +6,7 @@
   const presentation = () => compact.matches ? uiState.view === 'mine' ? 'mine' : uiState.view === 'list' ? 'list' : (chosenView === 'tree' || chosenView === 'canvas' ? chosenView : null) || (innerWidth < 720 ? 'tree' : 'canvas') : null;
   const bar = document.createElement('div'); bar.className = 'm-toolbar';
   bar.innerHTML = `<button type="button" class="m-back" data-action="leave-project">← 全局</button><select class="m-case-select" aria-label="查看案件"></select><button type="button" data-action="open-command">搜尋</button><button type="button" data-doc-action="library">文件庫</button><button type="button" data-m-action="add">＋新增</button><button type="button" data-m-action="menu">更多</button>`;
-  document.querySelector('.command-bar').append(bar);
+  document.querySelector('.command-bar').prepend(bar);
   const views = document.createElement('nav'); views.className = 'm-views'; views.setAttribute('aria-label', '全局檢視');
   views.innerHTML = ['mine:我的任務', 'tree:案件', 'canvas:拓樸圖', 'list:時間軸'].map(item => { const [id, name] = item.split(':'); return `<button type="button" data-m-view="${id}" aria-pressed="false">${name}</button>`; }).join('');
   workspace.prepend(views);
@@ -47,7 +47,7 @@
     }
     const select = bar.querySelector('select');
     const selected = uiState.focusProjectId || '';
-    const options = `<option value="">全部案件</option>` + getPortfolioProjects().map(p => `<option value="${e(p.id)}">${e(p.name)}</option>`).join('');
+    const options = `<option value="">${selected ? '顯示全部案件' : '全部案件'}</option>` + getPortfolioProjects().map(p => `<option value="${e(p.id)}">${e(p.name)}</option>`).join('');
     if (select.innerHTML !== options) select.innerHTML = options;
     select.value = selected;
     bar.querySelector('[data-m-action="add"]').textContent = project ? '＋新增' : '新增案件';
@@ -60,7 +60,6 @@
     for (const section of mobileOverview.querySelectorAll('section[data-mobile-case]')) {
       const id = section.dataset.mobileCase, project = getProject(id), data = workspaceData[id];
       if (!project || !data) continue;
-      if (uiState.focusProjectId && uiState.focusProjectId !== id) { section.remove(); continue; }
       const snapshot = getProjectSnapshot(project), totals = deliveryModel.summary(data);
       const details = document.createElement('details'); details.className = 'm-case'; details.dataset.mobileCase = id;
       details.style.setProperty('--project-color', project.color);
@@ -122,9 +121,8 @@
   window.mobileWorkspace = { presentation, sync };
   bar.querySelector('select').addEventListener('change', event => {
     const id = event.target.value;
-    if (id) { openCases.add(id); if (uiState.focusProjectId !== id) focusProject(id); }
-    else { uiState.focusProjectId = null; uiState.mode = 'portfolio'; renderTopology(); renderMobileOverview(); renderList(); if (!mapView.hidden) fitMap(); }
-    sync();
+    if (id) openCases.add(id);
+    setCaseFilter(id);
   });
   document.addEventListener('click', event => {
     const viewButton = event.target.closest('[data-m-view]');
@@ -157,8 +155,6 @@
       const count = workspaceData[project.id].issues.filter(issue => issue.status === 'open').length;
       return item(e(project.name), `data-open-project-tab="records" data-project-id="${e(project.id)}"`, `${count} 個待解決問題`);
     }).join('') || '<p>尚未建立案件。</p>');
-    // The original handlers run first; reflect focus/issue filters afterwards.
-    if (event.target.closest('[data-mode], [data-action="reset"]')) sync();
   });
   // Native modal dialogs make the background inert, but do not lock page scrolling.
   // Keep the page at its exact position throughout nested/successive dialogs.
