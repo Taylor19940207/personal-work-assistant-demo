@@ -79,7 +79,7 @@
     const data = workspaceData[id]; if (!data || data.lifecycle === "archived") return;
     transact(() => {
       data.archivedFrom = data.lifecycle; data.lifecycle = "archived"; data.archivedAt = new Date().toISOString();
-      activity(data, "封存案件", "移出日常總覽與優先清單；任務、問題與附件保留。");
+      activity(data, "封存案件", "移出日常總覽與今日要處理；任務、問題與文件保留。");
     });
     if (uiState.focusProjectId === id) uiState.focusProjectId = null;
   }
@@ -109,8 +109,8 @@
       const request = indexedDB.open(window.exampleWorkspace ? "personal-assistant-example-attachments" : "personal-assistant-attachments", 1);
       request.onupgradeneeded = () => request.result.createObjectStore("bodies", { keyPath: "id" });
       request.onsuccess = () => { request.result.onversionchange = () => request.result.close(); resolve(request.result); };
-      request.onerror = () => { databasePromise = null; reject(new Error("無法開啟本機附件儲存空間")); };
-      request.onblocked = () => reject(new Error("附件儲存空間被另一個頁面鎖住，請關閉其他工作台分頁後再試"));
+      request.onerror = () => { databasePromise = null; reject(new Error("無法開啟本機的文件儲存空間。請確認瀏覽器允許儲存資料，再重新整理頁面")); };
+      request.onblocked = () => reject(new Error("文件儲存空間被另一個頁面占用，請關閉其他工作台分頁後再試"));
     });
     return databasePromise;
   }
@@ -119,7 +119,7 @@
     return new Promise((resolve, reject) => {
       const request = db.transaction("bodies", "readonly").objectStore("bodies").get(id);
       request.onsuccess = () => resolve(request.result);
-      request.onerror = () => reject(new Error("讀取附件失敗"));
+      request.onerror = () => reject(new Error("文件讀不出來。請重新整理頁面後再試一次"));
     });
   }
   async function writeBodies(records) {
@@ -128,10 +128,10 @@
     return new Promise((resolve, reject) => {
       const transaction = db.transaction("bodies", "readwrite");
       transaction.oncomplete = resolve;
-      transaction.onerror = () => reject(new Error("附件未儲存成功，可能是本機空間不足；原有資料未被取代"));
-      transaction.onabort = () => reject(new Error("已取消儲存附件，原有資料未被取代"));
+      transaction.onerror = () => reject(new Error("文件沒有儲存，可能是本機空間不足；原有資料沒有變動。請清出空間後再試一次"));
+      transaction.onabort = () => reject(new Error("文件儲存中斷，原有資料沒有變動。請再試一次"));
       try { records.forEach(record => transaction.objectStore("bodies").add(record)); }
-      catch { transaction.abort(); reject(new Error("附件未儲存成功，這批檔案已取消寫入")); }
+      catch { transaction.abort(); reject(new Error("這批文件都沒有儲存，原有資料沒有變動。請重新選擇檔案")); }
     });
   }
   async function removeBodies(ids) {
@@ -149,7 +149,7 @@
   }
   function base64(blob) {
     return new Promise((resolve, reject) => {
-      const reader = new FileReader(); reader.onerror = () => reject(new Error("無法讀取附件內容"));
+      const reader = new FileReader(); reader.onerror = () => reject(new Error("這個檔案讀不出來，沒有加入。請確認檔案可以開啟，再重新選擇"));
       reader.onload = () => resolve(String(reader.result).split(",")[1]); reader.readAsDataURL(blob);
     });
   }
@@ -177,7 +177,7 @@
   async function storeFilesNow(files, context, onStored) {
     const selected = Array.from(files), projectId = context.projectId;
     const data = workspaceData[projectId];
-    if (projectId && !data) throw new Error("案件已不存在");
+    if (projectId && !data) throw new Error("這個案件已經不在了，請回案件頁確認");
     if (!selected.length) return [];
     if ((context.fileId || context.documentId) && selected.length !== 1) throw new Error("每個版本限選一個檔案");
     if (workspaceLoadError) throw new Error(workspaceLoadError);
@@ -195,7 +195,7 @@
     await writeBodies(newRecords);
     if (projectId && workspaceData[projectId] !== data) {
       await removeBodies(newRecords.map(record => record.id));
-      throw new Error("案件剛被還原或重新載入，這次附件尚未加入，請重新選擇檔案");
+      throw new Error("案件剛被還原或重新載入，這次的文件尚未加入，請重新選擇檔案");
     }
     const before = snapshot();
     let results;
@@ -218,9 +218,9 @@
     uploadContext = null;
     context.kind ||= evidenceTarget.kind || "project"; context.id ||= evidenceTarget.id;
     if (!selected.length) return;
-    showToast(`正在儲存 ${selected.length} 份附件…`);
+    showToast(`正在儲存 ${selected.length} 份文件…`);
     try { await storeFiles(selected, context); showToast(context.kind === "task" ? `已加入此任務，${selected.length} 份文件已存入文件庫` : `已加入此案件，${selected.length} 份文件已存入文件庫`); }
-    catch (error) { showToast(error.message); }
+    catch (error) { showToast(userMessage(error, { what: "文件沒有加入", next: "請重新選擇檔案再試一次" })); }
     evidenceTarget = { kind: "project", id: null };
   };
   // Drop events must use the surface they actually landed on, not an old file-picker target.
@@ -240,15 +240,15 @@
     if (!version.blobId) throw new Error("這個版本只記了來源，尚未加入檔案");
     const route = location.href;
     const record = await readBody(version.blobId);
-    if (!record?.blob) throw new Error("找不到附件原檔，可能已清除瀏覽器資料。請由完整備份還原。");
-    if (await hash(record.blob) !== version.sha256) throw new Error("附件內容與儲存時不同，請從完整備份還原");
+    if (!record?.blob) throw new Error("找不到原始檔案，可能已清除瀏覽器資料。請由完整備份還原。");
+    if (await hash(record.blob) !== version.sha256) throw new Error("文件內容與儲存時不同，請從完整備份還原");
     const mime = String(record.type || "").split(";")[0].trim().toLowerCase();
     const previewable = /^(application\/pdf|image\/(png|jpeg|gif|webp)|text\/plain|audio\/[\w.+-]+|video\/[\w.+-]+)$/.test(mime);
     if (download || !previewable) {
       const url = URL.createObjectURL(record.blob);
       const anchor = document.createElement("a");
       anchor.href = url; anchor.download = version.name; anchor.click();
-      if (!download) showToast("此格式以原檔下載："+version.name);
+      if (!download) showToast("這個格式無法預覽，已改為下載原檔：" + version.name);
       setTimeout(() => URL.revokeObjectURL(url),60000);
       return;
     }
@@ -261,7 +261,7 @@
     preview.className = "w-file-preview";
     preview.setAttribute("aria-labelledby","file-preview-name");
     const versionLabel = "v" + (file.versions.findIndex(v=>v.id===version.id)+1);
-    preview.innerHTML = `<header><div><small>${e(source)}</small><h2 id="file-preview-name">${e(version.name)}</h2><span>${e(versionLabel)}${version.date ? " · "+e(version.date) : ""}</span></div><button type="button" class="d-action" data-preview-close autofocus>${back}</button></header><div class="w-preview-body"></div><footer><a download="${e(version.name)}">下載這個版本</a></footer>`;
+    preview.innerHTML = `<header><div><small>${e(source)}</small><h2 id="file-preview-name">${e(version.name)}</h2><span>${e(versionLabel)}${version.date ? " · "+e(dayLabel(version.date)) : ""}</span></div><button type="button" class="d-action" data-preview-close autofocus>${back}</button></header><div class="w-preview-body"></div><footer><a download="${e(version.name)}">下載這個版本</a></footer>`;
     const url = URL.createObjectURL(record.blob.slice(0,record.blob.size,mime));
     preview.querySelector("a").href = url;
     const body = preview.querySelector(".w-preview-body");
@@ -291,7 +291,7 @@
     const version = documentModel.current(file);
     const consumers = (file.workIds || []).map(id => data.tasks.find(task => task.id === id)?.title).filter(Boolean);
     const submitted = data.tasks.some(task => workUsesFile(task, file.id));
-    return `<article class="${compact ? "d-evidence" : "evidence-item"}" data-record-target="${e(file.id)}"><div class="w-file-identity"><button type="button" class="d-context-link" data-doc-action="select" data-document="${e(file.documentId)}"><strong>${e(file.name)}</strong><small>開啟文件履歷</small></button><small>${e(file.size || "來源文件")} · ${file.versions.length} 個版本 · ${consumers.length ? e(consumers.join("、")) : e(evidenceContextLabel(data, file))}</small></div><div class="w-file-actions">${fileActions(file, version)}<button type="button" class="d-action" data-workspace-action="file-version" data-file="${e(file.id)}">更新文件</button><button type="button" class="d-action" data-doc-action="provide" data-document="${e(file.documentId)}">記錄送出</button>${!compact && !submitted ? `<button type="button" class="d-action" data-delete-evidence="${e(file.id)}">移出此案件</button>` : ""}</div>${file.versions.length > 1 ? `<details><summary>查看 ${file.versions.length} 個版本</summary>${file.versions.map((item, index) => `<div class="w-version"><span>v${index + 1} · ${e(item.name)}<small>${e(item.date || "")} ${e(item.note || "")}</small></span><div class="w-file-actions">${fileActions(file, item)}</div></div>`).join("")}</details>` : ""}${submitted && !compact ? `<small>清單、任務結果或送出紀錄仍使用這份文件</small>` : ""}</article>`;
+    return `<article class="${compact ? "d-evidence" : "evidence-item"}" data-record-target="${e(file.id)}"><div class="w-file-identity"><button type="button" class="d-context-link" data-doc-action="select" data-document="${e(file.documentId)}"><strong>${e(file.name)}</strong><small>開啟文件履歷</small></button><small>${e(file.size || "來源文件")} · ${file.versions.length} 個版本 · ${consumers.length ? e(consumers.join("、")) : e(evidenceContextLabel(data, file))}</small></div><div class="w-file-actions">${fileActions(file, version)}<button type="button" class="d-action" data-workspace-action="file-version" data-file="${e(file.id)}">更新文件</button><button type="button" class="d-action" data-doc-action="provide" data-document="${e(file.documentId)}">記錄送出</button>${!compact && !submitted ? `<button type="button" class="d-action" data-delete-evidence="${e(file.id)}">從案件移除</button>` : ""}</div>${file.versions.length > 1 ? `<details><summary>查看 ${file.versions.length} 個版本</summary>${file.versions.map((item, index) => `<div class="w-version"><span>v${index + 1} · ${e(item.name)}<small>${e(item.date ? dayLabel(item.date) : "")} ${e(item.note || "")}</small></span><div class="w-file-actions">${fileActions(file, item)}</div></div>`).join("")}</details>` : ""}${submitted && !compact ? `<small>清單、任務結果或送出紀錄仍使用這份文件</small>` : ""}</article>`;
   }
   renderEvidenceItem = (file, data) => renderFile(file, data);
   renderProjectFiles = function(data) {
@@ -310,16 +310,16 @@
     const state = snapshot(), attachments = [];
     for (const [id, version] of bodyReferences(state.workspaceData, state.documentLibrary)) {
       const body = await readBody(id);
-      if (!body?.blob) throw new Error(`附件「${version.name}」缺少原始檔案。請先從舊備份補回，再重新備份。`);
+      if (!body?.blob) throw new Error(`文件「${version.name}」缺少原始檔案。請先從舊備份補回，再重新備份。`);
       const checksum = await hash(body.blob);
-      if (version.sha256 && checksum !== version.sha256) throw new Error(`附件「${version.name}」校驗失敗，未產生備份`);
+      if (version.sha256 && checksum !== version.sha256) throw new Error(`文件「${version.name}」的內容和儲存時不同，沒有產生備份。請先更新或移除這份文件`);
       attachments.push({ id, name: body.name, type: body.type, size: body.blob.size, sha256: checksum, data: await base64(body.blob) });
     }
     return { format: "personal-assistant.bundle", schemaVersion: 6, exportedAt: new Date().toISOString(), ...state, attachments };
   }
   async function prepareImport(file) {
     let parsed;
-    try { parsed = JSON.parse(await file.text()); } catch { throw new Error("無法讀取備份，請選擇工作台匯出的 JSON 備份檔"); }
+    try { parsed = JSON.parse(await file.text()); } catch { throw new Error("這個檔案不是備份檔，現有資料沒有變動。請選擇由這個工作台匯出的備份檔"); }
     if (Number(parsed.schemaVersion || parsed.version || 0) > 6) throw new Error("這份備份來自較新版本，請先更新工作台");
     const incoming = parsed.workspaceData || parsed;
     if (!incoming || typeof incoming !== "object" || Array.isArray(incoming)) throw new Error("備份沒有案件資料");
@@ -340,23 +340,23 @@
       documentModel.hydrate({ [project.id]: imported[project.id] }, library);
       deliveryModel.normalize(imported[project.id]);
       const data = imported[project.id];
-      if (new Set(data.tasks.map(task => task.id)).size !== data.tasks.length || new Set(data.files.map(item => item.id)).size !== data.files.length) throw new Error(`案件「${project.name}」有重複任務或附件識別碼`);
+      if (new Set(data.tasks.map(task => task.id)).size !== data.tasks.length || new Set(data.files.map(item => item.id)).size !== data.files.length) throw new Error(`案件「${project.name}」有重複任務或文件識別碼`);
     }
     if (!projects.length && !library.documents.length) throw new Error("備份內沒有可還原的案件或文件");
     const records = [], seen = new Set();
-    if (parsed.attachments != null && !Array.isArray(parsed.attachments)) throw new Error("附件清單格式不正確");
+    if (parsed.attachments != null && !Array.isArray(parsed.attachments)) throw new Error("備份的文件清單格式不正確");
     for (const entry of parsed.attachments || []) {
-      if (!entry || typeof entry.id !== "string" || seen.has(entry.id) || typeof entry.data !== "string" || !/^[a-f0-9]{64}$/i.test(entry.sha256 || "")) throw new Error("備份的附件資訊不完整或重複");
+      if (!entry || typeof entry.id !== "string" || seen.has(entry.id) || typeof entry.data !== "string" || !/^[a-f0-9]{64}$/i.test(entry.sha256 || "")) throw new Error("備份的文件識別碼不完整或重複");
       seen.add(entry.id);
       let bytes;
-      try { bytes = Uint8Array.from(atob(entry.data), char => char.charCodeAt(0)); } catch { throw new Error(`附件「${entry.name}」的內容損壞`); }
+      try { bytes = Uint8Array.from(atob(entry.data), char => char.charCodeAt(0)); } catch { throw new Error(`備份內的文件「${entry.name}」內容損壞`); }
       const blob = new Blob([bytes], { type: entry.type || "application/octet-stream" });
-      if (blob.size !== entry.size || await hash(blob) !== entry.sha256) throw new Error(`附件「${entry.name}」校驗失敗，沒有變更現有資料`);
+      if (blob.size !== entry.size || await hash(blob) !== entry.sha256) throw new Error(`備份內的文件「${entry.name}」和備份時不同，沒有變更現有資料。請改用另一份備份`);
       records.push({ id: entry.id, blob, name: entry.name, type: blob.type, size: blob.size, sha256: entry.sha256, createdAt: new Date().toISOString() });
     }
     for (const [id, version] of bodyReferences(imported, library)) {
       const record = records.find(item => item.id === id);
-      if (!record || version.sha256 && record.sha256 !== version.sha256) throw new Error(`備份缺少附件「${version.name}」的正確內容，尚未還原任何案件`);
+      if (!record || version.sha256 && record.sha256 !== version.sha256) throw new Error(`備份缺少文件「${version.name}」的正確內容，尚未還原任何案件。請改用另一份備份`);
     }
     return { projects, workspaceData: imported, documentLibrary: library, records, fileName: file.name };
   }
@@ -478,15 +478,15 @@
   let exporting = false;
   exportWorkspaceBackup = async function() {
     if (exporting) return;
-    exporting = true; showToast("正在整理案件與所有附件版本，請稍候…");
+    exporting = true; showToast("正在整理案件與所有文件版本，請稍候…");
     try {
       const bundle = await buildBackup();
       const blob = new Blob([JSON.stringify(bundle)], { type: "application/json" });
       const url = URL.createObjectURL(blob), anchor = document.createElement("a");
       anchor.href = url; anchor.download = `personal-assistant-${localISODate()}.pawork.json`; anchor.click();
       setTimeout(() => URL.revokeObjectURL(url), 60000);
-      showToast(`已建立完整備份：${bundle.projects.length} 個案件、${bundle.attachments.length} 個附件版本`);
-    } catch (error) { showToast(error.message); }
+      showToast(`已建立完整備份：${bundle.projects.length} 個案件、${bundle.attachments.length} 個文件版本`);
+    } catch (error) { showToast(userMessage(error, { what: "備份沒有產生" })); }
     finally { exporting = false; }
   };
 
@@ -510,16 +510,16 @@
     const values = new FormData(event.target); busy = true;
     dialog.querySelectorAll("button").forEach(element => { element.disabled = true; });
     try { await handler(values); dialog.close(); }
-    catch (error) { dialog.querySelector(".d-form-error").textContent = error.message; }
+    catch (error) { dialog.querySelector(".d-form-error").textContent = formMessage(error); }
     finally { busy = false; dialog.querySelectorAll("button").forEach(element => { element.disabled = false; }); }
   });
   const value = (values, key) => { const text = String(values.get(key) || "").trim(); return text.replace(/[\u200B-\u200D\u2060\uFEFF]/g, "").trim() ? text : ""; };
   function newProjectDialog() {
     display("建立案件", "預設以案件名稱作為交付目標。",
       field("案件名稱", "name", "", "text", true) + field("預計交付日（選填）", "due", "", "date") +
-      '<details class="d-work-options"><summary>自訂交付目標與驗收標準</summary><div>' + field("交付目標", "goal") + field("驗收標準", "criteria", "", "textarea") + '</div></details>', "建立案件", values => {
+      '<details class="d-work-options"><summary>自訂交付目標與完成標準</summary><div>' + field("交付目標", "goal") + field("完成標準", "criteria", "", "textarea") + '</div></details>', "建立案件", values => {
         const project = createProject({ name: value(values, "name"), goal: value(values, "goal") || value(values, "name"), criteria: value(values, "criteria"), due: value(values, "due") });
-        openProjectRoom(project.id, "overview"); showToast("案件已建立");
+        openProjectRoom(project.id, "overview"); showToast(`已建立案件「${project.name}」`);
       });
   }
   let managerTab = "active";
@@ -546,17 +546,17 @@
       });
   }
   importWorkspaceBackup = async function(file) {
-    showToast("正在檢查備份與附件完整性…");
+    showToast("正在檢查備份與文件是否完整…");
     try {
       const prepared = await prepareImport(file);
       const matched = prepared.projects.map(existingFor), conflicts = matched.filter(Boolean).length;
       const names = prepared.projects.filter((project, index) => matched[index]).map(project => `「${e(project.name)}」`).join("、");
-      display("還原備份", `已檢查 ${prepared.projects.length} 個案件與 ${prepared.records.length} 個附件版本。${conflicts ? `其中 ${names} 已存在（先前已匯入或本來就有），請選擇要覆蓋，還是另存為副本。` : ""}`,
+      display("還原備份", `已檢查 ${prepared.projects.length} 個案件與 ${prepared.records.length} 個文件版本。${conflicts ? `其中 ${names} 已存在（先前已匯入或本來就有），請選擇要覆蓋，還是另存為副本。` : ""}`,
         `<ul class="w-import-list">${prepared.projects.map((project, index) => `<li>${e(project.name)} · ${prepared.workspaceData[project.id].tasks.length} 項任務${matched[index] ? "（已存在）" : ""}</li>`).join("")}</ul>` + (conflicts ? `<label>已存在的案件如何處理<select name="mode"><option value="replace">覆蓋：用備份取代目前的內容（之後可復原）</option><option value="copy">另存：新增一份副本，保留目前案件</option></select></label>` : `<input type="hidden" name="mode" value="copy">`) + `<p class="d-help">未出現在備份中的案件會保留。還原原案件也會還原共用文件的目前版本，所有引用案件都會看到變更；既有的額外版本與履歷保留。還原前會保存整個工作區的復原點。</p>`, "確認還原", async values => {
           const ids = await applyImport(prepared, value(values, "mode"));
-          openProjectRoom(ids[0], "overview"); showToast(`已還原 ${ids.length} 個案件與附件`, { label: "復原", run: () => { try { undoImport(); showToast("已回到還原前的資料"); } catch (error) { showToast(error.message); } } });
+          openProjectRoom(ids[0], "overview"); showToast(`已還原 ${ids.length} 個案件與文件`, { label: "復原", run: () => { try { undoImport(); showToast("已回到還原前的資料"); } catch (error) { showToast(userMessage(error, { what: "沒有復原成功", impact: "目前的資料沒有變動", next: "請到「案件與備份」再試一次" })); } } });
         });
-    } catch (error) { showToast(error.message); }
+    } catch (error) { showToast(userMessage(error, { what: "備份沒有還原", next: "請改用另一份由這個工作台匯出的備份檔" })); }
   };
   document.addEventListener("click", async event => {
     const control = event.target.closest("[data-workspace-action]"); if (!control || control.disabled) return;
@@ -570,7 +570,7 @@
       if (action === "archive-project") {
         archiveProject(id); dialog.close(); uiState.focusProjectId = null;
         history.replaceState({ surface: "portfolio" }, "", "#view=map"); showPortfolioSurface();
-        return showToast("案件已封存，資料保留在案件管理中", { label: "復原", run: () => { restoreProject(id); refreshProjectDataSurface(); showToast("案件已還原"); } });
+        return showToast(`已封存「${getProject(id)?.name || "案件"}」，資料保留在「案件與備份」`, { label: "復原", run: () => { restoreProject(id); refreshProjectDataSurface(); showToast("已還原案件，回到封存前的狀態"); } });
       }
       if (action === "delete-project") {
         const project = getProject(id), data = workspaceData[id]; if (!project || data?.lifecycle !== "archived") throw new Error("請先封存案件，封存後才能永久刪除");
@@ -579,11 +579,11 @@
           `<p class="d-help">文件庫裡的文件本身會保留。建議先匯出一份完整備份。</p><div class="d-actions">${button("先匯出完整備份", "export-keep")}</div>` + field(`請輸入案件名稱「${e(project.name)}」以確認`, "confirm", "", "text", true), "永久刪除", values => {
             deleteProject(id, value(values, "confirm"));
             history.replaceState({ surface: "portfolio" }, "", "#view=map"); showPortfolioSurface();
-            showToast("案件已永久刪除");
+            showToast(`已永久刪除「${project.name}」，文件庫裡的文件仍保留`);
           });
       }
       if (action === "export-keep") return exportWorkspaceBackup();
-      if (action === "restore-project") { restoreProject(id); dialog.close(); openProjectRoom(id, "overview"); return showToast("案件已恢復封存前的狀態"); }
+      if (action === "restore-project") { restoreProject(id); dialog.close(); openProjectRoom(id, "overview"); return showToast(`已還原「${getProject(id)?.name || "案件"}」，回到封存前的狀態`); }
       if (action === "export") { dialog.close(); return exportWorkspaceBackup(); }
       if (action === "import") { dialog.close(); return backupInput.click(); }
       if (action === "download-raw") {
@@ -600,17 +600,17 @@
       if (action === "link-task") return openLinkDialog("task", control.dataset.work);
       if (action === "file-version") {
         const file = workspaceData[id]?.files.find(item => item.id === control.dataset.file);
-        if (!file) throw new Error("找不到資料");
+        if (!file) throw new Error("這份文件已經不在這個案件，請重新開啟案件確認");
         if (window.documentUI) return documentUI.update(documentModel.find(file.documentId));
         return display("加入檔案新版本", `為「${e(file.name)}」加入新版本。原版本及已送出紀錄保持原樣。`, `<label>新版本檔案<input type="file" name="versionFile" required></label>` + field("版本變更說明", "note", "", "textarea", true), "儲存新版本", async values => {
           const note = value(values, "note"); if (!note) throw new Error("請留下版本變更說明");
           const selected = values.get("versionFile");
           if (!(selected instanceof File) || !selected.name) throw new Error("請選擇新版本檔案");
           await storeFiles([selected], { projectId: id, fileId: file.id, kind: "project", note });
-          showToast("已儲存新版附件，先前送出的版本仍然保留");
+          showToast("已儲存新版本，先前送出的版本仍然保留");
         });
       }
-    } catch (error) { showToast(error.message); }
+    } catch (error) { showToast(userMessage(error)); }
   });
 
   const originalRoom = renderProjectRoom;
@@ -629,7 +629,7 @@
         section.dataset.workSection = "files";
         const files = data.files.filter(file => file.workIds?.includes(work.id) || file.linkedType === "task" && file.linkedId === work.id);
         section.innerHTML = `<div class="d-section-title"><h3>任務文件</h3><button type="button" class="d-action primary-action evidence-drop" title="選擇或拖入檔案" data-workspace-action="upload-task" data-work="${e(work.id)}" data-evidence-kind="task" data-evidence-id="${e(work.id)}">加入文件</button></div>
-          ${files.map(file => `${renderFile(file, data, true)}<button type="button" class="d-action" data-delivery-action="unlink" data-work="${e(work.id)}" data-item="${e(file.id)}">從這項任務移除</button>`).join("")}`;
+          ${files.map(file => `${renderFile(file, data, true)}<button type="button" class="d-action" data-delivery-action="unlink" data-work="${e(work.id)}" data-item="${e(file.id)}">從任務移除</button>`).join("")}`;
         section.insertAdjacentHTML("beforeend",`<details class="d-file-more"><summary>從文件庫或連結加入</summary><div class="d-actions"><button type="button" class="d-action" data-doc-action="choose" data-work="${e(work.id)}">從文件庫加入</button><button type="button" class="d-action" data-workspace-action="link-task" data-work="${e(work.id)}">加入連結</button></div></details>`);
       }
       // Submission history opens its pinned version, not today's current version.
@@ -663,7 +663,7 @@
     }
   };
   const controls = document.createElement("div"); controls.className = "w-overview-actions";
-  controls.innerHTML = `<button type="button" class="d-action w-priority" data-action="open-attention">優先處理 <b></b></button>${button("＋ 新增案件", "new-project")}${button("案件與備份", "manager")}`;
+  controls.innerHTML = `<button type="button" class="d-action w-priority" data-action="open-attention">今日要處理 <b></b></button>${button("＋ 新增案件", "new-project")}${button("案件與備份", "manager")}`;
   workspaceHeading.querySelector("div")?.append(controls);
   document.querySelector(".sample-flag").textContent = window.exampleWorkspace ? "範例工作區" : "本機工作區";
   const brand = document.querySelector(".identity strong");

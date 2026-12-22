@@ -251,7 +251,7 @@ const workTimeline = (() => {
       if (!selection || selection.i!==i || selection.row!==row || !events.length) return "";
       const items=[...events].sort(byDateAndTime);
       const weekLink=step>1 ? `<button type="button" data-chron-week="${items[0].day}">開啟 ${short(items[0].day)} 該週</button>` : "";
-      const heading = items.length === 1 ? iso(items[0].day) : dateLabel(i) + " · " + items.length + " 項";
+      const heading = items.length === 1 ? calendarDate(iso(items[0].day)) : dateLabel(i) + " · " + items.length + " 項";
       return `<div class="chron-detail"><header><strong>${heading}</strong><span>${weekLink}<button type="button" data-chron-close aria-label="收起事件">收起 ×</button></span></header>`+items.map(ev=>{
         const work = ev.task;
         const context = [scope === "all" && ev.project.name, work && work !== focus && workPath(ev.project, work)].filter(Boolean).join(" · ");
@@ -317,7 +317,7 @@ const workTimeline = (() => {
       return '<div class="' + rowClass + '"' + hierarchy + '>'+label+plot(line+marks+(!marks ? '<small class="chron-none">'+(row.events.length ? '本週無事件' : row.light && row.task.status === 'done' ? '已完成' : '尚無日期')+'</small>' : ''))+'</div>'+(selection?.row===index ? details(groups.get(selection.i)||[],selection.i,index) : "");
     }).join("");
     const allDetails=selection?.row===-1 ? details(bins[selection.i]||[],selection.i,-1) : "";
-    return '<header class="chron-head"><div><h3>'+title+'</h3><time>'+iso(start).replaceAll("-",".")+' — '+iso(end).replaceAll("-",".")+'</time></div>'+modes+'</header><div class="chron-toolbar"><div class="chron-legend">'+legend+'</div>'+(state.mode==="week" ? '<div class="chron-nav">'+btn("prev","‹","上一週")+btn("now","本週")+btn("next","›","下一週")+'</div>' : '')+'</div><div class="chron-grid" style="--cols:'+count+'"><div class="chron-row chron-axis"><div class="chron-label"><small>日期分布</small></div>'+plot(axis)+'</div>'+allDetails+lines+'</div>';
+    return '<header class="chron-head"><div><h3>'+title+'</h3><time>'+calendarDate(iso(start))+' — '+calendarDate(iso(end))+'</time></div>'+modes+'</header><div class="chron-toolbar"><div class="chron-legend">'+legend+'</div>'+(state.mode==="week" ? '<div class="chron-nav">'+btn("prev","‹","上一週")+btn("now","本週")+btn("next","›","下一週")+'</div>' : '')+'</div><div class="chron-grid" style="--cols:'+count+'"><div class="chron-row chron-axis"><div class="chron-label"><small>日期分布</small></div>'+plot(axis)+'</div>'+allDetails+lines+'</div>';
   }
   document.addEventListener("click", event=>{
     const control=event.target.closest("[data-chron-mode],[data-chron-nav],[data-chron-close],[data-chron-week],[data-chron-bin]");

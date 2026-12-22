@@ -27,7 +27,7 @@
     const values = new FormData(event.target); busy = true;
     modal.querySelectorAll("button").forEach(el => { el.disabled = true; });
     try { await handler(values); modal.close(); render(); }
-    catch (error) { modal.querySelector(".d-form-error").textContent = error.message; }
+    catch (error) { modal.querySelector(".d-form-error").textContent = formMessage(error); }
     finally { busy = false; modal.querySelectorAll("button").forEach(el => { el.disabled = false; }); }
   });
   const safeURL = value => { try { const u = new URL(value); return ["http:", "https:"].includes(u.protocol) ? u.href : ""; } catch { return ""; } };
@@ -38,7 +38,7 @@
     const list = library.querySelector(".docs-list"); if (!list) return;
     const docs = documentLibrary.documents.filter(doc => !doc.archived && searchText(doc).includes(term.toLowerCase())).sort((a, b) => (b.events.at(-1)?.recordedAt || b.date || "").localeCompare(a.events.at(-1)?.recordedAt || a.date || ""));
     library.querySelector("[data-doc-count]").textContent = `${docs.length} 份文件`;
-    list.innerHTML = docs.map(doc => `<button type="button" class="docs-row ${doc.id === selectedId ? "is-selected" : ""}" data-doc-action="select" data-document="${e(doc.id)}"><strong>${e(doc.name)}</strong><span>${e(doc.subject || usageText(doc) || "尚未用於任何案件")}</span><small>v${versionNumber(doc, model.current(doc)?.id)} · ${e(doc.date || "未記錄日期")} · ${model.usages(doc.id).length} 個案件</small></button>`).join("") || `<p class="d-help docs-empty">${term ? "沒有符合的文件。可搜尋原檔名、對象、案件或紀錄日期。" : "尚無文件。可直接加入檔案或網址。"}</p>`;
+    list.innerHTML = docs.map(doc => `<button type="button" class="docs-row ${doc.id === selectedId ? "is-selected" : ""}" data-doc-action="select" data-document="${e(doc.id)}"><strong>${e(doc.name)}</strong><span>${e(doc.subject || usageText(doc) || "尚未用於任何案件")}</span><small>v${versionNumber(doc, model.current(doc)?.id)} · ${e(doc.date ? dayLabel(doc.date) : "日期未記錄")} · ${model.usages(doc.id).length} 個案件</small></button>`).join("") || `<p class="d-help docs-empty">${term ? "沒有符合的文件。可搜尋原檔名、對象、案件或紀錄日期。" : "尚無文件。可直接加入檔案或網址。"}</p>`;
   }
   function render() {
     if (!library.open) return;
@@ -63,14 +63,14 @@
         else if (round?.state === "waiting" && (!round.items?.length || round.items.some(row => !row.response && row.artifacts.some(ref => ref.versionId === item.versionId))) && (request.items || (request.state === "waiting" && request.rounds.at(-1) === round)))
           response = `<button type="button" class="d-action" data-delivery-action="round-reply" data-project="${e(item.projectId)}" data-work="${e(item.taskId)}" data-item="${e(request.id)}" data-round="${e(round.id)}" data-version="${e(item.versionId)}">記錄這次送出的回覆</button>`;
       }
-      return `<article class="docs-event ${replaced ? "is-corrected" : ""}"><time>${e(item.date || "日期未記錄")}</time><div><strong>${e(labels[item.type] || item.type)}${replaced ? " · 已更正" : ""} ${item.versionId ? `· v${versionNumber(doc, item.versionId)}` : ""}</strong><p>${e([item.person, item.channel, item.projectId && getProject(item.projectId)?.name].filter(Boolean).join(" · "))}</p>${item.note ? `<p>${e(item.note)}</p>` : ""}${item.originalName && item.originalName !== doc.name ? `<small>當時檔名：${e(item.originalName)}</small>` : ""}${related ? `<small>後續：${e(labels[related.type])} · ${e(related.date)}</small>` : ""}${item.recordedAt ? `<small>記錄日 ${e(new Date(item.recordedAt).toLocaleString("zh-TW"))}</small>` : ""}${safeURL(item.proofURL) ? `<a href="${e(safeURL(item.proofURL))}" target="_blank" rel="noopener noreferrer">開啟往來／憑證 ↗</a>` : ""}${item.proofDocumentId ? button("開啟憑證", "open", item.proofDocumentId, `data-version="${e(item.proofVersionId || "")}"`) : ""}<div class="docs-event-actions">${item.versionId && available(doc.versions.find(v => v.id === item.versionId)) ? button("開啟當時版本", "open", doc.id, `data-version="${e(item.versionId)}"`) : ""}${response}${!item.requestId && !["legacy", "linked", "unlinked", "renamed"].includes(item.type) && !replaced ? button("更正紀錄", "correct", doc.id, `data-event="${e(item.id)}"`) : ""}</div></div></article>`;
-    }).join("") || `<p class="d-help">尚無文件往來紀錄。</p>`}</div></section><details class="docs-versions"><summary>版本與原始檔名 · ${doc.versions.length} 版</summary>${doc.versions.map((v, index) => `<div class="w-version"><span>v${index + 1} · ${e(v.name)}${v.id === version?.id ? " · 目前使用" : ""}<small>${e(v.date || "")} ${e(v.note || "")}</small></span>${available(v) ? button("開啟", "open", doc.id, `data-version="${e(v.id)}"`) : `<small>僅有檔名，尚無原檔</small>`}${button("記錄送出這一版", "provide", doc.id, `data-version="${e(v.id)}"`)}</div>`).join("")}</details>`;
+      return `<article class="docs-event ${replaced ? "is-corrected" : ""}"><time>${e(item.date ? dayLabel(item.date) : "日期未記錄")}</time><div><strong>${e(labels[item.type] || item.type)}${replaced ? " · 已更正" : ""} ${item.versionId ? `· v${versionNumber(doc, item.versionId)}` : ""}</strong><p>${e([item.person, item.channel, item.projectId && getProject(item.projectId)?.name].filter(Boolean).join(" · "))}</p>${item.note ? `<p>${e(item.note)}</p>` : ""}${item.originalName && item.originalName !== doc.name ? `<small>當時檔名：${e(item.originalName)}</small>` : ""}${related ? `<small>後續：${e(labels[related.type])} · ${e(dayLabel(related.date))}</small>` : ""}${item.recordedAt ? `<small>記錄日 ${e(dayLabel(localISODate(new Date(item.recordedAt)), new Date(item.recordedAt).toTimeString().slice(0, 5)))}</small>` : ""}${safeURL(item.proofURL) ? `<a href="${e(safeURL(item.proofURL))}" target="_blank" rel="noopener noreferrer">開啟往來／憑證 ↗</a>` : ""}${item.proofDocumentId ? button("開啟憑證", "open", item.proofDocumentId, `data-version="${e(item.proofVersionId || "")}"`) : ""}<div class="docs-event-actions">${item.versionId && available(doc.versions.find(v => v.id === item.versionId)) ? button("開啟當時版本", "open", doc.id, `data-version="${e(item.versionId)}"`) : ""}${response}${!item.requestId && !["legacy", "linked", "unlinked", "renamed"].includes(item.type) && !replaced ? button("更正紀錄", "correct", doc.id, `data-event="${e(item.id)}"`) : ""}</div></div></article>`;
+    }).join("") || `<p class="d-help">尚無文件往來紀錄。</p>`}</div></section><details class="docs-versions"><summary>版本與原始檔名 · ${doc.versions.length} 版</summary>${doc.versions.map((v, index) => `<div class="w-version"><span>v${index + 1} · ${e(v.name)}${v.id === version?.id ? " · 目前使用" : ""}<small>${e(v.date ? dayLabel(v.date) : "")} ${e(v.note || "")}</small></span>${available(v) ? button("開啟", "open", doc.id, `data-version="${e(v.id)}"`) : `<small>僅有檔名，尚無原檔</small>`}${button("記錄送出這一版", "provide", doc.id, `data-version="${e(v.id)}"`)}</div>`).join("")}</details>`;
   }
   function open(id = "") { selectedId = id; if (!library.open) { libraryContext = workspaceManager.fileContext(); library.innerHTML = ""; library.showModal(); } render(); if (id) { library.querySelector(".docs-detail").scrollTop = 0; const title = library.querySelector(".docs-title h2"); title.setAttribute("tabindex", "-1"); title.focus({ preventScroll: true }); } else library.querySelector(matchMedia("(pointer: coarse)").matches ? ".docs-header h2" : "[data-doc-search]")?.focus({ preventScroll: true }); }
   library.addEventListener("input", event => { if (event.target.matches("[data-doc-search]")) { term = event.target.value; renderList(); } });
   async function intake(files, context = { ...libraryContext }) {
-    try { const result = await workspaceManager.storeFiles([...files], context); selectedId = result[0]?.documentId || result[0]?.id || selectedId; render(); showToast(context.kind === "task" ? "文件已加入任務並存入文件庫" : context.projectId ? "文件已加入案件並存入文件庫" : "文件已儲存，相同內容會沿用既有檔案"); }
-    catch (error) { showToast(error.message); }
+    try { const result = await workspaceManager.storeFiles([...files], context); selectedId = result[0]?.documentId || result[0]?.id || selectedId; render(); showToast(context.kind === "task" ? "文件已加入任務並存入文件庫" : context.projectId ? "文件已加入案件並存入文件庫" : "文件已存入文件庫，相同內容會沿用既有文件"); }
+    catch (error) { showToast(userMessage(error, { what: "文件沒有加入", next: "請重新選擇檔案再試一次" })); }
   }
   input.addEventListener("change", () => { const files = [...input.files]; input.value = ""; const context = pendingIntakeContext || { ...libraryContext }; pendingIntakeContext = null; if (files.length) intake(files, context); });
   input.addEventListener("cancel", () => { pendingIntakeContext = null; });
@@ -170,7 +170,7 @@
           const item = model.source({ ...context, url: val(values, "url"), name: val(values, "name") }); selectedId = item.documentId || item.id;
         }));
       }
-      if (!doc) throw new Error("文件已不存在");
+      if (!doc) throw new Error("這份文件已經不在文件庫，請重新開啟文件庫確認");
       if (action === "select") return open(doc.id);
       if (action === "update") return update(doc);
       if (action === "open") return await openVersion(doc, control.dataset.version);
@@ -181,23 +181,23 @@
       if (action === "prepare") return await openVersion(doc, modal.querySelector('[name="versionId"]').value, true);
       if (action === "share") {
         const version = doc.versions.find(v => v.id === modal.querySelector('[name="versionId"]').value);
-        if (version.blobId) { const body = await workspaceManager.readBody(version.blobId); if (!body?.blob) throw new Error("檔案內容遺失，請從完整備份還原"); const digest = [...new Uint8Array(await crypto.subtle.digest("SHA-256", await body.blob.arrayBuffer()))].map(n => n.toString(16).padStart(2, "0")).join(""); if (version.sha256 && digest !== version.sha256) throw new Error("檔案驗證失敗，已停止分享"); const file = new File([body.blob], version.name, { type: body.type }); if (!navigator.canShare?.({ files: [file] })) throw new Error("此裝置不支援直接分享檔案，可改用下載所選版本"); await navigator.share({ files: [file], title: doc.name }); }
+        if (version.blobId) { const body = await workspaceManager.readBody(version.blobId); if (!body?.blob) throw new Error("找不到這份文件的原始檔案，請從完整備份還原"); const digest = [...new Uint8Array(await crypto.subtle.digest("SHA-256", await body.blob.arrayBuffer()))].map(n => n.toString(16).padStart(2, "0")).join(""); if (version.sha256 && digest !== version.sha256) throw new Error("這份文件的內容和儲存時不同，已停止分享。請從完整備份還原"); const file = new File([body.blob], version.name, { type: body.type }); if (!navigator.canShare?.({ files: [file] })) throw new Error("此裝置不支援直接分享檔案，可改用下載所選版本"); await navigator.share({ files: [file], title: doc.name }); }
         else if (safeURL(version.url)) await navigator.share({ url: safeURL(version.url), title: doc.name });
         return;
       }
       if (action === "edit") return showForm("文件資訊", "修改顯示名稱不會改動檔案內容或歷次收發紀錄。", field("文件名稱", "name", doc.name) + field("公司／對象／年度（選填）", "subject", doc.subject || "") + field("備註（選填）", "note", doc.note || "", "textarea"), "儲存資訊", values => model.mutate(() => { const name = val(values, "name"); if (!name) throw new Error("請保留文件名稱"); const live = model.find(doc.id); live.aliases = [...new Set([...live.aliases, live.name, name])]; live.name = name; live.subject = val(values, "subject"); live.note = val(values, "note"); model.event(live, "renamed", { note: "更新顯示名稱或文件資訊" }); }));
       if (action === "link") return showForm("共用至其他案件", "選擇也要使用這份文件的案件，各案件會共用同一份文件。", `<div class="docs-picker">${topologyProjects.map(project => { const exists = model.usages(doc.id).some(use => use.projectId === project.id); return `<label class="d-check"><input type="checkbox" name="projects" value="${e(project.id)}" ${exists ? "checked disabled" : ""}><span>${e(project.name)}${exists ? " · 已選用" : ""}</span></label>`; }).join("")}</div>`, "加入選用案件", values => model.mutate(() => values.getAll("projects").forEach(id => model.link(doc.id, id))));
-    } catch (error) { if (error.name !== "AbortError") showToast(error.message); }
+    } catch (error) { if (error.name !== "AbortError") showToast(userMessage(error, { what: "文件操作沒有完成", impact: "文件與紀錄沒有變動" })); }
   });
   deleteEvidence = function(fileId) {
     const projectId = uiState.projectId, data = workspaceData[projectId], file = data?.files.find(item => item.id === fileId);
     if (!file) return;
-    if (data.tasks.some(task => workUsesFile(task, fileId))) return showToast("清單、任務結果或送出紀錄仍使用這份文件");
+    if (data.tasks.some(task => workUsesFile(task, fileId))) return showToast("沒有移除：清單、任務結果或送出紀錄還在使用這份文件。請先到使用它的任務移除，再回來操作。");
     try {
       const position = data.files.indexOf(file), docId = file.documentId;
       model.mutate(() => { data.files.splice(position, 1); model.event(model.find(docId), "unlinked", { projectId, note: "移出案件，文件與歷史仍保留" }); });
-      showToast("已移出此案件，文件庫仍保留", { label: "復原", run: () => { try { model.mutate(() => { const live = workspaceData[projectId]; if (live && !live.files.some(item => item.documentId === docId)) { live.files.splice(position, 0, file); model.hydrate(workspaceData); model.event(model.find(docId), "linked", { projectId, note: "復原加入案件" }); } }); } catch (error) { showToast(error.message); } } });
-    } catch (error) { showToast(error.message); }
+      showToast("已從案件移除「" + file.name + "」，文件庫仍保留", { label: "復原", run: () => { try { model.mutate(() => { const live = workspaceData[projectId]; if (live && !live.files.some(item => item.documentId === docId)) { live.files.splice(position, 0, file); model.hydrate(workspaceData); model.event(model.find(docId), "linked", { projectId, note: "復原加入案件" }); } }); } catch (error) { showToast(userMessage(error, { what: "沒有復原成功", impact: "文件仍在文件庫", next: "請從文件庫重新加入案件" })); } } });
+    } catch (error) { showToast(userMessage(error, { what: "文件沒有從案件移除" })); }
   };
   const previousRefresh = refreshProjectDataSurface;
   refreshProjectDataSurface = function(...args) { model.sync(); const result = previousRefresh(...args); render(); return result; };

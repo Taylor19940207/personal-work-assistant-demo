@@ -136,5 +136,5 @@
       notice.querySelector("[data-example-later]").addEventListener("click",()=>{sessionStorage.setItem(versionKey+"-later","1");notice.remove();});
       (document.querySelector(".app-frame")||document.body).prepend(notice);
     }
-  } catch (error) { document.body.textContent="未能開啟範例工作區，請重新整理。"+(error.message || ""); }
+  } catch (error) { console.warn(error); document.body.textContent="範例工作區沒有開啟成功。這不影響「我的工作區」的資料。請重新整理頁面；仍無法開啟時，請換一個瀏覽器或關閉無痕模式。"; }
 })();

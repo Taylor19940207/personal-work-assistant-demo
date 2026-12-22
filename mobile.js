@@ -67,7 +67,7 @@
       details.open = openCases.has(id);
       const progress = [
         totals.direct.length && deliveryModel.progress(data).label,
-        data.deadlineDate && "預計交付 " + data.deadlineDate
+        data.deadlineDate && "預計交付 " + (data.lifecycle === "completed" ? dayLabel(data.deadlineDate) : getDueMeta(data.deadlineDate, data.deadlineTime).short)
       ].filter(Boolean).join(" · ");
       const alerts = [
         totals.issues.length && totals.issues.length + " 個待解決問題",
@@ -137,7 +137,7 @@
     }
     const action = event.target.closest('[data-m-action]')?.dataset.mAction;
     if (action === 'menu') showMenu('工具與管理',
-      item('優先處理', 'data-action="open-attention"', '期限、待回覆與需要處理的任務') +
+      item('今日要處理', 'data-action="open-attention"', '期限、待回覆與需要處理的任務') +
       item('問題總覽', 'data-m-action="issues"') + item('案件與備份', 'data-workspace-action="manager"', '管理案件、封存、匯出與還原') +
       item('操作說明', 'data-m-action="help"') + '<a class="d-action" href="./glossary.html" target="_blank" rel="noopener">任務用語辭典 ↗</a>');
     if (action === 'help') {
@@ -146,7 +146,7 @@
     }
     if (action === 'add') {
       if (uiState.surface !== 'project') return workspaceManager.newProjectDialog();
-      showMenu('新增到這個案件', item('記錄進度', 'data-m-action="progress"') +
+      showMenu('新增到這個案件', item('新增紀錄', 'data-m-action="progress"') +
         item('新增行程', 'data-delivery-action="appointment" data-work="' + e(uiState.projectTab === 'board' ? uiState.focusRecordId || '' : '') + '"') +
         item('記錄問題', 'data-m-action="issue"') + item('新增任務', 'data-m-action="work"'));
     }

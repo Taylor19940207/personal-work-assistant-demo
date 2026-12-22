@@ -147,7 +147,7 @@
   }
   function mutate(change) {
     const before = snapshot();
-    try { const result = change(); if (!saveWorkspaceData()) throw new Error("無法儲存，這次變更已取消"); refreshProjectDataSurface(); return result; }
+    try { const result = change(); if (!saveWorkspaceData()) throw new Error(workspaceSaveError || "這次變更沒有儲存。請檢查瀏覽器儲存空間後再試一次"); refreshProjectDataSurface(); return result; }
     catch (error) { (window.workspaceManager?.rollback || restore)(before); refreshProjectDataSurface(); throw error; }
   }
   function ingest(records, context) {
@@ -176,6 +176,6 @@
     });
   }
   try { validate(documentLibrary); hydrate(workspaceData); }
-  catch (error) { workspaceLoadError = `文件庫讀取失敗：${error.message}。已停止寫入，原始資料保留。`; }
+  catch (error) { workspaceLoadError = (console.warn(error), "文件庫讀不出來。原始資料已保留，目前停止儲存任何變更。請由備份還原。"); }
   window.documentModel = { find, current, validate, hydrate, event, link, source, usages, sync, snapshot, restore, mutate, ingest };
 })();
