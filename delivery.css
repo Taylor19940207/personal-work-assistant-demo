@@ -285,9 +285,8 @@
 .reading-work .d-case-link { color: var(--paper-2); font-size: 13px; margin-bottom: 4px; }
 .reading-work .d-work-heading { align-items: center; }
 .d-work-heading .d-signals { margin-top: 4px; }
-.d-work-detail .d-timeline-fold { grid-column: 1/-1; border-top: 1px solid var(--line); }
-.d-timeline-fold > summary { min-height:44px; color: var(--paper); }
-.d-timeline-fold .chron { margin: 0; }
+.d-work-detail .d-task-timeline { grid-column: 1/-1; border-top: 1px solid var(--line); }
+.d-task-timeline .chron { margin: 0; }
 .d-work-detail .chron-event { margin-top: 0; }
 
 .project-back.d-timeline-back { width: auto; padding-inline: 12px; font-size: 13px; }
@@ -343,3 +342,37 @@
 .d-trail > *, .d-trail-step > * { display: inline; margin-right: 6px; }
 .d-trail + h1 { display: inline; }
 .d-trail .d-case-link { font-size: 13px; }
+
+/* Cancelled work: kept and readable, but plainly out of the count. */
+.d-status[data-status="cancelled"] { color: var(--muted); }
+.d-tree-row.is-cancelled .d-work-link strong { text-decoration: line-through; color: var(--muted); }
+.d-tree-row.is-cancelled .d-work-link small { color: var(--muted); }
+.d-cancel-note { margin: 0 0 18px; padding: 14px 16px; border: 1px solid var(--line); border-left: 3px solid var(--muted); }
+.d-cancel-note p { margin: 0 0 8px; }
+.d-cancelled-fold { margin-top: 20px; }
+.d-cancelled-fold > summary { cursor: pointer; color: var(--muted); padding: 10px 0; }
+.d-cancel-action { color: var(--muted); }
+.d-legacy-note, .d-legacy-steps { margin: 0 0 18px; padding: 12px 16px; border: 1px dashed var(--line); }
+@media (hover: hover) and (pointer: fine) { .d-tree-row .d-row-quiet { opacity: 0; transition: opacity .12s; } .d-tree-row:hover .d-row-quiet, .d-tree-row:focus-within .d-row-quiet { opacity: 1; } }
+/* Read-only: a closed (archived) case and a cancelled task show what happened, and offer nothing that would change it. */
+.d-frozen [data-delivery-action]:not([data-delivery-action="open"]):not([data-delivery-action="expand"]):not([data-delivery-action="more"]):not([data-delivery-action="work-up"]):not([data-delivery-action="issues"]):not([data-delivery-action="open-request"]):not([data-delivery-action="open-milestone"]):not([data-delivery-action="brief-jump"]):not([data-delivery-action="home-steps"]):not([data-delivery-action="show-delivery"]):not([data-delivery-action="restore-work"]),
+.d-frozen [data-doc-action], .d-frozen [data-workspace-action="upload-task"], .d-frozen [data-workspace-action="link-task"], .d-frozen [data-workspace-action="file-version"], .d-frozen .w-file-actions [data-workspace-action="manage"] { display: none !important; }
+.w-danger { margin-top: 14px; padding-top: 12px; border-top: 1px dashed var(--line); }
+
+/* Board card: the sub-tasks sit one tap below the card's own lines. */
+.d-card-kids { margin-top: 10px; border-top: 1px solid var(--line); }
+.d-card-kids > summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; color: var(--paper-2); font-size: 12px; }
+.d-card-kid-list { display: grid; gap: 2px; padding-bottom: 4px; }
+.d-card-kid { display: block; width: 100%; min-height: 44px; padding: 6px 4px; border: 0; background: transparent; color: var(--paper); text-align: left; cursor: pointer; border-radius: 4px; }
+.d-card-kid:hover strong { color: var(--signal); }
+.d-card-kid strong { display: block; font-size: 13px; font-weight: 600; overflow-wrap: anywhere; }
+.d-card-kid small { display: block; color: var(--muted); font-size: 11px; line-height: 1.6; }
+
+/* 案件 tab (desktop): a case is a block with a header that stays in view while its tasks scroll. */
+.d-portfolio-project { border: 1px solid var(--line); border-left: 3px solid var(--project-color); border-radius: 6px; padding: 0 16px 8px; background: var(--canvas-2); }
+.d-case-head { position: sticky; top: -20px; z-index: 4; display: flex; align-items: center; gap: 12px; margin: 0 -16px 8px; padding: 6px 16px; background: var(--canvas-2); border-bottom: 1px solid var(--line); border-radius: 6px 6px 0 0; }
+.d-case-head .d-project-link { flex: 1; min-width: 0; width: auto; margin-bottom: 0; border-left: 0; padding-left: 0; }
+.d-case-head .d-project-link strong { margin: 4px 0; }
+.d-case-fold { flex: none; min-height: 44px; }
+.d-portfolio-project.is-folded > .d-tree-item, .d-portfolio-project.is-folded > .d-signals { display: none; }
+.d-portfolio-project.is-folded .d-case-head { border-bottom: 0; margin-bottom: 0; border-radius: 6px; }

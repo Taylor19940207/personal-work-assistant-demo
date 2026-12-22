@@ -15,8 +15,8 @@ function createRequirementLists({ form, field, select, action, uid, record, norm
   }
   function fields() {
     return field("清單項目（每行一項，可貼上多行）", "itemNames", "", "textarea") +
-      '<details class="d-work-options"><summary>清單名稱、提交對象與期限</summary><div>' +
-      field("清單名稱", "listTitle") + field("提交對象", "listPerson") + field("清單期限", "listDue", "", "date") + '</div></details>';
+      '<details class="d-work-options"><summary>清單名稱、送出對象與期限</summary><div>' +
+      field("清單名稱", "listTitle") + field("送出對象", "listPerson") + field("清單期限", "listDue", "", "date") + '</div></details>';
   }
   function create(task, values) {
     const items = newRows(values.get("itemNames") || "");
@@ -81,22 +81,22 @@ function createRequirementLists({ form, field, select, action, uid, record, norm
     const dueRows=[], readyRows=[];
     for (const item of req.items) {
       const {state,source,output,refs} = rowView(data,item);
-      const hint = [state==="ready" && submitted(req,itemSnapshot(data,item)) ? "已提交" : "",item.note,source && (output ? "來自" : "等") + "「" + source.title + "」",output?.note,item.stepId && data.tasks.find(s=>s.id===item.stepId && s.parentId===task.id && s.status!=="done")?.title,refs.length ? refs.length + " 份資料" : ""].filter(Boolean).join(" · ");
+      const hint = [state==="ready" && submitted(req,itemSnapshot(data,item)) ? "已送出" : "",item.note,source && (output ? "來自" : "等") + "「" + source.title + "」",output?.note,item.stepId && data.tasks.find(s=>s.id===item.stepId && s.parentId===task.id && s.status!=="done")?.title,refs.length ? refs.length + " 份文件" : ""].filter(Boolean).join(" · ");
       const context = [task.title,req.title,item.title].join(" / ");
       const files = refs.map(ref=>refButton(data,ref,context)).join(" ");
-      const documents = refs.length > 1 ? `<details class="rl-files"><summary>查看 ${refs.length} 份資料</summary>${files}</details>` : files;
-      const visit = source ? action("查看「"+e(source.title)+"」的進度 ↗","list-visit",task.id,`data-item="${e(req.id)}" data-row="${e(item.id)}"`) : "";
+      const documents = refs.length > 1 ? `<details class="rl-files"><summary>開啟 ${refs.length} 份文件</summary>${files}</details>` : files;
+      const visit = source ? action("開啟「"+e(source.title)+"」的進度","list-visit",task.id,`data-item="${e(req.id)}" data-row="${e(item.id)}"`) : "";
       const row = `<div class="rl-row"><button type="button" class="rl-item" data-delivery-action="list-item" data-work="${e(task.id)}" data-item="${e(req.id)}" data-row="${e(item.id)}"><strong>${e(item.title)}</strong><span data-state="${e(state)}">${statuses[state]}</span>${hint ? "<small>"+e(hint)+"</small>" : ""}</button>${documents || visit ? `<div class="rl-row-actions">${documents}${visit}</div>` : ""}</div>`;
       (state==="ready" ? readyRows : dueRows).push(row);
     }
     const pendingReplies = req.rounds.flatMap((round, i) => round.state === "waiting" ?
-      [action("記錄第 " + (i + 1) + " 次提交的回覆", "round-reply", task.id,
+      [action("記錄第 " + (i + 1) + " 次送出的回覆", "round-reply", task.id,
         'data-item="' + e(req.id) + '" data-round="' + e(round.id) + '"')] : []);
-    const rows=dueRows.join("")+(readyRows.length ? `<details class="rl-ready" data-ready-list="${e(req.id)}" ${readyOpened.has(req.id) ? "open" : ""}><summary>查看已備妥項目 · ${readyRows.length}</summary>${readyRows.join("")}</details>` : "");
-    const history = req.rounds.map((round,i)=>`<details><summary>第 ${i+1} 次提交 · ${e(round.sentDate)} · ${e(round.person)}</summary>${round.items ? "" : e(round.note || "")+" "+(round.artifacts || []).map(ref=>refButton(data,ref)).join(" ")}${(round.items || []).map(s=>`<p><strong>${e(s.title)}</strong> ${e(s.note)} ${s.response ? e([s.response.date, s.response.state === "revise" ? "已退回" : "已確認", s.response.reply].filter(Boolean).join(" · ")) : ""} ${s.artifacts.map(ref=>refButton(data,ref)).join(" ")}</p>`).join("")}</details>`).join("");
-    return `<details class="rl-list" data-request-id="${e(req.id)}" data-list-disclosure ${opened.has(req.id) ? "open" : ""}><summary><strong>${e(req.title)}</strong><span>${count}/${req.items.length} 項已備妥</span></summary><p class="d-help">${e([req.person && "提交對象：" + req.person, req.due && "清單期限 " + req.due,req.state==="waiting"?"上次提交待確認":req.state==="accepted"?"已確認":""].filter(Boolean).join(" · "))}</p>${rows}
+    const rows=dueRows.join("")+(readyRows.length ? `<details class="rl-ready" data-ready-list="${e(req.id)}" ${readyOpened.has(req.id) ? "open" : ""}><summary>開啟已備妥項目 · ${readyRows.length}</summary>${readyRows.join("")}</details>` : "");
+    const history = req.rounds.map((round,i)=>`<details><summary>第 ${i+1} 次送出 · ${e(round.sentDate)} · ${e(round.person)}</summary>${round.items ? "" : e(round.note || "")+" "+(round.artifacts || []).map(ref=>refButton(data,ref)).join(" ")}${(round.items || []).map(s=>`<p><strong>${e(s.title)}</strong> ${e(s.note)} ${s.response ? e([s.response.date, s.response.state === "revise" ? "已退回" : "已確認", s.response.reply].filter(Boolean).join(" · ")) : ""} ${s.artifacts.map(ref=>refButton(data,ref)).join(" ")}</p>`).join("")}</details>`).join("");
+    return `<details class="rl-list" data-request-id="${e(req.id)}" data-list-disclosure ${opened.has(req.id) ? "open" : ""}><summary><strong>${e(req.title)}</strong><span>${count}/${req.items.length} 項已備妥</span></summary><p class="d-help">${e([req.person && "送出對象：" + req.person, req.due && "清單期限 " + req.due,req.state==="waiting"?"上次送出待確認":req.state==="accepted"?"已確認":""].filter(Boolean).join(" · "))}</p>${rows}
       ${req.unfiled?.length ? button("整理未分類的檔案 · "+req.unfiled.length,"unfiled") : ""}<div class="d-actions">${button("加入項目","append")}${button("加入多個檔案","batch")}${button("清單設定","settings")}
-      ${sendable ? button("記錄提交","submit") : ""}${pendingReplies.join("")}</div>${history}</details>`;
+      ${sendable ? button("記錄送出","submit") : ""}${pendingReplies.join("")}</div>${history}</details>`;
   }
   document.addEventListener("toggle",event=>{
     const el=event.target;
@@ -128,16 +128,16 @@ function createRequirementLists({ form, field, select, action, uid, record, norm
     if (currentId && !candidates.some(work => work.id === currentId)) choices.push([currentId, source?.title || "原任務已移除"]);
     const delegateValue = "@new-assignment";
     if (!currentId) choices.push([delegateValue, "新增任務並指派…"]);
-    const activeStep = data.tasks.find(step => step.id === item.stepId && step.parentId === task.id && step.status !== "done");
+    const activeStep = data.tasks.find(step => step.id === item.stepId && step.parentId === task.id && taskOpen(step));
     const history = item.history?.length ? '<details><summary>項目紀錄 · '+item.history.length+'</summary>'+item.history.slice().reverse().map(entry=>
       '<p>'+e(entry.date)+' · '+e(statuses[entry.state])+' · '+e(entry.note)+'</p>'+entry.refs.map(ref=>refButton(data,ref)).join(" ")).join("")+'</details>' : "";
-    const replace = item.refs.length ? select("檔案用途","replace",[["","加入另一份資料"],...item.refs.map(ref=>[ref.fileId,"更新 "+ref.name])],"") : "";
+    const replace = item.refs.length ? select("檔案用途","replace",[["","加入另一份文件"],...item.refs.map(ref=>[ref.fileId,"更新 "+ref.name])],"") : "";
     form(e(item.title),e([task.title,req.title].join(" / ")),
       '<div data-link-preview aria-live="polite"></div>' +
       select("目前狀態","rowState",Object.entries(statuses),state) +
       field("核對或補件說明（選填）","rowNote",item.note,"textarea") +
       select("來源任務（選填）", "source", choices, currentId) +
-      '<div data-new-assignment hidden>'+field("負責人","assignee")+field("交回日期（選填）","due","","date")+'</div>' +
+      '<div data-new-assignment hidden>'+field("負責人","assignee")+field("約定交件日（選填）","due","","date")+'</div>' +
       '<details class="d-work-options"><summary>加入文件或網址</summary><div>'+artifactFields(data,task)+replace+field("來源網址","rowUrl","","url")+
       ((item.refs || []).length ? '<fieldset><legend>保留的附件</legend>'+item.refs.map((ref,i)=>`<label class="d-check"><input type="checkbox" name="keep" value="${i}" checked><span>${e(ref.name)} · ${e(ref.versionLabel)}</span></label>`).join("")+'</fieldset>' : "")+'</div></details>'+
       history + '<details class="d-work-options"><summary>修改項目名稱</summary>'+field("名稱","rowTitle",item.title,"text",true)+action("移除項目","list-remove",task.id,'data-item="'+e(req.id)+'" data-row="'+e(item.id)+'"')+'</details>'+
@@ -283,15 +283,15 @@ function createRequirementLists({ form, field, select, action, uid, record, norm
   function resultCard(data,task) {
     const output = workResult(task);
     const assignment = task.requests.find(r => r.assignment);
-    const label = assignment?.state === "checking" ? "核對這次交件" : output ? "再次交回任務結果" : "交回任務結果";
+    const label = assignment?.state === "checking" ? "核對這次交件" : output ? "再次記錄收件" : "記錄收件";
     const recordOutput = action(label,"list-output",task.id);
     if (!output) return recordOutput;
-    const date = output.receivedDate ? "收件 "+output.receivedDate : output.at ? "登錄 "+localISODate(new Date(output.at)) : "";
+    const date = output.receivedDate ? "收件 "+output.receivedDate : output.at ? "記錄日 "+localISODate(new Date(output.at)) : "";
     const files = (output.refs || []).map(ref=>refButton(data,ref,task.title+" / 交回結果")).join(" ");
     return `<section class="rl-result"><div class="d-section-title"><h3>交回結果</h3>${recordOutput}</div>${date ? `<small>${e(date)}</small>` : ""}${output.note ? `<p>${e(output.note)}</p>` : ""}${files}</section>`;
   }
   function outputForm(data,task){
-    form("交回任務結果",e(task.title),artifactFields(data,task)+field("網址","url","","url")+field("結果說明","note","","textarea"),"記錄交回",values=>{
+    form("記錄收件",e(task.title),artifactFields(data,task)+field("網址","url","","url")+field("結果說明","note","","textarea"),"記錄收件",values=>{
       const url=values.get("url").trim(),note=values.get("note").trim();
       if(url && !/^https?:\/\//i.test(url)) throw Error("請使用 http 或 https 網址");
       if(!url && !note && !values.getAll("artifact").length && !values.getAll("libraryDocument").length && !values.getAll("upload").some(f=>f.name)) throw Error("請選文件、填網址或記下結果");
@@ -304,10 +304,10 @@ function createRequirementLists({ form, field, select, action, uid, record, norm
   }
   function submitForm(data,task,req){
     const ready=req.items.filter(item=>rowView(data,item).state==="ready");
-    if(!ready.length) return showToast("請先核對要提交的項目");
+    if(!ready.length) return showToast("請先核對要送出的項目");
     const choices=ready.map(item=>`<label class="d-check"><input type="checkbox" name="submittedItem" value="${e(item.id)}" ${submitted(req,itemSnapshot(data,item)) ? "" : "checked"}><span>${e(item.title)}</span></label>`).join("");
-    form("記錄提交",e(req.title),field("提交對象","recipient",req.person,"text",true)+field("實際提交日","date",localISODate(),"date",true)+
-      '<fieldset><legend>本次送出的項目</legend>'+choices+'</fieldset>',"已提交",values=>{
+    form("記錄送出",e(req.title),field("送出對象","recipient",req.person,"text",true)+field("實際送出日","date",localISODate(),"date",true)+
+      '<fieldset><legend>本次送出的項目</legend>'+choices+'</fieldset>',"已送出",values=>{
       const date=values.get("date"),person=values.get("recipient").trim();
       if(!date || date>localISODate() || !person) throw Error("請確認對象與實際日期");
       const ids=new Set(values.getAll("submittedItem"));
@@ -318,7 +318,7 @@ function createRequirementLists({ form, field, select, action, uid, record, norm
       if(!items.length) throw Error("請勾選本次實際送出的項目");
       req.rounds.push({id:uid("round"),state:"waiting",sentDate:date,recordedAt:new Date().toISOString(),actor:"本機使用者",person,items,artifacts:uniq(items.flatMap(i=>i.artifacts))});
       req.state=req.items.every(item=>rowView(data,item).state==="ready" && submitted(req,itemSnapshot(data,item))) ? "waiting" : "preparing";
-      req.person=person; record(data,task,"已提交「"+req.title+"」",date+" · "+person+" · "+items.length+" 項");
+      req.person=person; record(data,task,"已送出「"+req.title+"」",date+" · "+person+" · "+items.length+" 項");
     });
   }
   function batchForm(data,task,req){
@@ -358,8 +358,8 @@ function createRequirementLists({ form, field, select, action, uid, record, norm
       return openProjectRoom(uiState.projectId,"board",true,item.sourceId,{request:req.id,row:item.id});
     if(name==="list-remove" && item) {
       dialog.close();
-      return form("移除「"+e(item.title)+"」","歷次提交、文件及相關任務會保留。", "", "確認移除",()=>{
-        if(req.items.length===1 && req.rounds.length) throw Error("已有提交紀錄，請保留最後一列或修改名稱");
+      return form("移除「"+e(item.title)+"」","歷次送出、文件及相關任務會保留。", "", "確認移除",()=>{
+        if(req.items.length===1 && req.rounds.length) throw Error("已有送出紀錄，請保留最後一列或修改名稱");
         req.items=req.items.filter(other=>other.id!==item.id);
         if(!req.items.length)task.requests=task.requests.filter(other=>other.id!==req.id);
         else editable(req);
@@ -377,7 +377,7 @@ function createRequirementLists({ form, field, select, action, uid, record, norm
         editable(req);record(data,task,"檔案已分到清單項目",req.title);
       });
     if(name==="list-batch") return batchForm(data,task,req);
-    if(name==="list-settings") return form("清單設定",e(task.title),field("清單名稱","title",req.title,"text",true)+field("提交對象","person",req.person)+field("清單期限","due",req.due,"date"),"儲存",v=>{
+    if(name==="list-settings") return form("清單設定",e(task.title),field("清單名稱","title",req.title,"text",true)+field("送出對象","person",req.person)+field("清單期限","due",req.due,"date"),"儲存",v=>{
       Object.assign(req,{title:v.get("title").trim(),person:v.get("person").trim(),due:v.get("due")});
     });
     if(name==="list-append") return form("加入清單項目",e(req.title),field("每行一項","names","","textarea",true),"加入",v=>{
@@ -391,14 +391,14 @@ function createRequirementLists({ form, field, select, action, uid, record, norm
     const chooseItems = pending.length > 1;
     const fields = chooseItems ? '<fieldset><legend>本次回覆涉及的項目</legend>' + pending.map(row =>
       `<label class="d-check"><input type="checkbox" name="row" value="${e(row.itemId)}" ${!versionId || row.artifacts.some(ref => ref.versionId === versionId) ? "checked" : ""}><span>${e(row.title)}</span></label>`).join("") + '</fieldset>' : "";
-    form("記錄提交回覆", e([req.title, round.person, round.sentDate, pending.length === 1 && pending[0].title].filter(Boolean).join(" · ")),
+    form("記錄對方回覆", e([req.title, round.person, round.sentDate, pending.length === 1 && pending[0].title].filter(Boolean).join(" · ")),
       fields + select("回覆結果", "state", [["accepted","對方已確認"],["revise","退回修改"]], "accepted") +
       field("實際回覆日", "date", localISODate(), "date", true) + field("回覆說明", "reply", "", "textarea"), "儲存回覆", values => {
         const state = values.get("state"), date = values.get("date"), reply = values.get("reply").trim();
         const rows = chooseItems ? pending.filter(row => values.getAll("row").includes(row.itemId)) : pending;
         if (chooseItems && !rows.length) throw Error("請選擇這次收到回覆的項目");
-        if (round.state !== "waiting" || rows.some(row => row.response)) throw Error("這次提交已有回覆，請重新開啟");
-        if (!date || date > localISODate() || date < round.sentDate) throw Error("請確認回覆日介於提交日與今天之間");
+        if (round.state !== "waiting" || rows.some(row => row.response)) throw Error("這次送出已有回覆，請重新開啟");
+        if (!date || date > localISODate() || date < round.sentDate) throw Error("請確認回覆日介於送出日與今天之間");
         if (state === "revise" && !reply) throw Error("請記下需要修改的內容");
         const at = new Date().toISOString();
         for (const row of rows) {
@@ -418,7 +418,7 @@ function createRequirementLists({ form, field, select, action, uid, record, norm
         const batch = rows.map(row => row.title).join("、") || req.title;
         const submittedRows = req.items.map(item => rowView(data,item).state === "ready" && submitted(req,itemSnapshot(data,item)));
         req.state = submittedRows.every(r => r?.state === "accepted") ? "accepted" : submittedRows.every(Boolean) ? "waiting" : "preparing";
-        record(data, task, state === "revise" ? "提交資料退回修改" : "對方已確認", [req.title, batch, reply].filter(Boolean).join(" · "));
+        record(data, task, state === "revise" ? "送出資料退回修改" : "對方已確認", [req.title, batch, reply].filter(Boolean).join(" · "));
       });
   }
   return {create,fields,card,handle,replyToRound,stats,hasUnsent,nextItem,newRows,focusRow,resultCard};

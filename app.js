@@ -42,7 +42,7 @@ if (window.exampleWorkspace) topologyProjects.length = 0;
 const workspaceStorageKey = window.exampleWorkspace ? "personal-assistant-examples-v1" : "personal-assistant-workspaces-v6";
 const legacyWorkspaceStorageKey = "personal-assistant-workspaces-v5";
 const documentLibrary = { documents: [] };
-let workspaceLoadError = "";
+let workspaceLoadError = "", workspaceUnreadable = false;
 function projectDefinition(source) {
   if (!source || typeof source.id !== "string" || !/^[a-zA-Z0-9_-]+$/.test(source.id) || ["__proto__", "prototype", "constructor"].includes(source.id) || typeof source.name !== "string" || !source.name.trim()) throw new Error("專案定義不完整");
   const original = topologyProjects.find(project => project.id === source.id);
@@ -90,6 +90,11 @@ function validateWorkspaceStructure(data) {
   }
 }
 const seedYear = 2026;
+// A task still to be worked on: neither finished nor cancelled.
+const taskOpen = task => task.status !== "done" && task.status !== "cancelled";
+// The cards the task board really shows: top-level tasks that are not cancelled (cancelled ones sit in a folded list).
+const boardTasks = data => data.tasks.filter(task => !task.parentId && task.status !== "cancelled");
+const taskStatusLabel = status => status === "cancelled" ? "已取消" : boardColumns.find(column => column.id === status)?.label || status;
 const boardColumns = [
   { id: "queue", label: "待處理", color: "#788b8e" },
   { id: "doing", label: "進行中", color: "#83e8d3" },
@@ -182,7 +187,7 @@ function migrateProjectData(project, source, fallback) {
       ...task,
       dependsOn: Array.isArray(task.dependsOn) ? [...new Set(task.dependsOn.filter(id => typeof id === "string" && id !== task.id))] : [],
       review: task.review && typeof task.review === "object" ? task.review : undefined,
-      due: normalizeDateValue(task.due, seedYear) || "未排定",
+      due: normalizeDateValue(task.due, seedYear) || "",
       completedAt: task.completedAt ? source?.deliveryModelVersion ? task.completedAt : normalizeDateValue(task.completedAt, seedYear) || task.completedAt : undefined
     }));
   merged.issues = (Array.isArray(merged.issues) ? merged.issues : fallback.issues).map(normalizeRecordDate);
@@ -236,7 +241,12 @@ function loadWorkspaceData() {
     }
   } catch (error) {
     workspaceLoadError = "無法讀取本機資料，已停止寫入以保留原始資料。請由備份還原。";
+    // The stored data could not be read: show that, never the built-in samples as if they were the person's own cases.
+    workspaceUnreadable = true;
+    topologyProjects.length = 0;
+    if (documentLibrary?.documents) documentLibrary.documents = [];
     console.warn("Unable to load local workspace data", error);
+    return {};
   }
   return seed;
 }
@@ -252,14 +262,20 @@ function saveWorkspaceData() {
   workspaceSaveError = "";
   if (workspaceLoadError) { workspaceSaveError = workspaceLoadError; showToast(workspaceLoadError); return false; }
   if (readStoredRevision() !== workspaceRevision) {
-    workspaceSaveError = "另一個分頁已更新資料，這次變更沒有儲存。請重新整理頁面後再操作。";
+    workspaceSaveError = "另一個分頁已更新資料，這次變更沒有儲存。請重新載入取得最新內容後再操作。";
     showToast(workspaceSaveError);
+    showTabConflict();
     return false;
   }
   try {
     window.documentModel?.sync();
+    // Nothing changed since what is stored: write nothing, so merely opening the page (or saving twice) never bumps the
+    // revision and never makes another open tab refuse its next edit.
+    const stored = localStorage.getItem(workspaceStorageKey);
+    const body = revision => JSON.stringify({ schemaVersion: workspaceSchemaVersion, revision, projects: projectRegistry(), workspaceData, documentLibrary });
+    if (stored && stored === body(workspaceRevision)) return true;
     const revision = workspaceRevision + 1;
-    localStorage.setItem(workspaceStorageKey, JSON.stringify({ schemaVersion: workspaceSchemaVersion, revision, projects: projectRegistry(), workspaceData, documentLibrary }));
+    localStorage.setItem(workspaceStorageKey, body(revision));
     workspaceRevision = revision;
     return true;
   } catch (error) {
@@ -280,8 +296,17 @@ function commitOrRollback(before) {
 const takeSnapshot = () => window.workspaceManager?.snapshot();
 
 // Tell the person right away when another tab changes the data, before they edit on an old copy.
+// A visible, lasting notice (not only a toast) with the way out: reloading takes in what the other tab saved.
+function showTabConflict() {
+  if (document.querySelector(".w-conflict")) return;
+  const notice = document.createElement("div");
+  notice.className = "w-conflict"; notice.setAttribute("role", "alert");
+  notice.innerHTML = '<span>另一個分頁已更新了資料。請重新載入取得最新內容；在這之前，這個分頁的新變更不會儲存。</span> <button type="button" class="d-action" data-w-reload>重新載入</button>';
+  notice.querySelector("button").addEventListener("click", () => location.reload());
+  (document.querySelector(".app-frame") || document.body).prepend(notice);
+}
 window.addEventListener("storage", event => {
-  if (event.key === workspaceStorageKey && readStoredRevision() !== workspaceRevision) showToast("另一個分頁剛更新了資料，請重新整理頁面再繼續。");
+  if (event.key === workspaceStorageKey && readStoredRevision() !== workspaceRevision) { showToast("另一個分頁剛更新了資料，請重新載入頁面再繼續。"); showTabConflict(); }
 });
 
 const initialPortfolioView = location.hash ? "map" : new URLSearchParams(location.search).get("view") === "timeline" ? "list" : "mine";
@@ -326,6 +351,16 @@ const workspaceHeading = document.querySelector(".workspace-heading");
 const projectRoom = document.querySelector("#project-room");
 const projectRoomHeader = document.querySelector("#project-room-header");
 const projectTabs = document.querySelector("#project-tabs");
+projectTabs.setAttribute("role", "tablist");
+// Arrow keys / Home / End move between the case views (roving tabindex); the view opens as the tab gets focus.
+projectTabs.addEventListener("keydown", event => {
+  const tabs = [...projectTabs.querySelectorAll("[data-project-tab]")], index = tabs.indexOf(event.target.closest("[data-project-tab]"));
+  if (index < 0 || event.altKey || event.ctrlKey || event.metaKey) return;
+  const next = { ArrowRight: (index + 1) % tabs.length, ArrowLeft: (index - 1 + tabs.length) % tabs.length, Home: 0, End: tabs.length - 1 }[event.key];
+  if (next === undefined) return;
+  event.preventDefault();
+  setProjectTab(tabs[next].dataset.projectTab);
+});
 const projectRoomContent = document.querySelector("#project-room-content");
 const captureDialog = document.querySelector("#capture-dialog");
 const captureForm = document.querySelector("#capture-form");
@@ -435,9 +470,23 @@ const capturePresets = {
   }
 };
 
-function setActiveMode(mode) {
-  document.querySelectorAll("[data-mode]").forEach(button => {
-    const active = button.dataset.mode === mode;
+function setActiveMode() { syncRail(); }
+
+// Which rail button is "where I am": an open side panel first, then the case page, then the global views.
+function syncRail() {
+  const panel = inspector.classList.contains("is-open") ? inspector.getAttribute("aria-label") : "";
+  let current;
+  if (panel === "跨案件優先處理") current = "attention";
+  else if (panel === "選擇案件") current = "focus";
+  else if (panel === "待解決問題") current = "issues";
+  else if (uiState.surface === "project") current = uiState.projectTab === "records" ? "issues" : "focus";
+  else if (uiState.mode === "issues") current = "issues";
+  else if (uiState.focusProjectId) current = "focus";
+  else current = "portfolio";
+  document.querySelectorAll(".control-spine .spine-button").forEach(button => {
+    const key = button.dataset.mode || (button.dataset.action === "open-attention" ? "attention" : "");
+    if (!key) return;
+    const active = key === current;
     button.classList.toggle("is-active", active);
     button.setAttribute("aria-pressed", String(active));
   });
@@ -446,7 +495,7 @@ function setActiveMode(mode) {
 function syncDepthNavigation() {
   const inProject = uiState.surface === "project";
   const focusLabel = focusModeButton?.querySelector("small");
-  if (focusLabel) focusLabel.textContent = inProject ? "案件" : "選案";
+  if (focusLabel) focusLabel.textContent = "選案";
   if (focusModeButton) focusModeButton.title = inProject ? "回到案件總覽" : "選擇要查看的案件";
   if (resetMapButton) resetMapButton.hidden = inProject;
 }
@@ -727,7 +776,7 @@ function resolveTopologyMainCollisions(nodes) {
 
 function getCurrentTask(data) {
   if (!data || data.lifecycle === "paused" || data.lifecycle === "archived") return null;
-  const activeTasks = data.tasks.filter(task => task.status !== "done" && !getTaskBlockers(data, task).length);
+  const activeTasks = data.tasks.filter(task => taskOpen(task) && !getTaskBlockers(data, task).length);
   return activeTasks.find(task => task.status === "doing")
     || activeTasks.find(task => task.status === "review")
     || [...activeTasks].sort((a, b) => getDueMeta(a.due, a.dueTime).dueAt - getDueMeta(b.due, b.dueTime).dueAt)[0]
@@ -779,7 +828,7 @@ function getProjectNodes(project, includeFullTimeline = false) {
   const currentBaseNode = projectNodes.find(node => node.current) || projectNodes.filter(node => node.semanticMain).at(-1);
   const taskNodes = extraTasks.map(task => {
     const due = getDueMeta(task.due, task.dueTime, task.status === "done");
-    const statusLabel = boardColumns.find(item => item.id === task.status)?.label || task.status;
+    const statusLabel = taskStatusLabel(task.status);
     return {
       id: `task-node-${task.id}`,
       linkedTaskId: task.id,
@@ -878,7 +927,7 @@ function projectLaneY(project) {
 function getProjectSnapshot(project) {
   const data = workspaceData[project.id];
   const completed = data.tasks.filter(task => task.status === "done").length;
-  const activeTasks = data.tasks.filter(task => task.status !== "done");
+  const activeTasks = data.tasks.filter(taskOpen);
   const openIssues = data.issues.filter(issue => issue.status === "open");
   const lifecycle = data.lifecycle || (project.state === "暫緩" ? "paused" : "active");
   const taskProgress = data.tasks.length ? Math.round((completed / data.tasks.length) * 100) : project.progress;
@@ -1025,7 +1074,7 @@ function updatePortfolioSummary() {
   portfolioNearCount.textContent = topologyProjects.reduce((total, project) => {
     const snapshot = getProjectSnapshot(project);
     const projectRisk = snapshot.lifecycle === "active" && ["overdue", "today", "soon"].includes(snapshot.deadline.state) ? 1 : 0;
-    const taskRisk = workspaceData[project.id].tasks.filter(task => task.status !== "done" && ["overdue", "today", "soon"].includes(getDueMeta(task.due, task.dueTime).state)).length;
+    const taskRisk = workspaceData[project.id].tasks.filter(task => taskOpen(task) && ["overdue", "today", "soon"].includes(getDueMeta(task.due, task.dueTime).state)).length;
     return total + projectRisk + taskRisk;
   }, 0);
 }
@@ -1119,6 +1168,7 @@ function setZoomAt(nextScale, clientX, clientY) {
 function setView(view, { persistPreference = true } = {}) {
   const isMobile = window.innerWidth < 720;
   uiState.view = view;
+  if (view !== "mine") uiState.lastGlobalView = view;
   if (persistPreference) {
     if (isMobile) uiState.mobilePreferredView = view;
     else uiState.preferredView = view;
@@ -1319,7 +1369,7 @@ function openInspector(nodeId) {
     <section class="inspector-section"><h3>${issueRecord?.resolution ? "處理結果" : "當時的決定"}</h3><p>${escapeHTML(nodeDecision)}</p></section>
     <section class="inspector-section"><h3>下一步</h3><p>${escapeHTML(nodeNext)}</p></section>
     <section class="inspector-section"><h3>相關資料</h3><p>${escapeHTML(node.evidence)}</p></section>
-    <div class="inspector-actions"><button type="button" data-focus-project="${project.id}">只看這個案件</button>${issueTask ? `<button type="button" data-open-project-tab="board" data-project-id="${project.id}" data-record-id="${escapeHTML(issueTask.id)}">相關任務</button>` : ""}${relatedEvidence.length ? `<button type="button" data-open-project-tab="files" data-project-id="${project.id}" data-record-id="${escapeHTML(relatedEvidence[0].id)}">相關資料 ${relatedEvidence.length}</button>` : ""}<button class="primary-action" type="button" ${issueRecord || decisionIssue ? `data-open-project-tab="records" data-project-id="${project.id}" data-record-id="${escapeHTML(issueRecord?.id || decisionIssue.id)}"` : taskRecord ? `data-open-project-tab="board" data-project-id="${project.id}" data-record-id="${escapeHTML(taskRecord.id)}"` : `data-open-project="${project.id}"`}>${issueRecord || decisionIssue ? "查看處理紀錄" : taskRecord ? "開啟這項任務" : "進入案件工作區"}</button></div>`;
+    <div class="inspector-actions"><button type="button" data-focus-project="${project.id}">只看這個案件</button>${issueTask ? `<button type="button" data-open-project-tab="board" data-project-id="${project.id}" data-record-id="${escapeHTML(issueTask.id)}">相關任務</button>` : ""}${relatedEvidence.length ? `<button type="button" data-open-project-tab="files" data-project-id="${project.id}" data-record-id="${escapeHTML(relatedEvidence[0].id)}">相關資料 ${relatedEvidence.length}</button>` : ""}<button class="primary-action" type="button" ${issueRecord || decisionIssue ? `data-open-project-tab="records" data-project-id="${project.id}" data-record-id="${escapeHTML(issueRecord?.id || decisionIssue.id)}"` : taskRecord ? `data-open-project-tab="board" data-project-id="${project.id}" data-record-id="${escapeHTML(taskRecord.id)}"` : `data-open-project="${project.id}"`}>${issueRecord || decisionIssue ? "開啟處理紀錄" : taskRecord ? "開啟這項任務" : "進入案件工作區"}</button></div>`;
   inspector.classList.add("is-open");
   inspector.setAttribute("aria-hidden", "false");
   inspector.inert = false;
@@ -1371,23 +1421,7 @@ function getAttentionItems() {
       title: issue.title,
       context: [issueContextLabel(data, issue), issue.next || issue.detail].filter(Boolean).join(" / ")
     }));
-    data.tasks.filter(task => task.status !== "done").forEach(task => {
-      const blockers = getTaskBlockers(data, task);
-      const reviewDue = task.status === "review" ? getDueMeta(task.review?.expectedDate) : null;
-      const due = getDueMeta(task.due, task.dueTime);
-      let priority = null;
-      let kind = "";
-      if (due.state === "overdue") { priority = 0; kind = "逾期"; }
-      else if (["today", "soon"].includes(due.state)) { priority = 1; kind = "期限"; }
-      else if (task.status === "review") { priority = reviewDue?.state === "overdue" ? 0 : 1; kind = reviewDue?.state === "overdue" ? "核對逾期" : "待核對"; }
-      else if (blockers.length) { priority = 1; kind = "等待前置任務完成"; }
-      else if (task.priority === "high") { priority = 1; kind = "高優先"; }
-      if (priority === null) return;
-      // Only what is known: no date and a normal priority leave the timing out, and an empty detail leaves no dangling "/".
-      const timing = due.state === "unscheduled" ? (task.priority && task.priority !== "normal" ? priorityLabel(task.priority) : "") : `${due.display} · ${due.short}`;
-      const note = blockers.length ? `等待：${blockers.map(item => item.title).join("、")}` : task.status === "review" ? `等待 ${task.review?.person || "未指定對象"}：${task.review?.request || "待補確認內容"}${reviewDue?.state !== "unscheduled" && reviewDue ? ` / 回覆${reviewDue.short}` : ""}` : (task.detail || "");
-      items.push({ priority, dueAt: Math.min(due.dueAt, reviewDue?.dueAt ?? Infinity), projectId: project.id, tab: "board", recordId: task.id, kind, title: task.title, context: [timing, note].filter(Boolean).join(" / ") });
-    });
+    // Task items (late, due soon, waiting on me, sent for review) come from the one list the home screen also reads; see delivery.js.
   });
   return items.sort((a, b) => a.priority - b.priority || a.dueAt - b.dueAt || a.projectId.localeCompare(b.projectId));
 }
@@ -1422,6 +1456,29 @@ function openAttentionPanel() {
   inspector.setAttribute("aria-hidden", "false");
   inspector.inert = false;
   requestAnimationFrame(() => inspector.querySelector(".inspector-close")?.focus());
+}
+
+function openIssuesPanel() {
+  inspector.setAttribute("aria-label", "待解決問題");
+  inspectorTrigger = document.activeElement;
+  inspectorTriggerNodeId = null;
+  uiState.selectedNodeId = null;
+  if (uiState.surface === "portfolio") history.replaceState(null, "", location.pathname);
+  const rows = topologyProjects.flatMap(project => getProjectSnapshot(project).openIssues.map(issue => ({ project, issue })));
+  inspectorContent.innerHTML = `
+    <p class="inspector-project">跨案件</p>
+    <h2 class="inspector-title">待解決問題</h2>
+    <div class="attention-summary"><strong>${rows.length}</strong><span>個待解決問題</span></div>
+    <div class="attention-list">${rows.map(({ project, issue }) => `<button class="attention-row" type="button" data-open-issues-project="${escapeHTML(project.id)}">
+        <span class="attention-kind">問題</span>
+        <strong>${escapeHTML(issue.title || issue.name || "未命名問題")}</strong>
+        <small>${escapeHTML(project.name)}</small>
+      </button>`).join("") || `<div class="empty-state">目前沒有待解決問題。</div>`}</div>
+    <div class="inspector-actions"><button type="button" data-action="close-inspector">關閉</button></div>`;
+  inspector.classList.add("is-open");
+  inspector.setAttribute("aria-hidden", "false");
+  inspector.inert = false;
+  requestAnimationFrame(() => inspector.querySelector(".attention-row, .inspector-close")?.focus());
 }
 
 function openProjectPicker(purpose = "focus") {
@@ -1588,7 +1645,7 @@ function createNextTaskFromRecord(data, { title, sourceIssueId = "", sourceDecis
     id: `task-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
     title: nextTitle,
     detail: sourceDecisionId ? "依此決策安排的下一步。" : "由任務完成結果產生的下一步。",
-    due: "未排定",
+    due: "",
     dueTime: "",
     priority: "normal",
     status: "queue",
@@ -1721,7 +1778,7 @@ function renderProjectRoom() {
   const tabs = [
     ["overview", "現況", ""],
     ["timeline", "時間軸", ""],
-    ["board", "任務板", data.tasks.filter(task => task.status !== "done").length],
+    ["board", "任務板", boardTasks(data).length],
     ["records", "問題與決策", openIssues],
     ["files", "文件與連結", data.files.length],
     ["activity", "完整紀錄", data.activity.length]
@@ -1746,10 +1803,12 @@ function renderProjectRoom() {
     </div>`;
 
   projectTabs.innerHTML = tabs.map(([id, label, count]) => `
-    <button class="project-tab ${uiState.projectTab === id ? "is-active" : ""}" type="button" data-project-tab="${id}" aria-pressed="${uiState.projectTab === id}">
+    <button class="project-tab ${uiState.projectTab === id ? "is-active" : ""}" type="button" role="tab" id="project-tab-${id}" data-project-tab="${id}" aria-selected="${uiState.projectTab === id}" aria-controls="project-room-content" tabindex="${uiState.projectTab === id ? 0 : -1}">
       ${label}${count !== "" ? `<small>${count}</small>` : ""}
     </button>`).join("");
 
+  projectRoomContent.setAttribute("role", "tabpanel");
+  projectRoomContent.setAttribute("aria-labelledby", `project-tab-${uiState.projectTab}`);
   if (uiState.projectTab === "overview") projectRoomContent.innerHTML = renderProjectOverview(project, data, currentNode);
   if (uiState.projectTab === "timeline") projectRoomContent.innerHTML = renderProjectTimeline(project, data);
   if (uiState.projectTab === "board") projectRoomContent.innerHTML = renderProjectBoard(project, data);
@@ -1812,7 +1871,7 @@ function renderProjectBoard(project, data) {
       </div>
       <aside class="project-context-rail" aria-label="案件背景">
         <section class="context-section deadline-context" data-state="${deadline.state}"><h3>下一期限</h3><p><strong>${escapeHTML(deadline.short)}</strong><br>${escapeHTML(deadline.display)}</p><button class="context-action" type="button" data-action="open-project-schedule">調整案件期限</button></section>
-        <section class="context-section"><h3>待解決問題</h3><p>${data.issues.filter(issue => issue.status === "open").slice(0, 2).map(issue => escapeHTML(issue.title)).join("；") || "目前沒有待解決問題"}</p><button class="context-action" type="button" data-project-tab="records">查看問題與決策</button></section>
+        <section class="context-section"><h3>待解決問題</h3><p>${data.issues.filter(issue => issue.status === "open").slice(0, 2).map(issue => escapeHTML(issue.title)).join("；") || "目前沒有待解決問題"}</p><button class="context-action" type="button" data-project-tab="records">開啟問題與決策</button></section>
         <section class="context-section"><h3>最近資料</h3><p>${escapeHTML(data.files.at(-1)?.name || "尚未加入資料")}</p><button class="context-action" type="button" data-action="choose-files">加入文件</button><button class="context-action" type="button" data-action="open-link">加入外部連結</button></section>
       </aside>
     </div>
@@ -1839,7 +1898,7 @@ function renderTaskCard(task, data) {
     ${task.review?.person || task.review?.request ? `<div class="task-completion"><span>${task.status === "review" ? "等待確認" : "確認資訊"} · ${escapeHTML(task.review.person || "尚未指定")}</span><p>${escapeHTML(task.review.request || "尚未填寫確認內容")}</p>${task.review.expectedDate ? `<p>預計回覆 ${escapeHTML(formatDueValue(task.review.expectedDate))} · ${escapeHTML(getDueMeta(task.review.expectedDate, "", task.status === "done").short)}</p>` : ""}${task.review.reply ? `<p>最新回覆：${escapeHTML(task.review.reply)}</p>` : ""}</div>` : ""}
     <button class="task-schedule" type="button" data-edit-work-flow="${escapeHTML(task.id)}">${task.status === "review" ? "更新確認／回覆" : "前置任務與確認設定"}</button>
     <div class="task-due" data-state="${due.state}"><time>期限 ${escapeHTML(due.display)}</time><strong>${escapeHTML(due.short)}</strong></div>
-    <div class="task-linked-state"><button type="button" ${openIssueCount ? `data-open-project-tab="records" data-project-id="${escapeHTML(uiState.projectId)}" data-record-id="${escapeHTML(openTaskIssues[0].id)}"` : `data-report-task-issue="${escapeHTML(task.id)}"`}>${openIssueCount ? `${openIssueCount} 個待解決問題` : "回報問題"}</button>${evidenceCount ? `<button type="button" data-open-project-tab="files" data-project-id="${escapeHTML(uiState.projectId)}" data-record-id="${escapeHTML(taskEvidence[0].id)}">${evidenceCount} 份資料</button>` : ""}<button type="button" data-add-evidence-for="${escapeHTML(task.id)}" data-evidence-kind="task">加入文件</button><button type="button" data-add-link-for="${escapeHTML(task.id)}" data-link-kind="task">新增連結</button></div>
+    <div class="task-linked-state"><button type="button" ${openIssueCount ? `data-open-project-tab="records" data-project-id="${escapeHTML(uiState.projectId)}" data-record-id="${escapeHTML(openTaskIssues[0].id)}"` : `data-report-task-issue="${escapeHTML(task.id)}"`}>${openIssueCount ? `${openIssueCount} 個待解決問題` : "回報問題"}</button>${evidenceCount ? `<button type="button" data-open-project-tab="files" data-project-id="${escapeHTML(uiState.projectId)}" data-record-id="${escapeHTML(taskEvidence[0].id)}">${evidenceCount} 份文件</button>` : ""}<button type="button" data-add-evidence-for="${escapeHTML(task.id)}" data-evidence-kind="task">加入文件</button><button type="button" data-add-link-for="${escapeHTML(task.id)}" data-link-kind="task">新增連結</button></div>
     <div class="task-meta"><button class="task-schedule" type="button" data-edit-task-schedule="${escapeHTML(task.id)}">調整排程 · ${escapeHTML(priorityLabel(task.priority))}</button><label class="visually-hidden" for="move-${escapeHTML(task.id)}">移動 ${escapeHTML(task.title)}</label><select id="move-${escapeHTML(task.id)}" class="task-move" data-move-task="${escapeHTML(task.id)}">${boardColumns.map(column => `<option value="${column.id}" ${task.status === column.id ? "selected" : ""}>移到 ${column.label}</option>`).join("")}</select></div>
   </article>`;
 }
@@ -1879,11 +1938,11 @@ function renderProjectRecords(data) {
 
 function renderRecordRow(item, { source = "activity", deletable = false, nested = false } = {}) {
   const stateAction = source === "record" && item.kind === "issue" ? `<button class="record-state" type="button" data-toggle-issue="${escapeHTML(item.id)}">${item.status === "open" ? "完成處理" : "重新開啟"}</button>` : "";
-  const evidenceAction = source === "record" && item.kind === "issue" ? `${item.evidenceCount ? `<button class="record-state" type="button" data-open-project-tab="files" data-project-id="${escapeHTML(uiState.projectId)}" data-record-id="${escapeHTML(item.evidenceFirstId)}">${item.evidenceCount} 份資料</button>` : ""}<button class="record-state" type="button" data-add-evidence-for="${escapeHTML(item.id)}" data-evidence-kind="issue">加入文件</button><button class="record-state" type="button" data-add-link-for="${escapeHTML(item.id)}" data-link-kind="issue">新增連結</button>` : "";
+  const evidenceAction = source === "record" && item.kind === "issue" ? `${item.evidenceCount ? `<button class="record-state" type="button" data-open-project-tab="files" data-project-id="${escapeHTML(uiState.projectId)}" data-record-id="${escapeHTML(item.evidenceFirstId)}">${item.evidenceCount} 份文件</button>` : ""}<button class="record-state" type="button" data-add-evidence-for="${escapeHTML(item.id)}" data-evidence-kind="issue">加入文件</button><button class="record-state" type="button" data-add-link-for="${escapeHTML(item.id)}" data-link-kind="issue">新增連結</button>` : "";
   const deleteAction = deletable ? `<button class="record-delete" type="button" data-delete-record="${escapeHTML(item.id)}" data-delete-kind="${escapeHTML(item.kind)}" data-delete-source="${source}" aria-label="刪除紀錄：${escapeHTML(item.title)}">刪除</button>` : "";
   const actions = stateAction || evidenceAction || deleteAction ? `<div class="record-actions">${stateAction}${evidenceAction}${deleteAction}</div>` : "";
   const resolution = item.resolution ? `<div class="record-resolution"><span>處理結果</span><p>${escapeHTML(item.resolution)}</p></div>` : "";
-  const context = item.context ? `<span class="record-context">${escapeHTML(item.context)}</span>${item.taskId ? `<button type="button" class="record-state" data-open-project-tab="board" data-project-id="${escapeHTML(uiState.projectId)}" data-record-id="${escapeHTML(item.taskId)}">回到所屬任務 ↗</button>` : ""}` : "";
+  const context = item.context ? `<span class="record-context">${escapeHTML(item.context)}</span>${item.taskId ? `<button type="button" class="record-state" data-open-project-tab="board" data-project-id="${escapeHTML(uiState.projectId)}" data-record-id="${escapeHTML(item.taskId)}">開啟所屬任務</button>` : ""}` : "";
   const nextTask = item.nextTaskTitle ? `<div class="record-next-task"><span>已建立下一步任務</span><p>${escapeHTML(item.nextTaskTitle)}</p></div>` : "";
   const recordId = source === "record" ? ` id="record-${escapeHTML(item.id)}" data-record-target="${escapeHTML(item.id)}"` : "";
   return `<article class="record-row ${nested ? "is-nested" : ""}" data-kind="${escapeHTML(item.kind)}"${recordId}><time datetime="${escapeHTML(normalizeDateValue(item.date, seedYear))}">${escapeHTML(displayDateValue(item.date))}</time><span class="record-kind">${kindLabel(item.kind)}</span><div class="record-copy"><strong>${escapeHTML(item.title)}</strong>${context}<p>${escapeHTML(item.detail)}${item.next ? ` 下一步：${escapeHTML(item.next)}` : ""}</p>${nextTask}${resolution}${actions}</div></article>`;
@@ -2432,24 +2491,36 @@ function closeScheduleDialog() {
   else scheduleDialog.removeAttribute("open");
 }
 
+// "A › B": the names above a task, so a result for a sub-task says whose it is.
+function taskTrail(data, task) {
+  const names = [];
+  for (let up = data.tasks.find(item => item.id === task.parentId), guard = 0; up && guard < 64; up = data.tasks.find(item => item.id === up.parentId), guard++) names.unshift(up.title);
+  return names.join(" › ");
+}
+
 function getCommandCatalog() {
   const commands = [
     { kind: "說明", title: "任務用語辭典", detail: "查詢工作台的用詞、舊稱與例子", action: "glossary" },
-    { kind: "指令", title: "查看優先處理", detail: "查看各案待解決問題、逾期任務與近期截止事項", action: "attention" },
+    { kind: "指令", title: "開啟優先處理", detail: "查看各案待解決問題、逾期任務與近期截止事項", action: "attention" },
     { kind: "資料", title: "匯出本機備份", detail: "下載任務板、問題、決策與紀錄的 JSON 備份", action: "export" },
     { kind: "資料", title: "匯入本機備份", detail: "從先前匯出的 JSON 還原案件資料", action: "import" }
   ];
   topologyProjects.forEach(project => {
     const snapshot = getProjectSnapshot(project);
-    commands.push({ kind: "案件", title: project.name, detail: `${snapshot.state} / ${snapshot.progress}% / ${snapshot.deadline.display}`, projectId: project.id, tab: "overview" });
+    // An archived case is still searchable, but every one of its results says so.
+    const frozen = workspaceData[project.id]?.lifecycle === "archived";
+    const where = frozen ? `${project.name}（已封存）` : project.name;
+    commands.push({ kind: "案件", title: project.name, detail: `${frozen ? "已封存 / " : ""}${snapshot.state} / ${snapshot.progress}% / ${snapshot.deadline.display}`, projectId: project.id, tab: "overview" });
     commands.push({ kind: "快速新增", title: `在「${project.name}」新增進度`, detail: "進入案件並直接記錄進度", captureProjectId: project.id });
-    getProjectNodes(project, true).filter(node => node.type !== "cluster").forEach(node => commands.push({ kind: node.type === "issue" ? "問題節點" : "節點", title: node.label, detail: `${project.name} / ${node.date}`, nodeId: node.id }));
+    // A task is already listed below as a 任務; its map node would be the same result twice.
+    getProjectNodes(project, true).filter(node => node.type !== "cluster" && !node.linkedTaskId).forEach(node => commands.push({ kind: node.type === "issue" ? "問題節點" : "節點", title: node.label, detail: `${where} / ${node.date}`, nodeId: node.id }));
     workspaceData[project.id].tasks.forEach(task => {
       const due = getDueMeta(task.due, task.dueTime, task.status === "done");
-      commands.push({ kind: "任務", title: task.title, detail: `${project.name} / ${boardColumns.find(column => column.id === task.status)?.label || task.status} / ${due.display} · ${due.short}`, projectId: project.id, tab: "board", recordId: task.id });
+      const trail = taskTrail(workspaceData[project.id], task);
+      commands.push({ kind: "任務", title: task.title, detail: `${where}${trail ? ` / 屬於「${trail}」` : ""} / ${taskStatusLabel(task.status)} / ${due.display} · ${due.short}`, projectId: project.id, tab: "board", recordId: task.id });
     });
-    workspaceData[project.id].issues.forEach(issue => commands.push({ kind: issue.status === "open" ? "待解決問題" : "已解決問題", title: issue.title, detail: `${project.name} / ${issueContextLabel(workspaceData[project.id], issue)}`, projectId: project.id, tab: "records", recordId: issue.id }));
-    workspaceData[project.id].files.forEach(file => commands.push({ kind: file.source === "link" ? "外部連結" : "資料", title: file.name, detail: `${project.name} / ${evidenceContextLabel(workspaceData[project.id], file)}${file.note ? ` / ${file.note}` : ""}${file.url ? ` / ${file.url}` : ""}`, projectId: project.id, tab: "files", recordId: file.id }));
+    workspaceData[project.id].issues.forEach(issue => commands.push({ kind: issue.status === "open" ? "待解決問題" : "已解決問題", title: issue.title, detail: `${where} / ${issueContextLabel(workspaceData[project.id], issue)}`, projectId: project.id, tab: "records", recordId: issue.id }));
+    workspaceData[project.id].files.forEach(file => commands.push({ kind: file.source === "link" ? "外部連結" : "資料", title: file.name, detail: `${where} / ${evidenceContextLabel(workspaceData[project.id], file)}${file.note ? ` / ${file.note}` : ""}${file.url ? ` / ${file.url}` : ""}`, projectId: project.id, tab: "files", recordId: file.id }));
   });
   return commands;
 }
@@ -2459,15 +2530,16 @@ let visibleCommandItems = [];
 function renderCommandResults(query = "") {
   const normalized = query.trim().toLocaleLowerCase("zh-Hant");
   const catalog = getCommandCatalog();
-  visibleCommandItems = (normalized
+  const matches = normalized
     ? catalog.filter(item => `${item.kind} ${item.title} ${item.detail}`.toLocaleLowerCase("zh-Hant").includes(normalized))
-    : catalog.filter(item => item.action || item.kind === "案件")
-  ).slice(0, 12);
+    : catalog.filter(item => item.action || item.kind === "案件");
+  visibleCommandItems = matches.slice(0, 12);
+  const hiddenCount = matches.length - visibleCommandItems.length;
   uiState.commandSelection = Math.min(uiState.commandSelection, Math.max(0, visibleCommandItems.length - 1));
   commandResults.innerHTML = visibleCommandItems.length ? visibleCommandItems.map((item, index) => `
     <button class="command-result ${index === uiState.commandSelection ? "is-selected" : ""}" type="button" data-command-index="${index}">
       <span>${escapeHTML(item.kind)}</span><strong>${escapeHTML(item.title)}</strong><small>${escapeHTML(item.detail)}</small>
-    </button>`).join("") : `<div class="command-empty"><strong>沒有符合的結果</strong><span>可以改用案件、任務、問題、資料名稱或網址搜尋。</span></div>`;
+    </button>`).join("") + (hiddenCount ? `<div class="command-more" role="status">還有 ${hiddenCount} 筆符合，請縮小關鍵字。</div>` : "") : `<div class="command-empty"><strong>沒有符合的結果</strong><span>可以改用案件、任務、問題、資料名稱或網址搜尋。</span></div>`;
   const selectedResult = commandResults.querySelector(".is-selected");
   if (selectedResult) {
     const containerRect = commandResults.getBoundingClientRect();
@@ -2630,6 +2702,8 @@ document.addEventListener("click", event => {
   const flowButton = event.target.closest("[data-edit-work-flow]");
   if (flowButton) return openWorkFlowDialog(flowButton.dataset.editWorkFlow);
 
+  const issuesRow = event.target.closest("[data-open-issues-project]");
+  if (issuesRow) { const id = issuesRow.dataset.openIssuesProject; closeInspector(); openProjectRoom(id, "records"); return; }
   const chooseFocusButton = event.target.closest("[data-choose-focus-project]");
   if (chooseFocusButton) return chooseFocusProject(chooseFocusButton.dataset.chooseFocusProject);
 
@@ -2645,15 +2719,24 @@ document.addEventListener("click", event => {
   const modeButton = event.target.closest("[data-mode]");
   if (modeButton) {
     if (uiState.surface === "project") {
-      if (modeButton.dataset.mode === "portfolio") leaveProjectRoom();
-      if (modeButton.dataset.mode === "focus") setProjectTab("overview");
+      if (modeButton.dataset.mode === "portfolio") {
+        // 全局 goes back to the global view last looked at, not to 我的任務 (which has no rail).
+        const target = uiState.lastGlobalView || "map";
+        history.replaceState({ surface: "portfolio" }, "", "#view=" + target);
+        showPortfolioSurface();
+        setView(target);
+        syncRail();
+      }
+      if (modeButton.dataset.mode === "focus") openProjectPicker("focus");
       if (modeButton.dataset.mode === "issues") setProjectTab("records");
       return;
     }
-    if (uiState.view === "mine") setView("map");
+    if (uiState.view === "mine") setView(uiState.lastGlobalView || "map");
     if (modeButton.dataset.mode === "portfolio") resetMap();
     if (modeButton.dataset.mode === "focus") openProjectPicker("focus");
-    if (modeButton.dataset.mode === "issues") showIssuesOnly();
+    // 問題: a list of the open problems across cases (with a plain empty state), never a silent change or a fully dimmed map.
+    if (modeButton.dataset.mode === "issues") { uiState.mode = "portfolio"; openIssuesPanel(); }
+    syncRail();
     return;
   }
 
@@ -2911,7 +2994,7 @@ captureForm.addEventListener("submit", event => {
   const id = `${kind}-${Date.now()}`;
   const date = currentDateLabel();
   let timelineRecord = null;
-  if (kind === "task") data.tasks.push({ id, title, detail: detail || "尚未補充說明", due: dueDate || "未排定", dueTime, priority, status: "queue" });
+  if (kind === "task") data.tasks.push({ id, title, detail: detail || "尚未補充說明", due: dueDate || "", dueTime, priority, status: "queue" });
   if (kind === "issue") {
     const requestedTaskId = issueSource.startsWith("task:") ? issueSource.slice(5) : "";
     const linkedTask = data.tasks.find(item => item.id === requestedTaskId);
@@ -2969,7 +3052,7 @@ scheduleForm.addEventListener("submit", event => {
     const deadlineNode = project ? [...project.nodes].reverse().find(node => node.type === "milestone" && !node.yOffset) : null;
     const deadlineTask = deadlineNode ? data.tasks.find(task => task.id === `task-${deadlineNode.id}`) : null;
     if (deadlineTask && !data.deliveryModelVersion) {
-      deadlineTask.due = dueDate || "未排定";
+      deadlineTask.due = dueDate || "";
       deadlineTask.dueTime = dueDate ? dueTime : "";
     }
     data.activity.unshift({
@@ -2984,7 +3067,7 @@ scheduleForm.addEventListener("submit", event => {
     if (!task) return;
     const requestedPriority = String(formData.get("priority") || "normal");
     const priority = new Set(["normal", "medium", "high"]).has(requestedPriority) ? requestedPriority : "normal";
-    task.due = dueDate || "未排定";
+    task.due = dueDate || "";
     task.dueTime = dueDate ? dueTime : "";
     task.priority = priority;
     const project = getProject(uiState.projectId);
@@ -3133,3 +3216,9 @@ window.addEventListener("popstate", routeFromLocation);
 const portfolioPeriod = document.querySelector("#portfolio-period");
 if (portfolioPeriod) portfolioPeriod.textContent = `${getISOWeekLabel()}`;
 // delivery.js normalizes the delivery model before the first save and render.
+
+// Keep the rail honest: it follows panels opening and closing and every click that moves around.
+new MutationObserver(syncRail).observe(inspector, { attributes: true, attributeFilter: ["class", "aria-label"] });
+document.addEventListener("click", () => setTimeout(syncRail, 0));
+window.addEventListener("popstate", () => setTimeout(syncRail, 0));
+syncRail();

@@ -198,7 +198,7 @@ button:focus-visible,
   min-height: 0;
   position: relative;
   display: grid;
-  grid-template-rows: 86px minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
 }
 
 .workspace-heading {
@@ -978,6 +978,7 @@ button:focus-visible,
 .command-empty { display: grid; gap: 8px; padding: 30px 12px; color: var(--muted); }
 .command-empty strong { color: var(--paper); font-size: 14px; }
 .command-empty span { font-size: 12px; }
+.command-more { padding: 12px; color: var(--muted); font-size: 12px; border-top: 1px solid var(--line); }
 .command-hints { display: flex; gap: 20px; padding-top: 13px; color: var(--muted); font-size: 10px; }
 .command-hints span { display: flex; align-items: center; gap: 5px; }
 .command-hints kbd { min-width: 20px; padding: 4px 5px; border: 1px solid var(--line); text-align: center; }

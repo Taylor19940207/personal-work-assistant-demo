@@ -55,7 +55,7 @@
     if (entry.versionId && !doc.versions.some(v => v.id === entry.versionId)) throw new Error("所選版本不存在");
     doc.events.push(entry);
     // File operations appear in their work context without changing work status.
-    const logNames = { provided: "提供文件", received: "收到文件", returned: "文件被退回", confirmed: "文件收件確認", updated: "共用文件更新", note: "文件補充紀錄" };
+    const logNames = { provided: "送出文件", received: "收到文件", returned: "文件被退回", confirmed: "文件收件確認", updated: "共用文件更新", note: "文件補充紀錄" };
     if (!entry.requestId && !entry.quiet && logNames[type]) {
       const targets = entry.projectId ? [{ projectId: entry.projectId, workIds: entry.taskId ? [entry.taskId] : [] }] : type === "updated" ? usages(doc.id).map(use => ({ projectId: use.projectId, workIds: use.file.workIds })) : [];
       for (const target of targets) {

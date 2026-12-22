@@ -174,7 +174,6 @@
 .chron-row.is-light .chron-label { padding-block: 6px; gap: 2px; }
 .chron-row.is-light .chron-plot { --rail-y: 11px; }
 .chron-row.is-light .chron-none { padding: 14px 8px 4px; }
-.chron-row.is-light .chron-parent { display: none; }
 .chron-row.is-done:not(.chron-axis) .chron-label strong { text-decoration: line-through; color: var(--chron-muted); }
 .chron-row.is-done:not(.chron-axis) .chron-label small { color: var(--chron-muted); }
 @container (max-width:620px) {
@@ -182,3 +181,7 @@
   .chron-row.is-light:not(.chron-axis) > .chron-label { padding-block: 4px; min-height: 44px; align-items: center; }
   .chron-row:not(.chron-axis) > button.chron-label { min-height: 44px; }
 }
+
+/* A date that is past and not done reads as late, by the same judgement as the rest of the site (deliveryModel.dueInfo). */
+.chron-mark.plan.is-overdue { --ink: #ff6d64; background: #3a1a1a; }
+.chron > .d-action { margin: 0 18px 18px; }

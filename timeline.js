@@ -31,15 +31,21 @@ const workTimeline = (() => {
       for (const row of deliveries) add(null, row.date || row.at, "actual", "已對外交付", [row.recipient, row.result].filter(Boolean).join(" · "), {refs:row.artifacts,delivery:true});
       if (!deliveries.length) add(null, data.goal.acceptedAt, "actual", "已對外交付", data.goal.title, {delivery:true});
     }
-    for (const task of focus ? [focus] : data.tasks) {
+    // A task page shows the task and everything below it; the case page shows every task.
+    const inScope = focus ? new Set([focus.id, ...(window.deliveryModel?.descendants(data, focus.id) || []).map(item => item.id)]) : null;
+    const dueOf = task => ({overdue: Boolean(window.deliveryModel?.dueInfo(task).overdue)}); // one judgement of "late" for the whole site
+    for (const task of focus ? data.tasks.filter(item => inScope.has(item.id)) : data.tasks) {
+      if (task.status === "cancelled") continue; // cancelled work has no dates to keep
       const put = (value, kind, title, note, target) => add(task, value, kind, title, note, target);
-      // A plain sub-task has a lane of its own like any other task; its date is marked there once, not again on the parent's lane.
-      if (!focus && window.deliveryModel?.isLight(data, task)) {
-        if (task.status !== "done") add(task, task.due, "plan", task.title, "預計處理日", {step:true});
+      // A plain sub-task has a lane of its own like any other task and says the same things there:
+      // its date once (marked late when it is), and 任務已完成 when ticked.
+      if (task !== focus && window.deliveryModel?.isLight(data, task)) {
+        if (task.status !== "done") put(task.due, "plan", task.title, "任務期限", dueOf(task));
+        else put(task.completedAt, "actual", "任務已完成", task.completionNote);
         continue;
       }
       const active = task.status !== "done";
-      if (active) put(task.due, "plan", task.title, "任務期限");
+      if (active) put(task.due, "plan", task.title, "任務期限", dueOf(task));
       else put(task.completedAt, "actual", "任務已完成", task.completionNote);
       if (data.lifecycle !== "completed" && data.lifecycle !== "archived" && ["doing","review"].includes(task.status)) {
         const waiting = task.requests.filter(r => ["waiting","revise","checking"].includes(r.state));
@@ -59,7 +65,7 @@ const workTimeline = (() => {
         if (!["accepted","cancelled","checking"].includes(r.state)) {
           const expectingReply = r.state === "waiting" && r.direction !== "inbound";
           const due = expectingReply ? r.expectedDate : r.due;
-          const dateLabel = expectingReply ? "預計回覆" : r.assignment ? "約定交件日" : r.direction === "inbound" ? "收件期限" : "提供期限";
+          const dateLabel = expectingReply ? "預計回覆" : r.assignment ? "約定交件日" : r.direction === "inbound" ? "交件日" : "送出期限";
           if (due && !(r.assignment && due === task.due)) put(due, "plan", r.title, [r.person, dateLabel].filter(Boolean).join(" · "), target);
           if (r.followOn && r.followOn !== due) put(r.followOn, "plan", "跟進 · " + r.title, r.person, target);
         }
@@ -86,7 +92,6 @@ const workTimeline = (() => {
         if (r.state === "closed") put(r.closedAt, "actual", "未等回覆，直接結案", r.closeReason);
       }
       if (task.listOutput) put(task.listOutput.at, "actual", "已交回任務結果", task.listOutput.note, {refs:task.listOutput.refs});
-      if (focus) for (const step of (window.deliveryModel?.openLight(data, task) || [])) put(step.due, "plan", step.title, "預計處理日", {step:true});
       for (const h of task.history) {
         if (!h.title) continue;
         const previousCompletion=h.title.endsWith("→ 已完成") && (!task.completedAt || dayOf(h.at || h.date)!==dayOf(task.completedAt));
@@ -97,28 +102,46 @@ const workTimeline = (() => {
     const works = new Map(data.tasks.map(task => [task.id,task]));
     for (const item of data.appointments || []) {
       const task = works.get(item.taskId);
-      if (item.status === "cancelled" || focus && focus.id !== task?.id) continue;
+      if (item.status === "cancelled" || focus && !inScope.has(task?.id)) continue;
       add(task, item.date, item.status === "held" ? "actual" : "plan", item.title, [item.place,item.note].filter(Boolean).join(" · "),
         {route:"appointment", item:item.id, time:item.time || ""});
     }
     for (const issue of data.issues) {
       const task = data.tasks.find(t => t.id === issue.taskId);
-      if (!focus || focus.id === task?.id) add(task, issue.date, "issue", issue.title, issue.detail, {issue:issue.id});
+      if (!focus || inScope.has(task?.id)) add(task, issue.date, "issue", issue.title, issue.detail, {issue:issue.id});
     }
     for (const decision of data.decisions) {
       const issue = data.issues.find(row => row.id === decision.issueId);
       const task = data.tasks.find(row => row.id === issue?.taskId);
-      if (!focus || focus.id === task?.id) add(task, decision.date, "actual", "決策 · " + decision.title, decision.detail, {record:issue?.id || decision.id, tab:"records"});
+      if (!focus || inScope.has(task?.id)) add(task, decision.date, "actual", "決策 · " + decision.title, decision.detail, {record:issue?.id || decision.id, tab:"records"});
     }
     for (const entry of data.activity) {
       // Task and request transitions above already have their own dated source.
       if (entry.kind !== "note" && !entry.id.startsWith("activity-resolve-")) continue;
       const task = data.tasks.find(row => row.id === entry.taskId);
-      if (focus && task?.id !== focus.id) continue;
+      if (focus && !inScope.has(task?.id)) continue;
       const refs = entry.versionId ? [{documentId:entry.documentId, versionId:entry.versionId}] : [];
       add(task, entry.date, "actual", entry.title, entry.detail, {refs,record:entry.id,tab:"activity"});
     }
     return events;
+  }
+
+  // One lane per task, children indented under their parent. `root` null = every top-level task of the case.
+  function laneRows(project, root, byLane, rows) {
+    const data = workspaceData[project.id], children = new Map();
+    for (const task of data.tasks) {
+      const parent = task.parentId || "";
+      if (!children.has(parent)) children.set(parent, []);
+      children.get(parent).push(task);
+    }
+    function add(task, depth, parent) {
+      if (task.status === "cancelled") return;
+      rows.push({name:task.title, sub:boardColumns.find(c=>c.id===task.status)?.label, project, task,
+        depth, parent, light:Boolean(task !== root && window.deliveryModel?.isLight(data, task)), events:byLane.get(task) || []});
+      for (const child of children.get(task.id) || []) add(child, depth + 1, task);
+    }
+    if (root) add(root, 0, null);
+    else for (const task of children.get("") || []) add(task, 0, null);
   }
 
   function render(projects, scope = "all", focus = null) {
@@ -134,6 +157,10 @@ const workTimeline = (() => {
     }
     if (scope === "all") {
       for (const project of projects) rows.push({name:project.name, sub:workspaceData[project.id].goal.title, project, events:byLane.get(project) || []});
+    } else if (focus && workspaceData[p.id].tasks.some(item => item.parentId === focus.id && item.status !== "cancelled")) {
+      // A task with sub-tasks reads like the case page: its own lane, then one lane per sub-task beneath it.
+      laneRows(p, focus, byLane, rows);
+      if (!events.length) return "";
     } else if (focus) {
       for (const [name,kinds] of [["任務進度",["actual","issue"]],["目前狀態",["current"]],["預定事項",["plan"]]]) {
         const group = events.filter(ev => kinds.includes(ev.kind));
@@ -146,22 +173,9 @@ const workTimeline = (() => {
       const agenda = caseEvents.filter(ev => ev.route === "appointment");
       if (goal.length) rows.push({name:"案件交付與紀錄",project:p,events:goal});
       if (agenda.length) rows.push({name:"案件行程",project:p,events:agenda});
-      const children = new Map();
-      for (const task of workspaceData[p.id].tasks) {
-        const parent = task.parentId || "";
-        if (!children.has(parent)) children.set(parent, []);
-        children.get(parent).push(task);
-      }
-      function workRows(parent, depth) {
-        for (const task of children.get(parent?.id || "") || []) {
-          rows.push({name:task.title, sub:boardColumns.find(c=>c.id===task.status)?.label, project:p, task,
-            depth, parent, light:Boolean(window.deliveryModel?.isLight(workspaceData[p.id], task)), events:byLane.get(task) || []});
-          workRows(task, depth + 1);
-        }
-      }
-      workRows(null, 0);
+      laneRows(p, null, byLane, rows);
     }
-    const meta = {scope,focus,rows,events,today,key};
+    const meta = {scope,focus,rows,events,today,key,project:p};
     scopes.set(key,meta);
     return '<section class="chron" data-chron="'+e(key)+'">'+chart(meta)+'</section>';
   }
@@ -181,15 +195,23 @@ const workTimeline = (() => {
   }
   function caption(ev, showWork = true) {
     if (ev.route === "appointment") return [ev.time, ev.title].filter(Boolean).join(" ");
-    if (ev.step) return "子任務 · " + ev.title;
-    return showWork && ev.kind === "current" && ev.task ? ev.task.title : ev.title;
+    const text = showWork && ev.kind === "current" && ev.task ? ev.task.title : ev.title;
+    return ev.overdue ? text + " · 逾期" : text;
+  }
+  // An empty timeline says what puts something on it, with the button that does it.
+  function emptyNext(meta) {
+    const {scope, project} = meta, data = project && workspaceData[project.id];
+    if (scope === "all") return project ? '<p class="chron-empty">開啟案件，替任務填上期限，日期就會出現在這裡。</p>' : '<p class="chron-empty">先建立案件，再替任務填上期限。</p><button type="button" class="d-action" data-workspace-action="new-project">新增案件</button>';
+    if (!data || data.lifecycle !== "active") return "";
+    if (!data.tasks.length) return '<p class="chron-empty">先安排任務並填上期限，日期就會出現在這裡。</p><button type="button" class="d-action" data-delivery-action="create">新增第一項任務</button>';
+    return '<p class="chron-empty">任務還沒有日期。到案件現況替任務設定期限，或新增行程，就會出現在這裡。</p><button type="button" class="d-action" data-project-tab="overview">回案件現況設定期限</button>';
   }
   function chart(meta, targetEvent) {
     const {scope,focus,rows,events,today,key} = meta;
     const state = states.get(key) || {mode:"all",anchor:today,selected:null};
     states.set(key,state);
     const title = focus ? "任務時間軸" : scope === "all" ? "全局時間軸" : "案件時間軸";
-    if (!events.length) return '<h3>'+title+'</h3><p class="chron-empty">尚無已記錄的進度或預定日期。</p>';
+    if (!events.length) return '<h3>'+title+'</h3><p class="chron-empty">尚無已記錄的進度或預定日期。</p>'+emptyNext(meta);
     let start = today, end = today;
     for (const ev of events) { start = Math.min(start,ev.day); end = Math.max(end,ev.day); }
     if (state.mode === "week") {start = state.anchor - (new Date(state.anchor*dayMs).getUTCDay()+6)%7; end = start+6;}
@@ -214,7 +236,8 @@ const workTimeline = (() => {
     const todayCol = Math.floor((today-start)/step);
     const modes = '<div class="chron-switch">'+[["all","全部日期"],["week","逐週"]].map(([mode,label])=>'<button type="button" data-chron-mode="'+mode+'" aria-pressed="'+(mode===state.mode)+'">'+label+'</button>').join("")+'</div>';
     const legend = Object.entries(labels).map(([kind,label])=>'<span><i class="chron-mark '+kind+'"></i>'+label+'</span>').join("") +
-      (events.some(ev => ev.route === "appointment") ? '<span><i class="chron-mark appointment"></i>行程</span>' : "");
+      (events.some(ev => ev.route === "appointment") ? '<span><i class="chron-mark appointment"></i>行程</span>' : "") +
+      (events.some(ev => ev.overdue) ? '<span><i class="chron-mark plan is-overdue"></i>逾期</span>' : "");
     const btn = (name,label,aria=label)=>'<button type="button" data-chron-nav="'+name+'" aria-label="'+aria+'">'+label+'</button>';
     const plot = (html,extra="")=>'<div class="chron-plot '+extra+'">'+(todayCol>=0 && todayCol<count ? '<i class="chron-today" style="--col:'+todayCol+'"></i>' : '')+html+'</div>';
     const axis = bins.map((b,i)=>{
@@ -227,22 +250,22 @@ const workTimeline = (() => {
     function details(events, i, row) {
       if (!selection || selection.i!==i || selection.row!==row || !events.length) return "";
       const items=[...events].sort(byDateAndTime);
-      const weekLink=step>1 ? `<button type="button" data-chron-week="${items[0].day}">查看 ${short(items[0].day)} 該週</button>` : "";
+      const weekLink=step>1 ? `<button type="button" data-chron-week="${items[0].day}">開啟 ${short(items[0].day)} 該週</button>` : "";
       const heading = items.length === 1 ? iso(items[0].day) : dateLabel(i) + " · " + items.length + " 項";
       return `<div class="chron-detail"><header><strong>${heading}</strong><span>${weekLink}<button type="button" data-chron-close aria-label="收起事件">收起 ×</button></span></header>`+items.map(ev=>{
         const work = ev.task;
-        const context = [scope === "all" && ev.project.name, !focus && work && workPath(ev.project, work)].filter(Boolean).join(" · ");
+        const context = [scope === "all" && ev.project.name, work && work !== focus && workPath(ev.project, work)].filter(Boolean).join(" · ");
         const eventKey = e(JSON.stringify([ev.project.id, work?.id, ev.day, ev.kind, ev.item, ev.issue, ev.record, ev.title]));
         const attrs = `data-project="${e(ev.project.id)}" data-work="${e(work?.id || "")}"`;
         const controls = [];
-        if (work && !focus) controls.push(`<button type="button" data-delivery-action="open" ${attrs}>開啟「${e(work.title)}」任務</button>`);
+        if (work && work !== focus) controls.push(`<button type="button" data-delivery-action="open" ${attrs}>開啟「${e(work.title)}」任務</button>`);
         if (!work && scope === "all") controls.push(`<button type="button" data-open-project="${e(ev.project.id)}">開啟「${e(ev.project.name)}」案件</button>`);
         if (ev.delivery && ev.kind === "plan" && scope !== "all") controls.push('<button type="button" data-action="open-project-schedule">調整交付日</button>');
         if (ev.delivery && ev.kind === "plan" && scope !== "all" && window.deliveryModel?.readyToDeliver(workspaceData[ev.project.id])) controls.push(`<button type="button" data-delivery-action="accept-goal" data-project="${e(ev.project.id)}">記錄對外交付</button>`);
         if (ev.route === "appointment") controls.push(`<button type="button" data-delivery-action="appointment" ${attrs} data-item="${e(ev.item)}">編輯行程</button>`);
         if (ev.route === "open-milestone") controls.push(`<button type="button" data-delivery-action="timeline-edit-date" ${attrs} data-item="${e(ev.item)}">編輯日期</button>`);
-        if (ev.route === "open-request") controls.push(`<button type="button" data-delivery-action="open-request" ${attrs} data-item="${e(ev.item)}">查看往來紀錄</button>`);
-        if (ev.record || ev.issue) controls.push(`<button type="button" data-open-project-tab="${ev.tab || "records"}" data-project-id="${e(ev.project.id)}" data-record-id="${e(ev.record || ev.issue)}">${ev.issue ? "查看問題" : "查看原始紀錄"}</button>`);
+        if (ev.route === "open-request") controls.push(`<button type="button" data-delivery-action="open-request" ${attrs} data-item="${e(ev.item)}">開啟往來紀錄</button>`);
+        if (ev.record || ev.issue) controls.push(`<button type="button" data-open-project-tab="${ev.tab || "records"}" data-project-id="${e(ev.project.id)}" data-record-id="${e(ev.record || ev.issue)}">${ev.issue ? "開啟問題" : "開啟原始紀錄"}</button>`);
         const links=(ev.refs || []).map(ref=>{
           const docId=ref.documentId || workspaceData[ev.project.id].files.find(f=>f.id===ref.fileId)?.documentId;
           const version=docId && documentModel.find(docId)?.versions.find(v=>v.id===ref.versionId);
@@ -252,8 +275,8 @@ const workTimeline = (() => {
           return url ? '<a class="chron-file" rel="noopener noreferrer" target="_blank" href="'+e(url)+'">'+e(ref.name || version.name)+' ↗</a>' : "";
         }).join("");
         const title = ev.kind === "current" && work ? `${work.title} · ${ev.title}` : caption(ev);
-        const label = `<i class="chron-mark ${ev.kind}${ev.route === "appointment" ? " appointment" : ""}"></i><strong>${e(title)}</strong>`;
-        const body = `<div class="chron-reading"><small>${e([ev.route === "appointment" ? (ev.kind === "actual" ? "行程已舉行" : "已安排行程") : labels[ev.kind],context].filter(Boolean).join(" · "))}</small>${ev.note ? `<p>${e(ev.note)}</p>` : ""}${links}<div class="chron-actions">${controls.join("")}</div></div>`;
+        const label = `<i class="chron-mark ${ev.kind}${ev.route === "appointment" ? " appointment" : ""}${ev.overdue ? " is-overdue" : ""}"></i><strong>${e(title)}</strong>`;
+        const body = `<div class="chron-reading"><small>${e([ev.route === "appointment" ? (ev.kind === "actual" ? "行程已舉行" : "已安排行程") : labels[ev.kind] + (ev.overdue ? " · 已逾期" : ""),context].filter(Boolean).join(" · "))}</small>${ev.note ? `<p>${e(ev.note)}</p>` : ""}${links}<div class="chron-actions">${controls.join("")}</div></div>`;
         if (items.length === 1) return `<article class="chron-event" tabindex="-1" data-event-key="${eventKey}"><div class="chron-event-title">${label}</div>${body}</article>`;
         return `<details class="chron-event" ${ev === targetEvent ? "open" : ""} data-event-key="${eventKey}"><summary><time>${short(ev.day)}</time>${label}<span aria-hidden="true">⌄</span></summary>${body}</details>`;
       }).join("")+'</div>';
@@ -276,7 +299,7 @@ const workTimeline = (() => {
         const visible=entries.slice(0,3);
         const room=Math.min(3,(positions[nextIndex+1] ?? count)-i);
         const branches = visible.map(ev => {
-          return `<span class="chron-branch"><i class="chron-mark ${ev.kind}${ev.route === "appointment" ? " appointment" : ""}"></i><small>${e(caption(ev, scope === "all"))}</small></span>`;
+          return `<span class="chron-branch"><i class="chron-mark ${ev.kind}${ev.route === "appointment" ? " appointment" : ""}${ev.overdue ? " is-overdue" : ""}"></i><small>${e(caption(ev, scope === "all"))}</small></span>`;
         }).join("");
         const overflow = entries.length - visible.length;
         const more = overflow ? `<span class="chron-more">+${overflow} 項</span>` : "";

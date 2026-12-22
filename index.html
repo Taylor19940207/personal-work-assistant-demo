@@ -33,7 +33,7 @@
         </div>
 
         <div class="command-actions">
-          <button class="command-trigger" type="button" data-action="open-command"><span>搜尋與指令</span><kbd>⌘ K</kbd></button>
+          <button class="command-trigger" type="button" data-action="open-command"><span>搜尋</span><kbd>⌘ K</kbd></button>
           <button class="text-action portfolio-only map-only" type="button" data-action="fit">顯示全圖</button>
           <button class="primary-action portfolio-only" type="button" data-action="new-event">新增進度</button>
         </div>
@@ -112,7 +112,7 @@
             <p id="capture-kicker" class="mono">案件紀錄</p>
             <h2 id="capture-dialog-title">新增案件紀錄</h2>
           </div>
-          <button class="dialog-close" type="button" data-action="close-capture" aria-label="關閉">關閉</button>
+          <button class="dialog-close" type="button" data-action="close-capture" aria-label="關閉">×</button>
         </div>
 
         <input id="capture-kind" name="kind" type="hidden" value="task" />
@@ -191,7 +191,7 @@
 
     <dialog id="work-flow-dialog" class="capture-dialog" aria-labelledby="work-flow-title">
       <form id="work-flow-form">
-        <div class="dialog-heading"><div><p class="mono">任務進度</p><h2 id="work-flow-title">任務關係與確認</h2></div><button type="button" class="dialog-close" data-action="close-work-flow">關閉</button></div>
+        <div class="dialog-heading"><div><p class="mono">任務進度</p><h2 id="work-flow-title">任務關係與確認</h2></div><button type="button" class="dialog-close" data-action="close-work-flow" aria-label="關閉任務流程">×</button></div>
         <input type="hidden" name="taskId" />
         <p id="work-flow-context" class="field-help"></p>
         <details id="work-dependency-section" class="work-flow-section"><summary>前置任務 <span id="work-dependency-count"></span></summary><p class="field-help">全部完成後才能開始、送確認或完成這項任務。</p><div id="work-dependencies"></div></details>
@@ -213,7 +213,7 @@
             <p class="mono">日期</p>
             <h2 id="schedule-title">調整期限</h2>
           </div>
-          <button class="dialog-close" type="button" data-action="close-schedule" aria-label="關閉期限設定">關閉</button>
+          <button class="dialog-close" type="button" data-action="close-schedule" aria-label="關閉期限設定">×</button>
         </div>
 
         <input name="scope" type="hidden" />
@@ -258,7 +258,7 @@
             <p class="mono">網頁連結</p>
             <h2 id="link-dialog-title">新增外部連結</h2>
           </div>
-          <button class="dialog-close" type="button" data-action="close-link" aria-label="關閉新增連結">關閉</button>
+          <button class="dialog-close" type="button" data-action="close-link" aria-label="關閉新增連結">×</button>
         </div>
 
         <p id="link-dialog-intro" class="capture-intro">可加入法規、研究資料或其他參考網址。</p>
@@ -294,7 +294,7 @@
             <p class="mono">搜尋</p>
             <h2 id="command-title">搜尋與指令</h2>
           </div>
-          <button class="dialog-close" type="button" data-action="close-command" aria-label="關閉搜尋與指令">關閉</button>
+          <button class="dialog-close" type="button" data-action="close-command" aria-label="關閉搜尋與指令">×</button>
         </div>
         <label class="visually-hidden" for="command-input">搜尋案件、任務、問題或文件</label>
         <input id="command-input" class="command-input" type="search" autocomplete="off" placeholder="輸入案件、任務、問題或資料…" />
@@ -303,8 +303,8 @@
       </div>
     </dialog>
 
-    <input id="evidence-input" class="visually-hidden" type="file" multiple />
-    <input id="backup-input" class="visually-hidden" type="file" accept="application/json,.json" />
+    <input id="evidence-input" class="visually-hidden" type="file" multiple tabindex="-1" aria-label="選擇要加入的檔案" />
+    <input id="backup-input" class="visually-hidden" type="file" accept="application/json,.json" tabindex="-1" aria-label="選擇要還原的備份檔" />
     <div id="toast" class="toast" role="status" aria-live="polite"></div>
     <script src="./app.js?v=20261110-agenda"></script>
     <script src="./documents-model.js?v=20261110-handoffs"></script>

@@ -1,6 +1,8 @@
 // Loaded only by the isolated, editable example workspace.
 (async function startExamples() {
   const store = "personal-assistant-examples-v1";
+  // Bump when the examples change. Someone who opened the examples before keeps what they have, and is told a newer set exists.
+  const exampleVersion = "2026-12-22", versionKey = store + "-version";
   window.exampleWorkspace = true;
   try {
     if (!localStorage.getItem(store)) {
@@ -104,9 +106,22 @@
         };
       });
       localStorage.setItem(store,JSON.stringify({schemaVersion:6,projects,workspaceData,documentLibrary:{documents}}));
+      localStorage.setItem(versionKey,exampleVersion);
     }
     for (const tag of document.querySelectorAll("script[data-example-src]")) {
       await new Promise((resolve,reject)=>{const script=document.createElement("script");script.src=tag.dataset.exampleSrc;script.onload=resolve;script.onerror=reject;document.body.append(script);});
+    }
+    if (localStorage.getItem(versionKey)!==exampleVersion && !sessionStorage.getItem(versionKey+"-later")) {
+      const notice=document.createElement("div");
+      notice.className="w-conflict w-example-update";notice.setAttribute("role","status");
+      notice.innerHTML='<span>範例內容已更新。你現在看到的是舊版範例；更新會重置範例工作區（你在範例裡的修改會清除，不影響「我的工作區」）。</span> <button type="button" class="d-action" data-example-update>更新範例</button> <button type="button" class="d-action" data-example-later>先不要</button>';
+      notice.querySelector("[data-example-update]").addEventListener("click",()=>{
+        localStorage.removeItem(store);localStorage.removeItem(versionKey);
+        const done=()=>location.reload(), request=indexedDB.deleteDatabase("personal-assistant-example-attachments");
+        request.onsuccess=request.onerror=request.onblocked=done;
+      });
+      notice.querySelector("[data-example-later]").addEventListener("click",()=>{sessionStorage.setItem(versionKey+"-later","1");notice.remove();});
+      (document.querySelector(".app-frame")||document.body).prepend(notice);
     }
   } catch (error) { document.body.textContent="未能開啟範例工作區，請重新整理。"+(error.message || ""); }
 })();

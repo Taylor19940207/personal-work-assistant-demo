@@ -5,7 +5,7 @@
   let chosenView = null, viewScroll = {}, lastPresentation = null;
   const presentation = () => compact.matches ? uiState.view === 'mine' ? 'mine' : uiState.view === 'list' ? 'list' : (chosenView === 'tree' || chosenView === 'canvas' ? chosenView : null) || (innerWidth < 720 ? 'tree' : 'canvas') : null;
   const bar = document.createElement('div'); bar.className = 'm-toolbar';
-  bar.innerHTML = `<button type="button" class="m-back" data-action="leave-project">← 全局</button><select class="m-case-select" aria-label="查看案件"></select><button type="button" data-action="open-command">搜尋</button><button type="button" data-doc-action="library">文件</button><button type="button" data-m-action="add">＋新增</button><button type="button" data-m-action="menu">更多</button>`;
+  bar.innerHTML = `<button type="button" class="m-back" data-action="leave-project">← 全局</button><select class="m-case-select" aria-label="查看案件"></select><button type="button" data-action="open-command">搜尋</button><button type="button" data-doc-action="library">文件庫</button><button type="button" data-m-action="add">＋新增</button><button type="button" data-m-action="menu">更多</button>`;
   document.querySelector('.command-bar').append(bar);
   const views = document.createElement('nav'); views.className = 'm-views'; views.setAttribute('aria-label', '全局檢視');
   views.innerHTML = ['mine:我的任務', 'tree:案件', 'canvas:拓樸圖', 'list:時間軸'].map(item => { const [id, name] = item.split(':'); return `<button type="button" data-m-view="${id}" aria-pressed="false">${name}</button>`; }).join('');
@@ -50,7 +50,7 @@
     const options = `<option value="">全部案件</option>` + getPortfolioProjects().map(p => `<option value="${e(p.id)}">${e(p.name)}</option>`).join('');
     if (select.innerHTML !== options) select.innerHTML = options;
     select.value = selected;
-    bar.querySelector('[data-m-action="add"]').textContent = project ? '＋記錄' : '新增案件';
+    bar.querySelector('[data-m-action="add"]').textContent = project ? '＋新增' : '新增案件';
     views.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.mView === mode)));
     if (mobile) document.querySelectorAll('.d-board-card').forEach(card => card.draggable = false);
   }
@@ -66,7 +66,7 @@
       details.style.setProperty('--project-color', project.color);
       details.open = openCases.has(id);
       const progress = [
-        totals.direct.length && (totals.direct.length - totals.incomplete.length) + "/" + totals.direct.length + " 項必要任務已完成",
+        totals.direct.length && deliveryModel.progress(data).label,
         data.deadlineDate && "預計交付 " + data.deadlineDate
       ].filter(Boolean).join(" · ");
       const alerts = [
@@ -76,7 +76,7 @@
       details.innerHTML = `<summary><strong>${e(project.name)}</strong><span>${e(snapshot.state)}</span>${progress ? `<small>${e(progress)}</small>` : ""}${alerts ? `<small class="m-case-signals">${alerts}</small>` : ""}</summary><div class="m-case-works"></div>`;
       const body = details.querySelector('.m-case-works');
       const link = section.querySelector('.d-project-link');
-      if (link) { link.innerHTML = `進入案件 ↗`; body.append(link); }
+      if (link) { link.innerHTML = `開啟案件`; body.append(link); }
       for (const child of [...section.querySelectorAll(':scope > .d-tree-item')]) body.append(child);
       if (!body.querySelector('.d-tree-item')) body.insertAdjacentHTML('beforeend', '<p class="d-help">尚未安排任務。</p>');
       if (data.goal.title && data.goal.title !== project.name) body.insertAdjacentHTML('afterbegin', `<p class="d-help">交付目標：${e(data.goal.title)}</p>`);
@@ -89,7 +89,10 @@
     const header = projectRoomHeader, copy = header.querySelector('.project-heading-copy');
     if (projectRoom.classList.contains("reading-work") || !copy || header.querySelector('.m-project-info')) return;
     const details = document.createElement('details'); details.className = 'm-project-info';
-    details.innerHTML = '<summary>案件資訊⌄</summary><div class="m-project-facts"></div>';
+    // The folded line already says how far the case is and whether anything is late, so the facts below are not a secret.
+    const data = workspaceData[uiState.projectId], required = data && deliveryModel.progress(data), late = data ? deliveryModel.summary(data).overdue.length : 0;
+    const glance = [required?.total && required.label, late && `逾期 ${late} 項`].filter(Boolean).join(' · ');
+    details.innerHTML = `<summary><span>案件資訊⌄</span>${glance ? `<small class="${late ? 'text-danger' : ''}">${e(glance)}</small>` : ''}</summary><div class="m-project-facts"></div>`;
     const facts = details.querySelector('div');
     copy.querySelectorAll('p:not(.project-breadcrumb), .w-project-tools').forEach(el => facts.append(el));
     const status = header.querySelector('.project-heading-status'); if (status) facts.append(status);
@@ -98,8 +101,24 @@
   }
   const renderPaths = renderMobileOverview;
   renderMobileOverview = function(...args) { const result = renderPaths(...args); paths(); return result; };
+  // The tab strip is wider than the phone: say so with a fade on the side that has more, and keep the current tab in sight.
+  function tabsHint() {
+    const tabs = projectTabs;
+    if (!compact.matches) { tabs.classList.remove('has-more', 'has-less'); return; }
+    const active = tabs.querySelector('.project-tab.is-active');
+    if (active && tabs.clientWidth) {
+      const a = active.getBoundingClientRect(), t = tabs.getBoundingClientRect();
+      if (a.left < t.left) tabs.scrollLeft -= t.left - a.left + 12;
+      else if (a.right > t.right) tabs.scrollLeft += a.right - t.right + 12;
+    }
+    const max = tabs.scrollWidth - tabs.clientWidth;
+    tabs.classList.toggle('has-more', max > 4 && tabs.scrollLeft < max - 4);
+    tabs.classList.toggle('has-less', tabs.scrollLeft > 4);
+  }
+  projectTabs.addEventListener('scroll', () => tabsHint(), { passive: true });
+  addEventListener('resize', () => tabsHint());
   const renderRoom = renderProjectRoom;
-  renderProjectRoom = function(...args) { const result = renderRoom(...args); compactRoom(); sync(); return result; };
+  renderProjectRoom = function(...args) { const result = renderRoom(...args); compactRoom(); sync(); tabsHint(); requestAnimationFrame(tabsHint); return result; };
   window.mobileWorkspace = { presentation, sync };
   bar.querySelector('select').addEventListener('change', event => {
     const id = event.target.value;
@@ -123,11 +142,11 @@
       item('操作說明', 'data-m-action="help"') + '<a class="d-action" href="./glossary.html" target="_blank" rel="noopener">任務用語辭典 ↗</a>');
     if (action === 'help') {
       controls.querySelector('details').open = false;
-      showMenu('操作說明', '<p>展開案件可查看任務狀態，點任務名稱可查看詳情。</p><p>拓樸圖可單指拖曳、雙指縮放。點名稱開啟任務，點＋展開子任務。</p><p>「顯示全圖」會將全部案件縮放至畫面內。</p><p>時間軸依日期顯示各案件的進度。</p>');
+      showMenu('操作說明', '<p>展開案件可查看任務狀態，點任務名稱開啟任務。</p><p>拓樸圖可單指拖曳、雙指縮放。點名稱開啟任務，點＋展開子任務。</p><p>「顯示全圖」會將全部案件縮放至畫面內。</p><p>時間軸依日期顯示各案件的進度。</p>');
     }
     if (action === 'add') {
       if (uiState.surface !== 'project') return workspaceManager.newProjectDialog();
-      showMenu('新增案件紀錄', item('記錄進度', 'data-m-action="progress"') +
+      showMenu('新增到這個案件', item('記錄進度', 'data-m-action="progress"') +
         item('新增行程', 'data-delivery-action="appointment" data-work="' + e(uiState.projectTab === 'board' ? uiState.focusRecordId || '' : '') + '"') +
         item('記錄問題', 'data-m-action="issue"') + item('新增任務', 'data-m-action="work"'));
     }

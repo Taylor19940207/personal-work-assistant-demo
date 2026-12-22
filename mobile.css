@@ -86,13 +86,18 @@
   .project-heading-copy h1 { font-size: 16px; line-height: 1.5; margin: 0; }
   .project-back, .project-breadcrumb { display: none; }
   .m-project-info { font-size: 12px; }
-  .m-project-info > summary { min-height: 44px; display: flex; align-items: center; color: var(--signal); cursor: pointer; list-style: none; }
+  .m-project-info > summary { min-height: 44px; display: flex; align-items: center; flex-wrap: wrap; column-gap: 10px; color: var(--signal); cursor: pointer; list-style: none; }
+  .m-project-info > summary small { color: var(--paper-2); font-size: 12px; }
+  .m-project-info > summary small.text-danger { color: var(--danger); }
   .m-project-info[open] { flex-basis: 100%; }
   .m-project-facts { padding: 8px 0 14px; color: var(--paper-2); }
   .m-project-facts > p { line-height: 1.6; }
   .m-project-facts .project-heading-status { margin-top: 14px; }
   .project-tabs { position: sticky; top: var(--m-bar-height); z-index: 8; padding: 0 8px; overflow-x: auto; overscroll-behavior-x: contain; touch-action: pan-x pan-y; }
   .project-tab { min-height: 44px; min-width: 80px; }
+  .project-tabs { --fade-l: 0px; --fade-r: 0px; -webkit-mask-image: linear-gradient(to right, transparent, #000 var(--fade-l), #000 calc(100% - var(--fade-r)), transparent); mask-image: linear-gradient(to right, transparent, #000 var(--fade-l), #000 calc(100% - var(--fade-r)), transparent); }
+  .project-tabs.has-more { --fade-r: 40px; }
+  .project-tabs.has-less { --fade-l: 40px; }
   .project-room-content { overflow: visible; }
   .project-surface { padding: 12px max(12px, env(safe-area-inset-right)) max(28px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left)); }
   .d-breadcrumb { gap: 6px; margin-bottom: 8px; }
@@ -108,6 +113,9 @@
   .d-detail-grid, .d-overview-grid { grid-template-columns: minmax(0,1fr); padding-top: 10px; gap: 24px; }
   .d-detail-grid { margin-top: 12px; }
   .d-side { display: block; padding-left: 0; border-left: 0; }
+  /* On the case page, what is late or waiting comes before a long task list, not after it. */
+  .d-overview-grid > .d-side { display: contents; }
+  .d-overview-grid > .d-side > .d-attention { order: -1; padding-bottom: 16px; border-bottom: 1px solid var(--line); }
   .d-board { grid-template-columns: minmax(0,1fr); }
   .node-inspector { left: 0; right: 0; top: var(--m-bar-height); max-height: calc(100dvh - var(--m-bar-height)); width: auto; }
   dialog { max-height: calc(var(--m-visible-height, 100dvh) - 16px); top: calc(var(--m-visible-top, 0px) + 8px); bottom: auto; margin: 0 auto; overscroll-behavior: contain; }
@@ -145,3 +153,31 @@
   /* Expanding an item must not keep moving the following touch targets. */
   details::details-content { transition: none; }
 }
+
+/* Touch size (>=44px) for every control that was measured smaller, scroll padding under the fixed bars, and the case row that wraps its tools. */
+html { scroll-padding-top: 16px; }
+.project-room-content { scroll-padding-top: 16px; }
+@media (max-width: 719px), (pointer: coarse) and (max-width: 1100px) {
+  html { scroll-padding-top: calc(var(--m-bar-height) + 56px); }
+  .d-action { min-width: 44px; }
+  .d-board .d-work-link { min-height: 44px; display: flex; flex-direction: column; justify-content: center; }
+  .chron-switch button { min-height: 44px; min-width: 44px; }
+  .d-work-date .d-action, .d-request-dates .d-action, .d-request .d-actions .d-action { min-height: 44px; }
+  .d-request details > summary, .d-work-detail details > summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; }
+  .dialog-close, .d-dialog header button, .w-dialog header > button, .m-menu header button, .docs-header .d-actions button { min-width: 44px; min-height: 44px; }
+  .toast-action, .toast button { min-width: 44px; min-height: 44px; }
+  dialog summary, #work-flow-form .work-flow-section summary, .docs-versions > summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; }
+  dialog .d-check, dialog .dialog-actions button, .d-dialog footer button, .w-dialog footer button { min-height: 44px; }
+  dialog .d-check { display: flex; align-items: center; }
+  .d-map-more .d-action { min-height: calc(44px / var(--map-scale)); }
+  .d-delivery-end { min-height: calc(44px / var(--map-scale)); min-width: calc(44px / var(--map-scale)); }
+  .d-map-open { min-height: calc(44px / var(--map-scale)); }
+  /* A row holds the tick/expand control, the name, a status tag and up to two tools: the tools wrap under the name instead of squeezing it. */
+  .d-tree-row { flex-wrap: wrap; row-gap: 0; }
+  .d-tree-row > .d-work-link { flex: 1 1 0; min-width: 9em; }
+  .d-tree-row > .d-row-tools { flex: 1 0 calc(100% - 50px); margin-left: 50px; justify-content: flex-start; flex-wrap: wrap; }
+}
+/* Very long or space-less names wrap inside their column instead of widening the page; rows clip them to two lines
+   (the task page, one tap away, shows the whole name). */
+#project-room-content, #list-view, #mobile-overview, .d-dialog, .w-dialog, .task-card, .d-home-row { overflow-wrap: anywhere; }
+.d-work-link > strong, .d-home-text > strong, .d-home-sub > strong, .d-board-card .d-work-link h3 { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
