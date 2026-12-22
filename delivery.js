@@ -1427,7 +1427,7 @@
           const state = dueInfo({ due: late || day, dueTime: late ? "" : time, status: "queue" });
           const soon = ["overdue", "today", "soon"].includes(state.state);
           const urgent = group === mine ? (!opts.plain && (opts.needsMe || soon)) || Boolean(opts.high) : tag[1] === "is-overdue" || ["overdue", "today"].includes(state.state);
-          return { tag, overdue: tag[1] === "is-overdue", urgent, dueAt: state.dueAt === Infinity ? 0 : state.dueAt };
+          return { tag, overdue: tag[1] === "is-overdue", today: tag[1] === "is-today", days: state.days, urgent, dueAt: state.dueAt === Infinity ? 0 : state.dueAt };
         };
         const add = (group, title, day, route, cta, detail = "", extra = "", secondary = "", opts = {}) => {
           const target = `data-project="${e(project.id)}" data-work="${e(task.id)}" ${extra}`;
@@ -1437,7 +1437,7 @@
           const context = [opts.lead, project.name, where(title), detail].filter(Boolean).join(" · ");
           const row = `<button type="button" class="d-home-row" data-delivery-action="${route}" ${target}>${tagHTML(info.tag)}<span class="d-home-text"><strong>${e(title)}</strong><small>${e(context)}</small></span><span class="d-home-action">${e(cta)}</span></button>`;
           const followButton = secondary ? `<button type="button" class="d-home-follow" data-delivery-action="home-follow" ${target}>${secondary}</button>` : "";
-          group.push({day:day || (opts.needsMe ? today : ""), plain:Boolean(opts.plain), urgent:info.urgent, overdue:info.overdue, dueAt:info.dueAt, projectId:project.id, taskId:task.id,
+          group.push({day:day || (opts.needsMe ? today : ""), plain:Boolean(opts.plain), urgent:info.urgent, overdue:info.overdue, today:info.today, days:info.days, needsMe:Boolean(opts.needsMe), check:Boolean(opts.check) || opts.kind === "待核對", key:(extra.match(/data-item="([^"]*)"/) || [])[1] || "", dueAt:info.dueAt, projectId:project.id, taskId:task.id,
             requestId:opts.requestId || "", kind:opts.kind || "", attTitle:opts.attTitle || title, attContext:[where(opts.attTitle || title), detail].filter(Boolean).join(" / "),
             html:`<div class="d-home-entry${opts.plain ? " d-home-quiet" : ""}">${row}${followButton}</div>`});
         };
@@ -1467,7 +1467,7 @@
             const target = `data-project="${e(project.id)}" data-work="${e(task.id)}"`;
             const context = [project.name, where(first.title + "等"), dayText(first), reopened].filter(Boolean).join(" · ");
             const sub = opened ? `<div class="d-home-substeps">${ordered.map(({step}) => `<button type="button" class="d-home-row d-home-sub" data-delivery-action="home-step" ${target} data-item="${e(step.id)}"><strong>${e(step.title)}</strong><small>${e(dayText(step))}</small><span class="d-home-action">標記完成</span></button>`).join("")}</div>` : "";
-            mine.push({day:day || "", plain:!day, urgent:info.urgent, overdue:info.overdue, dueAt:info.dueAt, projectId:project.id, taskId:task.id, requestId:"", kind:"期限",
+            mine.push({day:day || "", plain:!day, urgent:info.urgent, overdue:info.overdue, today:info.today, days:info.days, check:false, key:first.id, dueAt:info.dueAt, projectId:project.id, taskId:task.id, requestId:"", kind:"期限",
               attTitle:first.title + "等 " + openSteps.length + " 項", attContext:[where(first.title + "等"), dayText(first)].filter(Boolean).join(" / "),
               html:`<div class="d-home-group${day ? "" : " d-home-quiet"}"><div class="d-home-entry"><button type="button" class="d-home-row" data-delivery-action="home-step" ${target} data-item="${e(first.id)}">${tagHTML(info.tag)}<span class="d-home-text"><strong>${e(first.title)}等 ${openSteps.length} 項</strong><small>${e(context)}</small></span><span class="d-home-action">完成第一項</span></button><button type="button" class="d-home-follow" data-delivery-action="home-steps" ${target} aria-expanded="${opened}">${opened ? "收合 ▴" : "展開 ▾"}</button></div>${sub}</div>`});
           }
@@ -1502,7 +1502,7 @@
             // Everything below is done but the task itself is not marked: say so and offer the one tap, instead of a header that reads N/N with nothing to do.
             const allBelowDone = !task.listOutput && !contact && task.status !== "done" && liveKids(data, task.id).length > 0 && !openSteps.length && !waitingOnChildren;
             if (allBelowDone) { add(mine, title, when, "home-complete", "確認完成", [deadline ? "任務期限 " + dateLabel(deadline) : "", "底下都完成了，請確認任務是否完成"].filter(Boolean).join(" · "), "", "", {needsMe:true, kind:"待確認"}); continue; }
-            add(mine, title, when, "open", "開啟任務", detail, "", "", task.listOutput ? {needsMe:true, kind:"待確認"} : contact ? {time:deadline ? task.dueTime : "", kind:"期限"} : {lead:statusName(task.status), plain:!when, time:deadline ? task.dueTime : "", high:task.priority === "high", kind:task.priority === "high" ? "高優先" : "期限"});
+            add(mine, title, when, "open", "開啟任務", detail, "", "", task.listOutput ? {needsMe:true, kind:"待確認", check:true} : contact ? {time:deadline ? task.dueTime : "", kind:"期限"} : {lead:statusName(task.status), plain:!when, time:deadline ? task.dueTime : "", high:task.priority === "high", kind:task.priority === "high" ? "高優先" : "期限"});
           }
         }
       }
@@ -1514,6 +1514,33 @@
     const { mine, following } = todayRows();
     return [...mine, ...following].filter(row => row.urgent).map(row => ({ priority: row.overdue || row.day && row.day <= localISODate() ? 0 : 1, dueAt: row.dueAt, projectId: row.projectId, tab: "board", recordId: row.taskId,
       requestId: row.requestId || undefined, kind: row.requestId ? row.kind : row.overdue ? "逾期" : row.kind || "期限", title: row.attTitle, context: row.attContext }));
+  }
+
+  // 「今日 N」: what is due today, already late, or handed back for me to check, counted from the same rows as home 「輪到我」.
+  // Each row is counted once, in this order: to check (its tag date is when it came back, not a deadline), overdue, due today. Waiting on someone else (我在跟進), future dates,
+  // today's appointments, case-level prompts, and work asking me to supply missing items are not part of it.
+  // 今日 N = what is in my hands and needs me now. Each row is counted once, for the first reason that fits.
+  // A new reason someone can be waiting on me for (an approval, a report handed up) is one more line here.
+  const todayReasons = [
+    ["toCheck", "核對", row => row.check],
+    ["overdue", "逾期", row => row.overdue],
+    ["today", "今天到期", row => row.today],
+    ["waitingOnMe", "等我處理", row => row.needsMe]
+  ];
+  function todayCount(projectId = "") {
+    const items = [];
+    for (const row of todayRows(projectId || "").mine) {
+      if (row.caseLevel) continue;
+      const reason = todayReasons.find(item => item[2](row));
+      if (reason) items.push({ state: reason[0], label: reason[1], projectId: row.projectId, taskId: row.taskId, requestId: row.requestId, key: row.key, title: row.attTitle, context: row.attContext, days: reason[0] === "overdue" ? Math.max(0, -(row.days ?? 0)) : 0 });
+    }
+    const count = state => items.filter(item => item.state === state).length;
+    return { total: items.length, overdue: count("overdue"), dueToday: count("today"), toCheck: count("toCheck"), waitingOnMe: count("waitingOnMe"), items };
+  }
+  // Open problems (問題), the same ones 優先處理 lists, for every live case or one case.
+  function openIssueCount(projectId = "") {
+    return getPortfolioProjects().filter(project => (!projectId || project.id === projectId) && workspaceData[project.id].lifecycle !== "completed")
+      .reduce((total, project) => total + workspaceData[project.id].issues.filter(issue => issue.status === "open").length, 0);
   }
 
   // The case an extension came from: its id is stored, and the name shown is kept in step when that case is renamed.
@@ -2386,5 +2413,5 @@
     const s = summary(data);
     return !s.incomplete.length && !s.changed;
   }
-  window.deliveryModel = { subtaskHoldKey, heldProjects, mergeHeldProject, progress, deriveStatus, dueInfo, isCancelled, isRemovable, cancelImpact, cancelWork, restoreWork, removeLightStep, readyToDeliver, normalize, migrateChecklists, isLight, lightChildren, openLight, toggleLight, backupBeforeSubtaskMigration, restoreBeforeSubtaskMigration, subtaskBackupKey, children, descendants, summary, blockers, transition, hasPath, record };
+  window.deliveryModel = { todayCount, openIssueCount, subtaskHoldKey, heldProjects, mergeHeldProject, progress, deriveStatus, dueInfo, isCancelled, isRemovable, cancelImpact, cancelWork, restoreWork, removeLightStep, readyToDeliver, normalize, migrateChecklists, isLight, lightChildren, openLight, toggleLight, backupBeforeSubtaskMigration, restoreBeforeSubtaskMigration, subtaskBackupKey, children, descendants, summary, blockers, transition, hasPath, record };
 })();

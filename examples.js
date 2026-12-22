@@ -2,7 +2,7 @@
 (async function startExamples() {
   const store = "personal-assistant-examples-v1";
   // Bump when the examples change. Someone who opened the examples before keeps what they have, and is told a newer set exists.
-  const exampleVersion = "2026-12-22", versionKey = store + "-version";
+  const exampleVersion = "2026-12-22.2", versionKey = store + "-version";
   window.exampleWorkspace = true;
   try {
     if (!localStorage.getItem(store)) {
@@ -58,6 +58,8 @@
       const urlFile={id:id(),documentId:urlDoc.id,workIds:[layout.id]};
       site.files.push(urlFile);
       layout.listOutput.refs.push({fileId:urlFile.id,versionId:urlVersion.id,name:urlVersion.name,versionLabel:"v1"});
+      const photo=work("取得攝影師照片");site.tasks.push(photo);
+      photo.requests.push({id:id(),assignment:true,title:"取得攝影師照片",person:"攝影師",returnTo:"我",direction:"inbound",state:"waiting",due:"",expectedDate:"",rounds:[]});
       list(launch,"上線前確認","客戶窗口",[preview,row("手機文案","checking","編輯已更新，等核對"),row("攝影師照片","missing","還缺兩張"),row("發布時段","ready","電話確認週五下午")]);
 
       const setup=work("彙整設立資料"), admin=work("核對公司名稱");
@@ -65,6 +67,10 @@
       const form=row("簽署表單","revise","客戶更換簽署人，待修正");form.refs=[await document(company,setup,"draft-A.txt","舊簽署人版本示例")];
       const title=row("名稱確認");title.sourceId=admin.id;
       list(setup,"送審前準備","承辦窗口",[title,form,row("聯絡窗口","ready","行政已核對")]);
+      const sendSigned={...work("寄出簽署頁給客戶"),status:"queue",parentId:setup.id,due:"",dueTime:"",detail:"",owner:"",criteria:""};company.tasks.push(sendSigned);
+      const seal=work("取得印鑑證明");company.tasks.push(seal);
+      seal.requests.push({id:id(),assignment:true,title:"取得印鑑證明",person:"行政書士",returnTo:"我",direction:"inbound",state:"checking",due:"",expectedDate:"",rounds:[{id:id(),state:"checking",receivedDate:"",recordedAt:new Date().toISOString(),actor:"範例",person:"行政書士",artifacts:[await document(company,seal,"印鑑證明.txt","行政書士交回的印鑑證明示例")]}]});
+      seal.status="review";
       const audit=work("提供稅理士資料");
       const tax=project("範例｜稅理士報告","取得年度報告並交回客戶",[audit]);
       const ledger=row("決算書","checking");ledger.refs=[await document(tax,audit,"FY_final.txt","年度決算資料示例")];
@@ -94,6 +100,13 @@
       milestone(audit,"與稅理士核對流水","committedDate",2);
       certificate.requests[0].due=relativeDay(2);
       certificate.requests[0].expectedDate=relativeDay(2);
+      // Situations the home, case pages, map, timeline and 優先 need to show; every date is relative to the day the examples are opened.
+      call.due=relativeDay(-11);   // overdue 10+ days: the call to confirm the signer was never made
+      admin.due=relativeDay(-4);   // overdue 3+ days
+      photo.due=relativeDay(1);    // waiting on the photographer, who promised tomorrow
+      photo.requests[0].due=relativeDay(1);photo.requests[0].expectedDate=relativeDay(1);
+      sendSigned.due=relativeDay(0); // due today
+      seal.requests[0].rounds[0].receivedDate=relativeDay(0); // handed back today, waiting for my check
 
       await new Promise((resolve,reject)=>{
         const open=indexedDB.open("personal-assistant-example-attachments",1);

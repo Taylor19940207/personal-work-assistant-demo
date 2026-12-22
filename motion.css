@@ -29,7 +29,7 @@ dialog :is(input, textarea, select):focus-visible, summary:focus-visible {
     border-color var(--motion-fast) ease;
 }
 @media (hover: hover) {
-  .d-map-open:hover, .d-map-goal > button:hover { background: rgba(131, 232, 211, .035); }
+  .d-map-open:hover, .d-map-goal > button:hover { background: rgb(var(--signal-rgb) / .035); }
   .d-map-goal > button:hover strong { color: var(--signal); }
 }
 

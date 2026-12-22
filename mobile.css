@@ -1,6 +1,6 @@
 .m-toolbar, .m-views, .m-map-controls { display: none; }
 .m-menu { width: min(460px, calc(100vw - 24px)); padding: 20px; color: var(--paper); background: var(--canvas-2); border: 1px solid var(--line); border-radius: 12px; }
-.m-menu::backdrop { background: #020709b8; }
+.m-menu::backdrop { background: rgb(var(--scrim-rgb) / .72); }
 .m-menu header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .m-menu h2, .m-menu h2:focus-visible { margin: 0; font-size: 19px; outline: none; }
 .m-menu button { min-height: 44px; padding: 10px 12px; border: 0; border-radius: 6px; background: var(--control-quiet); color: var(--paper); cursor: pointer; }
@@ -51,7 +51,7 @@
   .m-case > summary::after { content: '+'; position: absolute; right: 2px; top: 15px; color: var(--signal); }
   .m-case[open] > summary::after { content: '−'; }
   .m-case > summary strong { font-size: 16px; overflow-wrap: anywhere; }
-  .m-case > summary span { font-size: 11px; color: var(--paper-2); align-self: center; }
+  .m-case > summary span { font-size: 12px; color: var(--paper-2); align-self: center; }
   .m-case > summary small { font-size: 12px; color: var(--muted); }
   .m-case-signals { grid-column: 1 / -1; }
   .m-case-works { padding: 0 4px 14px 12px; }
@@ -62,7 +62,7 @@
   .d-tree-check-hit, .d-tree-dot { flex: 0 0 44px; width: 44px; min-height: 44px; }
   .d-tree-check { width: 24px; height: 24px; }
   .d-tree-row { gap: 6px; }
-  .d-tree-row > .d-status { font-size: 11px; }
+  .d-tree-row > .d-status { font-size: 12px; }
   .d-row-tools { gap: 2px; }
   .d-trail-far, .d-trail-end { display: none !important; }
   .d-trail, .d-trail + h1 { display: block; }
