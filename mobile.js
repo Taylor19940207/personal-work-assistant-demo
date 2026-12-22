@@ -11,7 +11,7 @@
   views.innerHTML = ['mine:我的任務', 'tree:案件', 'canvas:拓樸圖', 'list:時間軸'].map(item => { const [id, name] = item.split(':'); return `<button type="button" data-m-view="${id}" aria-pressed="false">${name}</button>`; }).join('');
   workspace.prepend(views);
   const controls = document.createElement('div'); controls.className = 'm-map-controls';
-  controls.innerHTML = `<button type="button" data-action="fit">顯示全圖</button><details><summary>工具</summary><div><button type="button" data-action="zoom-in">＋ 放大</button><button type="button" data-action="zoom-out">− 縮小</button><button type="button" data-m-action="help">操作說明</button></div></details>`;
+  controls.innerHTML = `<button type="button" data-action="fit">顯示全圖</button><details><summary>工具</summary><div><button type="button" data-action="zoom-in">＋ 放大</button><button type="button" data-action="zoom-out">− 縮小</button><button type="button" data-action="map-alerts" aria-pressed="false">只看要注意的</button><button type="button" data-m-action="help">操作說明</button></div></details>`;
   mapView.append(controls);
   const menu = document.createElement('dialog'); menu.className = 'm-menu'; menu.setAttribute('aria-labelledby', 'm-menu-title'); document.body.append(menu);
   let returnFocus = null;
@@ -139,7 +139,7 @@
       item('操作說明', 'data-m-action="help"') + '<a class="d-action" href="./glossary.html" target="_blank" rel="noopener">任務用語辭典 ↗</a>');
     if (action === 'help') {
       controls.querySelector('details').open = false;
-      showMenu('操作說明', '<p>展開案件可查看任務狀態，點任務名稱開啟任務。</p><p>拓樸圖可單指拖曳、雙指縮放。點名稱開啟任務，點＋展開子任務。</p><p>「顯示全圖」會將全部案件縮放至畫面內。</p><p>時間軸依日期顯示各案件的進度。</p>');
+      showMenu('操作說明', '<p>展開案件可查看任務狀態，點任務名稱開啟任務。</p><p>拓樸圖可單指拖曳、雙指縮放。點名稱先看摘要，再開啟任務或選「⋯」；點＋展開子任務。</p><p class="map-legend"><span data-tier="urgent"><i class="map-glyph"></i>緊急：逾期、問題</span> <span data-tier="attention"><i class="map-glyph"></i>要處理：今天、核對、補件</span> <span data-tier="waiting"><i class="map-glyph"></i>等對方</span> <span data-tier="normal"><i class="map-glyph"></i>正常</span></p><p>「顯示全圖」會將全部案件縮放至畫面內。</p><p>時間軸依日期顯示各案件的進度。</p>');
     }
     if (action === 'add') {
       if (uiState.surface !== 'project') return workspaceManager.newProjectDialog();

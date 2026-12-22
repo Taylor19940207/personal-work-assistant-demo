@@ -48,7 +48,14 @@
   .m-map-controls details::details-content { overflow: visible; transition: none; }
   .m-map-controls summary { list-style: none; }
   .m-map-controls summary::-webkit-details-marker { display: none; }
-  .d-map-node > .d-action { min-width: calc(44px / var(--map-scale)); min-height: calc(44px / var(--map-scale)); }
+  /* The expand button keeps a finger-sized 44px and sits under the mark, which then has the whole width of the card. */
+  .d-map-node > .d-action { position: absolute; right: 0; bottom: 0; margin: 0; min-width: calc(44px / var(--map-scale)); min-height: calc(44px / var(--map-scale)); }
+  .d-map-node:has(> .d-action) .d-map-open { align-content: center; min-height: calc(44px / var(--map-scale) + var(--map-note) * 1.35); }
+  .d-map-node:has(> .d-action) .d-map-open > :not(.d-map-mark) { margin-right: calc(44px / var(--map-scale) - 6px); }
+  .d-map-goal [data-open-project] { padding: 8px 4px 8px 10px; }
+  .d-map-goal .d-map-mark { align-items: baseline; }
+  .d-map-goal .d-map-mark > span { white-space: normal; }
+  .d-map-goal .d-map-mark + .d-map-facts { display: none; }
   .mobile-overview:not([hidden]), .list-region:not([hidden]) { display: block; padding: 0 max(12px, env(safe-area-inset-right)) max(28px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left)); min-height: 0; overflow: visible; }
   .d-portfolio-list { padding: 0; }
   .m-case { border-bottom: 1px solid var(--line); }
@@ -191,6 +198,18 @@ html { scroll-padding-top: 16px; }
   .d-row-sheet h2 { min-width: 0; margin: 0; font-size: 15px; line-height: 1.5; color: var(--paper-2); overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
   .d-row-sheet [data-row-close] { flex: none; min-width: 44px; min-height: 44px; padding: 0 12px; border: 0; border-radius: 6px; background: var(--control-quiet); color: var(--paper); font-size: 14px; cursor: pointer; }
   .d-row-sheet [role="menu"] { padding: 0 6px; }
+  /* A map node tapped on the phone: what it is about, then the two ways on. */
+  .d-map-sheet { padding: 0 18px 6px; }
+  .d-map-sheet .d-map-mark { font-size: 15px; }
+  .d-map-sheet .d-map-mark > span { white-space: normal; }
+  .d-map-sheet-marks { display: flex; flex-wrap: wrap; gap: 4px 16px; padding: 4px 0 10px; }
+  .d-map-sheet dl { display: grid; gap: 6px; margin: 0; padding: 10px 0 16px; border-top: 1px solid var(--line); font-size: 14px; line-height: 1.5; }
+  .d-map-sheet dl > div { display: grid; grid-template-columns: 72px minmax(0, 1fr); gap: 12px; }
+  .d-map-sheet dt { color: var(--muted); }
+  .d-map-sheet dd { margin: 0; overflow-wrap: anywhere; }
+  .d-map-sheet-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .d-map-sheet-actions button { min-height: 48px; font-size: 15px; }
+  .d-map-sheet-actions button:only-child { grid-column: 1 / -1; }
   .d-row-item { min-height: 52px; font-size: 16px; }
 }
 /* Very long or space-less names wrap inside their column instead of widening the page; rows clip them to two lines

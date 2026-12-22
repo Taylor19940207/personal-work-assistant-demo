@@ -367,11 +367,11 @@
   function workAppointmentLabel(item) {
     return item ? [item.status === "held" ? "已舉行" : "行程", dayLabel(item.date, item.time)].filter(Boolean).join(" ") : "";
   }
-  function workMeta(task, data) {
+  function workMeta(task, data, { calendar = false } = {}) {
     const due = normalizeDateValue(task.due);
     const assignment = assignmentOf(task);
     const handoff = normalizeDateValue(assignment?.due);
-    return [workPeople(task), task.required === false && !isCancelled(task) && "非必要", due && "任務期限 " + (taskOpen(task) ? dueLabel(due, task.dueTime) : dayLabel(due)), workAppointmentLabel(workAppointment(data, task)), handoff && handoff !== due && "交件日 " + (requestOutstanding(data, assignment) && !reviewable(assignment) ? dueLabel(handoff) : dayLabel(handoff))].filter(Boolean).join(" · ");
+    return [workPeople(task), task.required === false && !isCancelled(task) && "非必要", due && "任務期限 " + (calendar ? calendarDate(due, task.dueTime) : taskOpen(task) ? dueLabel(due, task.dueTime) : dayLabel(due)), workAppointmentLabel(workAppointment(data, task)), handoff && handoff !== due && "交件日 " + (requestOutstanding(data, assignment) && !reviewable(assignment) ? dueLabel(handoff) : dayLabel(handoff))].filter(Boolean).join(" · ");
   }
   function milestoneDates(item) {
     return [item.plannedDate && "預計 " + dayLabel(item.plannedDate), item.committedDate && "已約定 " + dayLabel(item.committedDate),
@@ -493,19 +493,23 @@
   renderTopology = function() {
     const paths = [], nodes = [];
     const projectY = new Map();
+    const status = mapStatusReader();
     let cursor = 65, projectX = 0, rightEdge = 0;
     const projects = getPortfolioProjects();
     const narrow = workspace.clientWidth < 720;
-    const nodeWidth = narrow ? 180 : 260, inset = narrow ? 16 : 45;
-    const step = nodeWidth + (narrow ? 38 : 90), row = 112;
-    const mergeGap = narrow ? 48 : 86, tail = narrow ? 26 : 38;
-    const dateWidth = narrow ? 136 : 158, padding = narrow ? 16 : 52;
+    // Card sizes leave room for text that keeps its size on screen (--map-title / --map-note in delivery.css): two title lines, a mark and one detail line fit in a row.
+    // On the phone goal, tasks and delivery date together are as wide as the screen at the smallest zoom.
+    const nodeWidth = narrow ? 228 : 290, goalWidth = narrow ? 176 : 280, inset = narrow ? 16 : 40;
+    const step = goalWidth + (narrow ? 28 : 74), row = 120;
+    const mergeGap = narrow ? 36 : 74, tail = narrow ? 14 : 30;
+    const dateWidth = narrow ? 130 : 158, padding = narrow ? 12 : 44;
     const columnWidth = inset + step + nodeWidth + mergeGap + tail + dateWidth + padding;
     const columns = projects.length > 1 && workspace.clientWidth >= columnWidth * 1.25 ? 2 : 1;
-    const bandGap = 64;
-    let bandStart = 65, bandBottom = 65, nextColumnX = 0;
-    function connect(x1, y1, x2, y2, key, bend = Math.min(48, (x2 - x1) / 2)) {
-      paths.push(`<path data-motion-edge="${e(key)}" d="M${x1} ${y1} C${x1 + bend} ${y1},${x2 - bend} ${y2},${x2} ${y2}"/>`);
+    const bandGap = 72;
+    let bandStart = narrow ? 104 : 65, bandBottom = bandStart, nextColumnX = 0; // the phone's tabs lie over the top of the canvas
+    // `urgent`: the way from the case down to something late or with an open problem.
+    function connect(x1, y1, x2, y2, key, bend = Math.min(48, (x2 - x1) / 2), urgent = false) {
+      paths[urgent ? "push" : "unshift"](`<path data-motion-edge="${e(key)}" data-path-project="${e(key.split("/")[0])}"${urgent ? ' class="is-urgent"' : ""} d="M${x1} ${y1} C${x1 + bend} ${y1},${x2 - bend} ${y2},${x2} ${y2}"/>`);
     }
     // Each visible subtree exposes one exit, on the same axis as its heading.
     // Route from the middle outward so a returning curve clears the subtrees inside it.
@@ -529,29 +533,30 @@
       route(branches.filter(branch => branch.y > y));
       return joinX;
     }
-    function visibleBranches(data, siblings, parentId) {
+    function visibleBranches(project, data, siblings, parentId) {
       const limit = visibleCounts.get(parentId) || 4;
+      const urgentIn = tasks => tasks.some(task => [task, ...liveBelow(data, task.id)].some(item => status.of(project, item)[0]?.tier === "urgent"));
       const branches = siblings.slice(0, limit).map(task => {
         const kids = liveKids(data, task.id);
-        const shown = kids.length && expanded.has(task.id) ? visibleBranches(data, kids, task.id) : [];
+        const shown = kids.length && expanded.has(task.id) ? visibleBranches(project, data, kids, task.id) : [];
         const rows = shown.reduce((sum, branch) => sum + branch.rows, 0) || 1;
-        return {task, childCount:kids.length, shown, rows};
+        return {task, childCount:kids.length, shown, rows, urgent:urgentIn([task])};
       });
-      if (siblings.length > limit) branches.push({parentId, remaining:siblings.length - limit, rows:1});
+      if (siblings.length > limit) branches.push({parentId, remaining:siblings.length - limit, rows:1, hidden:siblings.slice(limit), urgent:urgentIn(siblings.slice(limit))});
       return branches;
     }
     function layoutTask(project, branch, x, width, dated) {
-      if (branch.remaining) return moreNode(branch.parentId, branch.remaining, x, width, project.id);
+      if (branch.remaining) return moreNode(branch, x, width, project);
       const {task, childCount, shown} = branch;
       const data = workspaceData[project.id];
-      const top = cursor;
+      const top = cursor, nodeIndex = nodes.length;
       let y, exitX = x + width;
       if (shown.length) {
         const childX = exitX + (narrow ? 28 : 62);
         const childWidth = nodeWidth - (narrow ? 12 : 26);
         const laid = shown.map(child => layoutTask(project, child, childX, childWidth, dated));
         y = (laid[0].y + laid.at(-1).y) / 2;
-        laid.forEach(child => connect(exitX, y, child.x, child.y, `${project.id}/${task.id}/${child.key}`));
+        laid.forEach(child => connect(exitX, y, child.x, child.y, `${project.id}/${task.id}/${child.key}`, undefined, child.urgent));
         exitX = dated && laid.length > 1
           ? joinBranches(laid, y, `${project.id}/join/${task.id}/`, narrow ? 36 : 60)
           : laid.reduce((max, child) => Math.max(max, child.exitX), exitX);
@@ -559,26 +564,33 @@
         y = cursor + row / 2;
         cursor += row;
       }
-      const s = summary(data, task);
-      const alert = s.issues.length ? s.issues.length + " 個待解決問題" : s.revise.length ? s.revise.length + " 項待修改或補件" : s.waiting.length ? s.waiting.length + " 項跟進中" : "";
-      const info = [workMeta(task, data), alert].filter(Boolean).join(" · ");
-      nodes.push(`<article data-motion-key="work/${e(task.id)}" class="d-map-node ${task.status === "doing" ? "is-active" : ""}" style="--work-node-width:${width}px;left:${x}px;top:${y}px;--project-color:${project.color}" data-map-project="${e(project.id)}" data-has-issues="${Boolean(s.issues.length)}">
-        <button type="button" class="d-map-open" data-delivery-action="open" data-project="${e(project.id)}" data-work="${e(task.id)}">${badge(task)}<strong>${e(task.title)}</strong>${info ? `<small>${e(info)}</small>` : ""}</button>
+      const mark = mapNodeStatus(status, project, task, childCount > 0 && !expanded.has(task.id));
+      const late = mark.own[0]?.kind === "late";
+      // The mark names one thing; whatever else is true of this task goes to the detail line.
+      const others = mark.own.slice(mark.summed ? 0 : 1).map(item => item.text);
+      const delivered = data.lifecycle === "completed" ? data.issues.filter(issue => issue.status === "open" && issue.taskId === task.id).length : 0;
+      const info = [mark.summed && others.length ? "這項：" + others.join("、") : others.join(" · "), delivered && delivered + " 個待解決問題", workMeta(task, data, {calendar:late && dueInfo(task).overdue})].filter(Boolean).join(" · ");
+      const word = statusName(task.status);
+      const spoken = [task.title, mark.text && (mark.summed ? "含底下的任務：" : "") + mark.text, word, info].filter(Boolean).join("，");
+      // Before its sub-tasks, so Tab walks the map from a task down to what is under it.
+      nodes.splice(nodeIndex, 0, `<article data-motion-key="work/${e(task.id)}" class="d-map-node" data-tier="${mark.tier}" style="--work-node-width:${width}px;left:${x}px;top:${y}px;--project-color:${project.color}" data-map-project="${e(project.id)}" data-has-issues="${mark.own.some(item => item.kind === "issue")}">
+        <button type="button" class="d-map-open" data-delivery-action="open" data-project="${e(project.id)}" data-work="${e(task.id)}" title="${e([task.title, mark.text].filter(Boolean).join("｜"))}" aria-label="${e(spoken)}">${mapMark(mark.tier, mark.text || word)}<strong>${e(task.title)}</strong>${info ? `<small>${e(info)}</small>` : ""}</button>
         ${childCount ? action(`${expanded.has(task.id) ? "−" : "+"} ${childCount}`, "expand", task.id, `aria-expanded="${expanded.has(task.id)}" aria-label="展開或收合 ${e(task.title)} 的子任務"`) : ""}
       </article>`);
-      return {x, y, exitX, top, bottom:cursor, key:task.id};
+      return {x, y, exitX, top, bottom:cursor, key:task.id, urgent:branch.urgent};
     }
-    function moreNode(id, count, x, width, projectId) {
+    function moreNode({parentId:id, remaining:count, hidden, urgent}, x, width, project) {
       const top = cursor, y = cursor + row / 2; cursor += row;
-      nodes.push(`<div data-motion-key="more/${e(id)}" class="d-map-more" style="--work-node-width:${width}px;left:${x}px;top:${y - 22}px">${action(`再顯示 ${Math.min(4, count)} 項 · 尚有 ${count} 項`, "more", id, `data-project="${e(projectId)}"`)}</div>`);
-      return {x, y, exitX:x + width, top, bottom:cursor, key:`more/${id}`};
+      const data = workspaceData[project.id], list = status.total(project, hidden.flatMap(task => [task, ...liveBelow(data, task.id)]));
+      nodes.push(`<div data-motion-key="more/${e(id)}" class="d-map-more" data-map-project="${e(project.id)}" data-tier="${list[0]?.tier || "normal"}" style="--work-node-width:${width}px;left:${x}px;top:${y}px">${action(`<span>再顯示 ${Math.min(4, count)} 項 · 尚有 ${count} 項</span>${list.length ? mapMark(list[0].tier, mapSummary(list)) : ""}`, "more", id, `data-project="${e(project.id)}"`)}</div>`);
+      return {x, y, exitX:x + width, top, bottom:cursor, key:`more/${id}`, urgent};
     }
     for (const [projectIndex, project] of projects.entries()) {
       projectX = projectIndex % columns === 0 ? 0 : nextColumnX;
       const data = workspaceData[project.id]; normalize(data);
       const goalIndex = nodes.length;
       const roots = liveKids(data, "");
-      const branches = visibleBranches(data, roots, project.id);
+      const branches = visibleBranches(project, data, roots, project.id);
       // Let a branch grow around its current position using the space between rows first.
       const extraRows = branches.reduce((sum, branch) => sum + branch.rows - 1, 0);
       cursor = bandStart - Math.min(bandGap - 8, extraRows * row / 2);
@@ -591,23 +603,25 @@
       if (!laid.length) cursor += row;
       projectY.set(project.id, y);
       const goalX = projectX + inset;
-      laid.forEach(child => connect(goalX + nodeWidth, y, child.x, child.y, `${project.id}/goal/${child.key}`));
+      laid.forEach(child => connect(goalX + goalWidth, y, child.x, child.y, `${project.id}/goal/${child.key}`, undefined, child.urgent));
+      const goalMark = mapGoalStatus(status, project);
       const s = summary(data);
-      let projectRight = laid.reduce((right, branch) => Math.max(right, branch.exitX), goalX + nodeWidth);
+      let projectRight = laid.reduce((right, branch) => Math.max(right, branch.exitX), goalX + goalWidth);
       if (deliveryDate) {
         const edgeKey = project.id + "/delivery/";
         const joinX = laid.length ? joinBranches(laid, y, edgeKey, mergeGap) : projectRight;
         const dateX = joinX + tail + (laid.length ? 0 : mergeGap);
         connect(joinX, y, dateX, y, edgeKey + "finish");
-        nodes.push(`<button type="button" class="d-delivery-end" style="left:${dateX}px;top:${y}px" data-motion-key="delivery/${e(project.id)}" data-map-project="${e(project.id)}" data-has-issues="${Boolean(s.issues.length)}" data-delivery-action="show-delivery" data-project="${e(project.id)}" data-delivery-date="${e(deliveryDate)}" aria-label="${e(project.name)}，${label} ${e(delivered ? dayLabel(deliveryDate) : dueLabel(deliveryDate, data.deadlineTime))}，開啟案件時間軸"><i class="chron-mark ${delivered ? "actual" : "plan"}" aria-hidden="true"></i><span>${label}<time datetime="${e(deliveryDate)}">${e(delivered ? dayLabel(deliveryDate) : dueLabel(deliveryDate, data.deadlineTime))}</time></span></button>`);
+        nodes.push(`<button type="button" class="d-delivery-end" data-tier="${delivered ? "normal" : goalMark.deadline}" style="left:${dateX}px;top:${y}px" data-motion-key="delivery/${e(project.id)}" data-map-project="${e(project.id)}" data-has-issues="${Boolean(s.issues.length)}" data-delivery-action="show-delivery" data-project="${e(project.id)}" data-delivery-date="${e(deliveryDate)}" aria-label="${e(project.name)}，${label} ${e(delivered ? dayLabel(deliveryDate) : dueLabel(deliveryDate, data.deadlineTime))}，開啟案件時間軸"><i class="chron-mark ${delivered ? "actual" : "plan"}" aria-hidden="true"></i><span>${label}<time datetime="${e(deliveryDate)}">${e(delivered ? dayLabel(deliveryDate) : dueLabel(deliveryDate, data.deadlineTime))}</time></span></button>`);
         projectRight = dateX + dateWidth;
       }
       rightEdge = Math.max(rightEdge, projectRight);
       const goal = data.goal.title || project.name;
       const required = progress(data);
-      const progressText = required.total ? " · " + required.label : "";
-      nodes.splice(goalIndex, 0, `<article data-motion-key="goal/${e(project.id)}" class="d-map-goal" style="left:${goalX}px;top:${y}px;--project-color:${project.color}" data-map-project="${e(project.id)}" data-has-issues="${Boolean(s.issues.length)}">
-        <button type="button" data-open-project="${e(project.id)}"><small>${goal === project.name ? "交付目標" : e(project.name) + " · 交付目標"}</small><strong>${e(goal)}</strong><span>${e(getProjectSnapshot(project).state)}${progressText}</span></button>
+      const state = getProjectSnapshot(project).state;
+      const facts = [goalMark.text ? "" : state, required.total ? required.label : ""].filter(Boolean).join(" · ") || state;
+      nodes.splice(goalIndex, 0, `<article data-motion-key="goal/${e(project.id)}" class="d-map-goal" data-tier="${goalMark.tier}" style="--work-node-width:${goalWidth}px;left:${goalX}px;top:${y}px;--project-color:${project.color}" data-map-project="${e(project.id)}" data-has-issues="${Boolean(s.issues.length)}">
+        <button type="button" data-open-project="${e(project.id)}" title="${e([goal, goalMark.text].filter(Boolean).join("｜"))}" aria-label="${e([goal === project.name ? "交付目標" : project.name + "，交付目標", goal, goalMark.text, facts].filter(Boolean).join("，"))}"><small>${goal === project.name ? "交付目標" : e(project.name)}</small><strong>${e(goal)}</strong>${goalMark.text ? mapMark(goalMark.tier, goalMark.text) : ""}<span class="d-map-facts">${e(facts)}</span></button>
       </article>`);
       // A wide case only displaces its neighbor in this row.
       nextColumnX = Math.max(columnWidth, projectRight + padding);
@@ -628,7 +642,29 @@
     mapStage.querySelectorAll("[data-map-project]").forEach(node => {
       node.classList.toggle("is-muted", Boolean(uiState.focusProjectId && uiState.focusProjectId !== node.dataset.mapProject));
     });
+    mapStage.querySelectorAll("[data-path-project]").forEach(path => path.classList.toggle("is-muted", Boolean(uiState.focusProjectId && uiState.focusProjectId !== path.dataset.pathProject)));
   };
+  // 只看要注意的: the calm nodes step back further. Nothing is hidden and nothing moves.
+  document.addEventListener("click", event => {
+    const button = event.target.closest('[data-action="map-alerts"]');
+    if (!button) return;
+    const on = mapStage.classList.toggle("alerts-only");
+    document.querySelectorAll('[data-action="map-alerts"]').forEach(item => item.setAttribute("aria-pressed", String(on)));
+  });
+  // Tab can reach a node outside the canvas. The browser would scroll the clipped canvas to it, and the pointer would then be off by that much: pan there instead.
+  mapViewport.addEventListener("scroll", () => { mapViewport.scrollLeft = mapViewport.scrollTop = 0; });
+  let tabbing = false;
+  document.addEventListener("keydown", event => { tabbing = event.key === "Tab"; }, true);
+  document.addEventListener("pointerdown", () => { tabbing = false; }, true);
+  mapStage.addEventListener("focusin", event => {
+    if (!tabbing) return;
+    mapViewport.scrollLeft = mapViewport.scrollTop = 0;
+    const box = event.target.getBoundingClientRect(), view = mapViewport.getBoundingClientRect(), edge = 24, k = appLayoutScale();
+    const shift = (from, to, low, high) => from < low ? low - from : to > high ? Math.max(low - from, high - to) : 0;
+    const dx = shift(box.left, box.right, view.left + edge, view.right - edge), dy = shift(box.top, box.bottom, view.top + (phoneLayout.matches ? 64 : edge), view.bottom - edge);
+    if (!dx && !dy) return;
+    uiState.x += dx / k; uiState.y += dy / k; applyTransform();
+  });
   const oldAim = aimMap;
   aimMap = function() {
     oldAim();
@@ -639,6 +675,9 @@
       const end = mapStage.querySelector(`.d-delivery-end[data-map-project="${CSS.escape(projectId)}"]`);
       const center = end ? (end.offsetLeft + end.offsetWidth - goal.offsetLeft) / 2 :
         workspaceData[projectId].tasks.length ? 320 : goal.offsetWidth / 2;
+      // A case wider than the screen is brought in as a whole, as far as the smallest zoom goes.
+      const fits = Math.max(.55, (mapViewport.clientWidth - 24) / (center * 2));
+      if (uiState.scale > fits) { uiState.scale = fits; uiState.y = mapViewport.clientHeight / 2 - topologyLayout.projectY.get(projectId) * fits; }
       uiState.x = mapViewport.clientWidth / 2 - (parseFloat(goal.style.left) + center) * uiState.scale;
       applyTransform();
     }
@@ -965,17 +1004,19 @@
   let rowMenu = null; // { trigger, id, host } while one is open
   const visibleButton = selector => [...document.querySelectorAll(selector)].find(button => button.getClientRects().length);
   const menuButtonOf = id => visibleButton(`[data-delivery-action="row-menu"][data-work="${CSS.escape(id)}"]`);
+  const mapNodeOf = id => id && visibleButton(`.d-map-open[data-work="${CSS.escape(id)}"]`);
   // A list redrawn under the menu takes its button with it: the menu goes too, never left hanging beside another row.
   const rowMenuWatch = new MutationObserver(() => {
     if (rowMenu && !(rowMenu.trigger.isConnected && rowMenu.trigger.getClientRects().length)) closeRowMenu(rowMenu.host.contains(document.activeElement));
   });
+  const rowMenuHTML = (projectId, task, items) => `<div id="d-row-menu" role="menu" aria-label="「${e(task.title)}」的操作">${items.map(item => `${item.last ? '<div role="separator"></div>' : ""}<button type="button" role="menuitem" tabindex="-1" class="d-row-item${item.danger ? " is-danger" : ""}" data-delivery-action="${item.name}" data-project="${e(projectId)}" data-work="${e(item.work || task.id)}"${item.item ? ` data-item="${e(item.item)}"` : ""}><span>${item.label}</span>${item.hint ? `<small>${item.hint}</small>` : ""}</button>`).join("")}</div>`;
   function openRowMenu(trigger, projectId, task) {
     const again = rowMenu?.trigger === trigger;
     closeRowMenu(again);
     if (again || !task) return;
     const items = rowActions(workspaceData[projectId], task);
     if (!items.length) return;
-    const list = `<div id="d-row-menu" role="menu" aria-label="「${e(task.title)}」的操作">${items.map(item => `${item.last ? '<div role="separator"></div>' : ""}<button type="button" role="menuitem" tabindex="-1" class="d-row-item${item.danger ? " is-danger" : ""}" data-delivery-action="${item.name}" data-project="${e(projectId)}" data-work="${e(item.work || task.id)}"${item.item ? ` data-item="${e(item.item)}"` : ""}><span>${item.label}</span>${item.hint ? `<small>${item.hint}</small>` : ""}</button>`).join("")}</div>`;
+    const list = rowMenuHTML(projectId, task, items);
     const sheet = phoneLayout.matches, host = sheet ? rowSheet : rowPop;
     rowMenu = { trigger, id: task.id, parentId: task.parentId, host };
     trigger.setAttribute("aria-expanded", "true"); trigger.setAttribute("aria-controls", "d-row-menu");
@@ -987,16 +1028,53 @@
     rowMenuWatch.observe(workspace, { childList: true, subtree: true });
     host.querySelector('[role="menuitem"]').focus({ preventScroll: true });
   }
+  // ---- Phone: a tap on a map node opens this sheet first, so the map is not lost. Same sheet as 「⋯」; its second button turns it into that very menu.
+  const factRow = (name, value) => value ? `<div><dt>${name}</dt><dd>${e(value)}</dd></div>` : "";
+  function openMapSheet(trigger, projectId, task) {
+    const project = getProject(projectId), data = workspaceData[projectId];
+    if (!project || !data) return;
+    closeRowMenu(false);
+    const reader = mapStatusReader(), name = task ? task.title : data.goal.title || project.name;
+    let marks, facts, buttons;
+    if (task) {
+      const mark = mapNodeStatus(reader, project, task, true), due = normalizeDateValue(task.due), person = assignmentOf(task);
+      marks = mark.own.map(item => mapMark(item.tier, item.text)).join("") + (mark.below.length ? mapMark(mark.below[0].tier, "底下：" + mark.below.map(item => item.text).join(" · ")) : "");
+      facts = factRow("案件", project.name) + factRow("狀態", statusName(task.status)) + factRow("期限", due ? getDueMeta(due, task.dueTime, task.status === "done").both : "未排定") +
+        factRow("負責人", person && person.state !== "cancelled" && person.person || "我") + factRow("聯絡窗口", task.owner);
+      buttons = `<button type="button" class="primary-action" data-delivery-action="open" data-project="${e(projectId)}" data-work="${e(task.id)}">開啟任務</button>` +
+        (rowActions(data, task).length ? `<button type="button" class="d-action" data-sheet-more aria-haspopup="menu">⋯ 更多操作</button>` : "");
+    } else {
+      const mark = mapGoalStatus(reader, project), focused = uiState.focusProjectId === projectId;
+      marks = mark.text ? mapMark(mark.tier, mark.full) : "";
+      facts = (name === project.name ? "" : factRow("案件", project.name)) + factRow("狀態", getProjectSnapshot(project).state) + factRow("預計交付", getProjectSnapshot(project).deadline.both) + factRow("進度", progress(data).total ? progress(data).label : "");
+      buttons = `<button type="button" class="primary-action" data-open-project="${e(projectId)}">開啟案件</button><button type="button" class="d-action" ${focused ? 'data-action="clear-focus"' : `data-focus-project="${e(projectId)}"`}>${focused ? "顯示全部案件" : "只看這個案件"}</button>`;
+    }
+    rowMenu = { trigger, id: task?.id || "", parentId: task?.parentId, host: rowSheet, projectId };
+    rowPop.innerHTML = "";
+    rowSheet.innerHTML = `<header><h2 id="d-row-sheet-title" tabindex="-1">${e(name)}</h2><button type="button" data-row-close>關閉</button></header><div class="d-map-sheet">${marks ? `<div class="d-map-sheet-marks">${marks}</div>` : ""}<dl>${facts}</dl><div class="d-map-sheet-actions">${buttons}</div></div>`;
+    rowSheet.showModal();
+    rowMenuWatch.observe(workspace, { childList: true, subtree: true });
+    rowSheet.querySelector("h2").focus({ preventScroll: true });
+  }
+  // On the map itself, so a tap that was really a drag or a pinch has already been stopped by the canvas.
+  mapStage.addEventListener("click", event => {
+    const node = phoneLayout.matches && event.target.closest(".d-map-open, .d-map-goal [data-open-project]");
+    if (!node || !node.getClientRects().length) return; // only while the map is what is on the screen
+    event.stopPropagation();
+    const projectId = node.dataset.project || node.dataset.openProject;
+    openMapSheet(node, projectId, node.dataset.work ? workspaceData[projectId]?.tasks.find(task => task.id === node.dataset.work) : null);
+  });
   function closeRowMenu(giveFocusBack = true) {
     if (!rowMenu) return;
     const { trigger, id, host } = rowMenu;
     rowMenu = null; rowMenuWatch.disconnect();
-    trigger.setAttribute("aria-expanded", "false"); trigger.removeAttribute("aria-controls");
+    if (trigger.hasAttribute("aria-expanded")) trigger.setAttribute("aria-expanded", "false");
+    trigger.removeAttribute("aria-controls");
     if (host === rowSheet) {
       if (host.open) host.close();
       setTimeout(() => { if (!host.open) host.innerHTML = ""; }, 200); // after the closing fade
     } else { host.hidden = true; host.innerHTML = ""; }
-    if (giveFocusBack) (trigger.isConnected ? trigger : menuButtonOf(id))?.focus({ preventScroll: true });
+    if (giveFocusBack) (trigger.isConnected ? trigger : menuButtonOf(id) || mapNodeOf(id))?.focus({ preventScroll: true });
   }
   // Fixed to the window, so no scrolling container can cut it off; below the button, or above when there is no room.
   function placeRowMenu() {
@@ -1028,13 +1106,19 @@
   for (const host of [rowPop, rowSheet]) {
     host.addEventListener("click", event => {
       if (event.target === rowSheet || event.target.closest("[data-row-close]")) return closeRowMenu();
+      if (rowMenu && event.target.closest("[data-sheet-more]")) {
+        const { projectId, id } = rowMenu, task = workspaceData[projectId].tasks.find(item => item.id === id);
+        rowSheet.querySelector(".d-map-sheet").outerHTML = rowMenuHTML(projectId, task, rowActions(workspaceData[projectId], task));
+        return rowSheet.querySelector('[role="menuitem"]').focus({ preventScroll: true });
+      }
+      if (event.target.closest(".d-map-sheet-actions button")) return closeRowMenu(false);
       if (!event.target.closest('[role="menuitem"]') || !rowMenu) return;
       const { id, parentId } = rowMenu;
       closeRowMenu(); // first, so a form that opens now hands the focus back to 「⋯」
       // An action that redraws the list at once (移除、恢復) replaces the button: stay on the row, or on the one above it.
       setTimeout(() => {
         if (document.activeElement !== document.body || document.querySelector("dialog[open]")) return;
-        (menuButtonOf(id) || parentId && (menuButtonOf(parentId) || visibleButton(`[data-delivery-action="sub"][data-work="${CSS.escape(parentId)}"]`)))?.focus({ preventScroll: true });
+        (menuButtonOf(id) || mapNodeOf(id) || mapNodeOf(parentId) || parentId && (menuButtonOf(parentId) || visibleButton(`[data-delivery-action="sub"][data-work="${CSS.escape(parentId)}"]`)))?.focus({ preventScroll: true });
       });
     });
     host.addEventListener("keydown", event => {
@@ -1096,7 +1180,7 @@
   dialog.addEventListener("cancel", event => { if (submitting) event.preventDefault(); });
   dialog.addEventListener("close", () => {
     // Saving redraws the rows: the 「⋯」 the form was opened from is then a new button of the same task.
-    const back = returnFocus?.isConnected ? returnFocus : returnFocus?.dataset.deliveryAction === "row-menu" ? menuButtonOf(returnFocus.dataset.work) : null;
+    const back = returnFocus?.isConnected ? returnFocus : returnFocus?.dataset.deliveryAction === "row-menu" ? menuButtonOf(returnFocus.dataset.work) : returnFocus?.matches(".d-map-open") ? mapNodeOf(returnFocus.dataset.work) : null;
     back?.focus({preventScroll:true});
   });
   dialog.addEventListener("submit", event => {
@@ -1564,7 +1648,7 @@
           const row = `<button type="button" class="d-home-row" data-delivery-action="${route}" ${target}>${tagHTML([info.label.text, info.label.tone])}<span class="d-home-text"><strong>${e(title)}</strong><small>${e(context)}</small></span><span class="d-home-action">${e(cta)}</span></button>`;
           const followButton = secondary ? `<button type="button" class="d-home-follow" data-delivery-action="home-follow" ${target}>${secondary}</button>` : "";
           group.push({day:day || (opts.needsMe ? today : ""), plain:Boolean(opts.plain), urgent:info.urgent, overdue:info.overdue, today:info.today, days:info.days, needsMe:Boolean(opts.needsMe), check:Boolean(opts.check) || opts.kind === "待核對", key:(extra.match(/data-item="([^"]*)"/) || [])[1] || "", dueAt:info.dueAt, projectId:project.id, taskId:task.id,
-            requestId:opts.requestId || "", kind:opts.kind || "", label:info.label, heading:title, note:context, attTitle:opts.attTitle || title, attContext:[where(opts.attTitle || title), detail].filter(Boolean).join(" / "),
+            requestId:opts.requestId || "", who:opts.who || "", step:route === "home-step", kind:opts.kind || "", label:info.label, heading:title, note:context, attTitle:opts.attTitle || title, attContext:[where(opts.attTitle || title), detail].filter(Boolean).join(" / "),
             html:`<div class="d-home-entry${opts.plain ? " d-home-quiet" : ""}">${row}${followButton}</div>`});
         };
         for (const req of requests) for (const brief of requestBriefs(data, req, today)) {
@@ -1574,7 +1658,7 @@
             (brief.rowId ? ' data-row="' + e(brief.rowId) + '"' : "");
           const needsMe = requestWaitsOnMe(req, brief);
           add(brief.waiting ? following : mine, brief.title, brief.day, brief.route, brief.cta, brief.detail, target, brief.secondary,
-            {late:brief.late, received:brief.route === "home-check", fromRequest:true, needsMe, requestId:req.id, attTitle:req.title, kind:needsMe && brief.check ? "待核對" : requestName(req)});
+            {late:brief.late, who:brief.contact, received:brief.route === "home-check", fromRequest:true, needsMe, requestId:req.id, attTitle:req.title, kind:needsMe && brief.check ? "待核對" : requestName(req)});
         }
         if (openSteps.length) {
           // A plain step with no date of its own is held to its task's date, so it is tiered by that date and not dropped to 「其他任務」.
@@ -1593,7 +1677,7 @@
             const target = `data-project="${e(project.id)}" data-work="${e(task.id)}"`;
             const context = [project.name, where(first.title + "等"), dayText(first), reopened].filter(Boolean).join(" · ");
             const sub = opened ? `<div class="d-home-substeps">${ordered.map(({step}) => `<button type="button" class="d-home-row d-home-sub" data-delivery-action="home-step" ${target} data-item="${e(step.id)}"><strong>${e(step.title)}</strong><small>${e(dayText(step))}</small><span class="d-home-action">標記完成</span></button>`).join("")}</div>` : "";
-            mine.push({day:day || "", plain:!day, urgent:info.urgent, overdue:info.overdue, today:info.today, days:info.days, check:false, key:first.id, dueAt:info.dueAt, projectId:project.id, taskId:task.id, requestId:"", kind:"期限", label:info.label,
+            mine.push({day:day || "", plain:!day, urgent:info.urgent, overdue:info.overdue, today:info.today, days:info.days, check:false, key:first.id, dueAt:info.dueAt, projectId:project.id, taskId:task.id, requestId:"", step:true, kind:"期限", label:info.label,
               heading:first.title + "等 " + openSteps.length + " 項", note:context, attTitle:first.title + "等 " + openSteps.length + " 項", attContext:[where(first.title + "等"), dayText(first)].filter(Boolean).join(" / "),
               html:`<div class="d-home-group${day ? "" : " d-home-quiet"}"><div class="d-home-entry"><button type="button" class="d-home-row" data-delivery-action="home-step" ${target} data-item="${e(first.id)}">${tagHTML([info.label.text, info.label.tone])}<span class="d-home-text"><strong>${e(first.title)}等 ${openSteps.length} 項</strong><small>${e(context)}</small></span><span class="d-home-action">完成第一項</span></button><button type="button" class="d-home-follow" data-delivery-action="home-steps" ${target} aria-expanded="${opened}">${opened ? "收合 ▴" : "展開 ▾"}</button></div>${sub}</div>`});
           }
@@ -1608,7 +1692,7 @@
           const review = task.reviewRounds.findLast(round => round.state === "waiting") || task.review;
           const mineToReview = review?.person === "我";
           if (review?.person && !mineToReview) contacts.add(review.person);
-          add(mineToReview ? mine : following, mineToReview ? "任務已交回，請核對結果。" : "任務已交回，" + (review?.person ? "等" + review.person + "確認。" : "確認人未指定。"), review?.expectedDate, "open", "開啟任務", review?.expectedDate && "預計回覆 " + dayLabel(review.expectedDate), "", "", {needsMe:mineToReview, kind:"待核對"});
+          add(mineToReview ? mine : following, mineToReview ? "任務已交回，請核對結果。" : "任務已交回，" + (review?.person ? "等" + review.person + "確認。" : "確認人未指定。"), review?.expectedDate, "open", "開啟任務", review?.expectedDate && "預計回覆 " + dayLabel(review.expectedDate), "", "", {needsMe:mineToReview, who:mineToReview ? "" : review?.person, kind:"待核對"});
         }
         // The task's own date and what it says stay on home even when it has steps or sub-tasks open under it.
         if ((!assignment || assignment.state === "cancelled") && !requests.length && (!(openSteps.length || waitingOnChildren) || ownDue)) {
@@ -1684,6 +1768,84 @@
       .flatMap(project => workspaceData[project.id].issues.filter(issue => issue.status === "open").map(issue => ({ project, issue })));
   }
   const openIssueCount = projectId => openIssues(projectId).length;
+  // Not part of 問題 N: problems still open in cases already delivered. The 待解決問題 panel mentions them in one line at the end.
+  function deliveredIssues(projectId = "") {
+    return getPortfolioProjects().filter(project => (!projectId || project.id === projectId) && workspaceData[project.id].lifecycle === "completed")
+      .flatMap(project => workspaceData[project.id].issues.filter(issue => issue.status === "open").map(issue => ({ project, issue })));
+  }
+
+  // ---- 拓樸圖 node status. Nothing is judged here: lateness and 今天 are dueInfo's, what waits on me or on someone else are the rows of home
+  // (todayRows, worded by rowLabel), problems are openIssues. This only sorts them, most important first, and adds them up for what is folded away.
+  const mapKinds = { // kind: [tier, word when counted]; the order is the order of importance
+    late: ["urgent", "逾期"], issue: ["urgent", "問題"], today: ["attention", "今天"], check: ["attention", "核對"],
+    confirm: ["attention", "確認完成"], supply: ["attention", "補件"], waiting: ["waiting", "等對方"]
+  };
+  const kindOfAction = { 核對: "check", 確認完成: "confirm", 補件: "supply" };
+  const mapStatus = (kind, text, count = 1) => ({ kind, tier: mapKinds[kind][0], text, count });
+  function mapStatusReader() {
+    const { mine, following } = todayRows(), rowsOf = new Map(), issuesOf = new Map(), own = new Map();
+    const push = (map, key, value) => (map.get(key) || map.set(key, []).get(key)).push(value);
+    for (const row of mine) if (!row.caseLevel && !row.step) push(rowsOf, row.projectId + "/" + row.taskId, { ...row, mine: true });
+    for (const row of following) push(rowsOf, row.projectId + "/" + row.taskId, row);
+    for (const { project, issue } of openIssues()) push(issuesOf, project.id, issue);
+    // Everything true of this one task. A plain step has no row of its own: its date speaks for it.
+    // The row's label decides, not its date: the day something came back is no deadline (用語表「收件日」不是期限).
+    function of(project, task) {
+      const key = project.id + "/" + task.id;
+      if (own.has(key)) return own.get(key);
+      const list = [], rows = rowsOf.get(key) || [], due = dueInfo(task);
+      if (workspaceData[project.id].lifecycle !== "completed") {
+        const late = [due.overdue && { days: due.days, text: due.short }, ...rows.filter(row => row.label.tone === "is-overdue").map(row => ({ days: row.days, text: row.label.text }))]
+          .filter(Boolean).sort((a, b) => a.days - b.days)[0];
+        const problems = (issuesOf.get(project.id) || []).filter(issue => issue.taskId === task.id).length;
+        if (late) list.push(mapStatus("late", late.text));
+        if (problems) list.push(mapStatus("issue", "問題 " + problems, problems));
+        if (due.state === "today" || rows.some(row => row.mine && row.label.tone === "is-today")) list.push(mapStatus("today", "今天"));
+        const asked = new Set(rows.filter(row => row.mine).map(row => kindOfAction[row.label.action]));
+        for (const kind of ["check", "confirm", "supply"]) if (asked.has(kind)) list.push(mapStatus(kind, mapKinds[kind][1]));
+        const waits = rows.filter(row => !row.mine);
+        if (waits.length) list.push(mapStatus("waiting", "等" + ([...new Set(waits.map(row => row.who).filter(Boolean))].join("、") || "對方")));
+      }
+      own.set(key, list);
+      return list;
+    }
+    // Added up: each task once, under its most important status; problems by their own number, so a case adds up to its 問題 N.
+    function total(project, tasks, looseIssues = 0) {
+      const counts = new Map(), add = (kind, n) => n && counts.set(kind, (counts.get(kind) || 0) + n);
+      for (const task of tasks) {
+        const list = of(project, task);
+        add("issue", list.find(item => item.kind === "issue")?.count);
+        const first = list.find(item => item.kind !== "issue");
+        if (first) add(first.kind, 1);
+      }
+      add("issue", looseIssues);
+      return Object.keys(mapKinds).filter(kind => counts.has(kind)).map(kind => mapStatus(kind, mapKinds[kind][1] + " " + counts.get(kind), counts.get(kind)));
+    }
+    const issuesIn = project => issuesOf.get(project.id) || [];
+    return { of, total, issuesIn };
+  }
+  // At most two are named; the rest is one number.
+  function mapSummary(list) {
+    const rest = list.slice(2).reduce((sum, item) => sum + item.count, 0);
+    return [...list.slice(0, 2).map(item => item.text), rest && "另 " + rest].filter(Boolean).join(" · ");
+  }
+  // What one node says. Folded, it speaks for what is below it as well; unfolded, only for itself.
+  function mapNodeStatus(reader, project, task, folded) {
+    const data = workspaceData[project.id], own = reader.of(project, task);
+    const below = folded ? reader.total(project, liveBelow(data, task.id)) : [];
+    const list = below.length ? reader.total(project, [task, ...liveBelow(data, task.id)]) : own;
+    return { own, below, tier: list[0]?.tier || "normal", text: below.length ? mapSummary(list) : own[0]?.text || "", summed: below.length > 0 };
+  }
+  function mapGoalStatus(reader, project) {
+    const data = workspaceData[project.id], tasks = liveBelow(data, ""), ids = new Set(tasks.map(task => task.id));
+    const list = reader.total(project, tasks, reader.issuesIn(project).filter(issue => !ids.has(issue.taskId)).length);
+    const deadline = getProjectSnapshot(project).deadline;
+    if (data.lifecycle === "active" && deadline.state === "overdue") list.unshift(mapStatus("late", "案件" + deadline.short));
+    return { tier: list[0]?.tier || "normal", text: mapSummary(list), full: list.map(item => item.text).join(" · "), deadline: deadline.state === "overdue" ? "urgent" : deadline.state === "today" ? "attention" : "normal" };
+  }
+  const liveBelow = (data, id) => liveKids(data, id).flatMap(task => [task, ...liveBelow(data, task.id)]);
+  // Text, colour and shape together: ▲ urgent, ● for me to handle, ○ waiting on someone, a small dot when all is well.
+  const mapMark = (tier, text) => `<span class="d-map-mark" data-tier="${tier}"><i class="map-glyph" aria-hidden="true"></i><span>${text.includes(" · ") ? text.split(" · ").map((part, index, parts) => `<span>${e(part)}${index < parts.length - 1 ? " ·" : ""}</span>`).join(" ") : e(text)}</span></span>`;
 
   // The case an extension came from: its id is stored, and the name shown is kept in step when that case is renamed.
   const originName = data => data.origin?.name || getProject(data.origin?.projectId)?.name || "";
@@ -2558,5 +2720,5 @@
     const s = summary(data);
     return !s.incomplete.length && !s.changed;
   }
-  window.deliveryModel = { todayCount, beyondToday, openIssues, openIssueCount, subtaskHoldKey, heldProjects, mergeHeldProject, progress, deriveStatus, dueInfo, isCancelled, isRemovable, cancelImpact, cancelWork, restoreWork, removeLightStep, readyToDeliver, normalize, migrateChecklists, isLight, lightChildren, openLight, toggleLight, backupBeforeSubtaskMigration, restoreBeforeSubtaskMigration, subtaskBackupKey, children, descendants, summary, blockers, transition, hasPath, record };
+  window.deliveryModel = { todayCount, beyondToday, openIssues, openIssueCount, deliveredIssues, subtaskHoldKey, heldProjects, mergeHeldProject, progress, deriveStatus, dueInfo, isCancelled, isRemovable, cancelImpact, cancelWork, restoreWork, removeLightStep, readyToDeliver, normalize, migrateChecklists, isLight, lightChildren, openLight, toggleLight, backupBeforeSubtaskMigration, restoreBeforeSubtaskMigration, subtaskBackupKey, children, descendants, summary, blockers, transition, hasPath, record };
 })();

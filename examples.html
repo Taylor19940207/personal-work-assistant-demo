@@ -76,11 +76,14 @@
 
           <div class="map-guide">
             <div class="map-legend" aria-label="節點圖例">
-              <span>交付目標 → 主要任務 → 子任務</span>
-              <span><i class="legend-mark current"></i>進行中的任務</span>
+              <span data-tier="urgent"><i class="map-glyph"></i>緊急：逾期、問題</span>
+              <span data-tier="attention"><i class="map-glyph"></i>要處理：今天、核對、補件</span>
+              <span data-tier="waiting"><i class="map-glyph"></i>等對方</span>
+              <span data-tier="normal"><i class="map-glyph"></i>正常</span>
               <span><i class="chron-mark plan"></i>預計交付</span>
+              <button type="button" class="d-action" data-action="map-alerts" aria-pressed="false">只看要注意的</button>
             </div>
-            <p>雙指或滾輪縮放，拖曳移動畫布。點名稱開啟任務，＋ 展開子任務，點交付日期開啟案件時間軸。</p>
+            <p>滾輪縮放，拖曳移動。點名稱開啟任務，＋ 展開子任務。</p>
           </div>
         </section>
 

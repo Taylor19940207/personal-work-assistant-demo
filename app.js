@@ -481,10 +481,15 @@ function syncTopCounts() {
   if (!window.deliveryModel) return;
   const focused = uiState.focusProjectId ? getProject(uiState.focusProjectId) : null;
   const today = deliveryModel.todayCount(focused?.id), issues = deliveryModel.openIssueCount(focused?.id);
-  // Inside a case the numbers still count every case. On the phone a tag after the two buttons says so (after them, so they never move); a filter on another case than the open one is 別案, never 單案.
+  // Inside a case the numbers still count every case. On the phone a tag after the two buttons says so (after them, so they never move).
+  // When the filter is on another case than the open one, that tag gives the case's name, on every layout: 單案 would read as the open one.
   const inCase = uiState.surface === "project";
-  const scope = focused ? `<small class="count-scope">${inCase && focused.id !== uiState.projectId ? "別案" : "單案"}</small>` : "";
-  countScopeAll.hidden = !inCase || Boolean(focused);
+  const other = inCase && focused && focused.id !== uiState.projectId;
+  const scope = focused && !other ? `<small class="count-scope">單案</small>` : "";
+  countScopeAll.hidden = !inCase || Boolean(focused && !other);
+  countScopeAll.classList.toggle("is-name", Boolean(other));
+  countScopeAll.textContent = other ? focused.name : "全部案件";
+  countScopeAll.title = other ? `只算「${focused.name}」` : "";
   const paint = (button, name, total, late, spoken) => {
     const html = `<span class="count-face">${scope}<span>${name} <b>${total}</b></span>${late ? `<span class="count-late">逾期 ${late}</span>` : ""}</span>`;
     if (button.innerHTML !== html) button.innerHTML = html;
@@ -1158,6 +1163,9 @@ function applyTransform() {
   mapStage.style.setProperty("--map-x", `${uiState.x}px`);
   mapStage.style.setProperty("--map-y", `${uiState.y}px`);
   mapStage.style.setProperty("--map-scale", uiState.scale);
+  // What the node text is sized by: in steps (always rounded to the larger text), so a pinch does not lay out every card again on every frame.
+  const textScale = String(Math.floor(uiState.scale * 20 + 1e-6) / 20);
+  if (mapStage.style.getPropertyValue("--map-text-scale") !== textScale) mapStage.style.setProperty("--map-text-scale", textScale);
   const zoomLevel = uiState.scale < .68 ? "overview" : uiState.scale < .95 ? "context" : "detail";
   const zoomLabel = zoomLevel === "overview" ? "概覽" : zoomLevel === "context" ? "一般" : "細節";
   mapStage.dataset.zoomLevel = zoomLevel;
@@ -1553,15 +1561,17 @@ function todayPanelHTML() {
 function openAttentionPanel(trigger) { showCountPanel(TODAY_PANEL, todayPanelHTML(), trigger); }
 
 function issuesPanelHTML() {
-  const rows = deliveryModel.openIssues(uiState.focusProjectId);
-  return `
-    ${panelScope()}<h2 class="inspector-title">待解決問題</h2>
-    <div class="attention-summary"><strong>${rows.length}</strong><span>個待解決問題</span></div>
-    <div class="attention-list">${rows.map(({ project, issue }) => `<button class="attention-row" type="button" data-open-issues-project="${escapeHTML(project.id)}">
+  const rows = deliveryModel.openIssues(uiState.focusProjectId), delivered = deliveryModel.deliveredIssues(uiState.focusProjectId);
+  const row = ({ project, issue }) => `<button class="attention-row" type="button" data-open-issues-project="${escapeHTML(project.id)}">
         <span class="attention-kind">問題</span>
         <strong>${escapeHTML(issue.title || issue.name || "未命名問題")}</strong>
         <small>${escapeHTML(project.name)}</small>
-      </button>`).join("") || `<div class="empty-state">目前沒有待解決問題。</div>`}</div>
+      </button>`;
+  return `
+    ${panelScope()}<h2 class="inspector-title">待解決問題</h2>
+    <div class="attention-summary"><strong>${rows.length}</strong><span>個待解決問題</span></div>
+    <div class="attention-list" data-panel-section="issues">${rows.map(row).join("") || `<div class="empty-state">目前沒有待解決問題。</div>`}</div>
+    ${delivered.length ? `<details class="attention-more delivered-issues" data-panel-section="delivered"><summary>已交付案件另有 ${delivered.length} 個未解決的問題</summary><div class="attention-list">${delivered.map(row).join("")}</div></details>` : ""}
     <div class="inspector-actions"><button type="button" data-action="close-inspector">關閉</button></div>`;
 }
 function openIssuesPanel(trigger) { showCountPanel(ISSUES_PANEL, issuesPanelHTML(), trigger); }
