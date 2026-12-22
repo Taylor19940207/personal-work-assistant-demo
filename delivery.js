@@ -2324,8 +2324,13 @@
     if (move) return moveTask(move.dataset.taskMove, move.value);
     const input = event.target.closest("[data-delivery-check]"); if (!input) return;
     begin();
-    const data = workspaceData[uiState.projectId], step = data.tasks.find(item => item.id === input.dataset.deliveryCheck);
-    if (!step || (step.status === "done") === input.checked) return;
+    // The portfolio list has no single open case (uiState.projectId is null there): find the case that owns this step.
+    const stepId = input.dataset.deliveryCheck;
+    const data = workspaceData[uiState.projectId]?.tasks.some(item => item.id === stepId) ? workspaceData[uiState.projectId] : Object.values(workspaceData).find(item => item.tasks?.some(task => task.id === stepId));
+    const step = data?.tasks.find(item => item.id === stepId);
+    if (!step) return;
+    // A box that disagrees with the saved state (a stale page) is redrawn from the data, never silently ignored.
+    if ((step.status === "done") === input.checked) { document.querySelectorAll(`input[data-delivery-check="${step.id}"]`).forEach(box => { box.checked = step.status === "done"; }); return refreshProjectDataSurface(); }
     const done = input.checked;
     try { toggleLight(data, step, done); } catch (error) { input.checked = !input.checked; pendingBefore = null; return showToast(error.message); }
     const token = toggleLight.last;
