@@ -410,30 +410,43 @@
     return `清單已備妥 ${ready}/${total} 項`;
   }
   const frozenCase = data => data?.lifecycle === "archived";
+  // What 「⋯」 offers on a row: only what can be done right now, with the same conditions as the task page.
+  function rowActions(data, task) {
+    if (data?.lifecycle !== "active") return [];
+    const parent = data.tasks.find(item => item.id === task.parentId);
+    const open = { name: "open", label: "開啟任務" };
+    if (isCancelled(task)) return isCancelled(parent) ? [] : [open, { name: "restore-work", label: "恢復" }];
+    // On a cancelled task's own page everything below it is read-only as well.
+    if (uiState.surface === "project" && uiState.projectTab === "board" && isCancelled(data.tasks.find(item => item.id === uiState.focusRecordId))) return [];
+    const done = task.status === "done";
+    return [
+      { name: "sub", label: "新增子任務" }, open,
+      { name: "edit", label: "編輯任務", hint: "名稱、期限、歸屬" },
+      !done && { name: "assign", label: assignmentOf(task) ? "調整指派" : "指派" },
+      // A plain sub-task is simply removed (with an undo); anything with content is cancelled instead, and a cancelled one can be brought back.
+      isRemovable(data, task) ? { name: "remove-step", label: "移除", hint: "可復原", work: task.parentId, item: task.id, last: true }
+        : !done && { name: "cancel-work", label: "取消這項", danger: true, last: true }
+    ].filter(Boolean);
+  }
   function workRow(project, task, depth = 0) {
     const data = workspaceData[project.id];
     const kids = children(data, task.id);
     const isOpen = rowOpen(task);
     const light = isLight(data, task);
     const cancelled = isCancelled(task);
-    const editable = uiState.surface === "project" && uiState.projectId === project.id && data.lifecycle === "active";
     const lead = kids.length ? action(isOpen ? "−" : "+", "expand", task.id, `data-tree="row" aria-label="${isOpen ? "收合" : "展開"} ${e(task.title)}" aria-expanded="${isOpen}"`)
       : light ? `<label class="d-tree-check-hit"><input type="checkbox" class="d-tree-check" data-delivery-check="${e(task.id)}" data-work="${e(task.parentId)}" aria-label="完成「${e(task.title)}」" ${task.status === "done" ? "checked" : ""} ${frozenCase(data) ? "disabled" : ""}></label>`
       : `<span class="d-tree-dot" aria-hidden="true"></span>`;
     // A plain sub-task is ticked with its box, so the status tag only appears when it is something other than to-do / done.
     const tag = light && ["queue", "done"].includes(task.status) ? "" : badge(task);
-    const add = editable && !cancelled ? action("＋ 子任務", "sub", task.id, `data-project="${e(project.id)}" aria-label="在「${e(task.title)}」下新增子任務"`).replace('class="d-action"', 'class="d-action d-row-add"') : "";
-    // A plain sub-task is simply removed (with an undo); anything with content is cancelled instead, and a cancelled one can be brought back.
-    const parentWork = data.tasks.find(item => item.id === task.parentId);
-    const remove = editable && light && isRemovable(data, task) ? action("移除", "remove-step", task.parentId, `data-item="${e(task.id)}" data-project="${e(project.id)}" aria-label="移除子任務「${e(task.title)}」"`).replace('class="d-action"', 'class="d-action d-row-remove"')
-      : editable && cancelled && !isCancelled(parentWork) ? action("恢復", "restore-work", task.id, `data-project="${e(project.id)}" aria-label="恢復「${e(task.title)}」"`).replace('class="d-action"', 'class="d-action d-row-remove"')
-      : editable && !cancelled && task.status !== "done" ? action("取消這項", "cancel-work", task.id, `data-project="${e(project.id)}" aria-label="取消「${e(task.title)}」"`).replace('class="d-action"', 'class="d-action d-row-remove d-row-quiet"') : "";
+    // Everything else that can be done to the row sits behind one 「⋯」; no 「⋯」 when there is nothing to do (read-only case, a task under a cancelled one).
+    const more = rowActions(data, task).length ? action("⋯", "row-menu", task.id, `data-project="${e(project.id)}" aria-label="「${e(task.title)}」的更多操作" title="更多操作" aria-haspopup="menu" aria-expanded="false"`).replace('class="d-action"', 'class="d-action d-row-more"') : "";
     return `<div class="d-tree-item" style="--depth:${Math.min(depth, 8)}">
       <div class="d-tree-row${light ? " is-light" : ""}${cancelled ? " is-cancelled" : ""}" data-work-row="${e(task.id)}">
         ${lead}
         <button class="d-work-link" type="button" data-delivery-action="open" data-project="${e(project.id)}" data-work="${e(task.id)}"><strong>${e(task.title)}</strong><small>${e([workMeta(task, data), listProgressText(data, task), belowText(data, task)].filter(Boolean).join(" · "))}</small>${signals(data, task)}</button>
         ${tag}
-        ${add || remove ? `<span class="d-row-tools">${add}${remove}</span>` : ""}
+        ${more}
       </div>
       ${isOpen ? kids.map(item => workRow(project, item, depth + 1)).join("") : ""}
     </div>`;
@@ -831,6 +844,7 @@
     if (uiState.projectTab === "overview") projectRoomContent.innerHTML = overview(project, data);
     const tab = projectTabs.querySelector('[data-project-tab="overview"]');
     if (tab) tab.textContent = "案件總覽";
+    syncTopCounts(); // the scope tag on 今日／問題 depends on being inside a case
   };
   function workDetail(project, data, task) {
     const s = summary(data, task);
@@ -942,6 +956,97 @@
     if (data.tasks.some(task => task.requests.some(request => request.rounds.some(round => round.artifacts?.some(ref => ref.fileId === evidenceId))))) return showToast("這份文件有送出紀錄，沒有移除。請改到任務頁按「從任務移除」，當時送出的版本會保留。");
     return oldDeleteEvidence(evidenceId);
   };
+  // ---- 「⋯」 on a task row: a menu beside the button, or a bottom sheet on the phone layout (same condition as mobile.css). One at a time.
+  // The items carry data-delivery-action, so choosing one runs the very same handler a button on the page would.
+  const phoneLayout = matchMedia("(max-width: 719px), (pointer: coarse) and (max-width: 1100px)");
+  const rowPop = document.createElement("div"); rowPop.className = "d-row-pop"; rowPop.hidden = true;
+  const rowSheet = document.createElement("dialog"); rowSheet.className = "d-row-sheet"; rowSheet.setAttribute("aria-labelledby", "d-row-sheet-title");
+  document.body.append(rowPop, rowSheet);
+  let rowMenu = null; // { trigger, id, host } while one is open
+  const visibleButton = selector => [...document.querySelectorAll(selector)].find(button => button.getClientRects().length);
+  const menuButtonOf = id => visibleButton(`[data-delivery-action="row-menu"][data-work="${CSS.escape(id)}"]`);
+  // A list redrawn under the menu takes its button with it: the menu goes too, never left hanging beside another row.
+  const rowMenuWatch = new MutationObserver(() => {
+    if (rowMenu && !(rowMenu.trigger.isConnected && rowMenu.trigger.getClientRects().length)) closeRowMenu(rowMenu.host.contains(document.activeElement));
+  });
+  function openRowMenu(trigger, projectId, task) {
+    const again = rowMenu?.trigger === trigger;
+    closeRowMenu(again);
+    if (again || !task) return;
+    const items = rowActions(workspaceData[projectId], task);
+    if (!items.length) return;
+    const list = `<div id="d-row-menu" role="menu" aria-label="「${e(task.title)}」的操作">${items.map(item => `${item.last ? '<div role="separator"></div>' : ""}<button type="button" role="menuitem" tabindex="-1" class="d-row-item${item.danger ? " is-danger" : ""}" data-delivery-action="${item.name}" data-project="${e(projectId)}" data-work="${e(item.work || task.id)}"${item.item ? ` data-item="${e(item.item)}"` : ""}><span>${item.label}</span>${item.hint ? `<small>${item.hint}</small>` : ""}</button>`).join("")}</div>`;
+    const sheet = phoneLayout.matches, host = sheet ? rowSheet : rowPop;
+    rowMenu = { trigger, id: task.id, parentId: task.parentId, host };
+    trigger.setAttribute("aria-expanded", "true"); trigger.setAttribute("aria-controls", "d-row-menu");
+    rowPop.innerHTML = rowSheet.innerHTML = "";
+    if (sheet) {
+      host.innerHTML = `<header><h2 id="d-row-sheet-title">${e(task.title)}</h2><button type="button" data-row-close>關閉</button></header>${list}`;
+      host.showModal();
+    } else { host.innerHTML = list; host.hidden = false; placeRowMenu(); }
+    rowMenuWatch.observe(workspace, { childList: true, subtree: true });
+    host.querySelector('[role="menuitem"]').focus({ preventScroll: true });
+  }
+  function closeRowMenu(giveFocusBack = true) {
+    if (!rowMenu) return;
+    const { trigger, id, host } = rowMenu;
+    rowMenu = null; rowMenuWatch.disconnect();
+    trigger.setAttribute("aria-expanded", "false"); trigger.removeAttribute("aria-controls");
+    if (host === rowSheet) {
+      if (host.open) host.close();
+      setTimeout(() => { if (!host.open) host.innerHTML = ""; }, 200); // after the closing fade
+    } else { host.hidden = true; host.innerHTML = ""; }
+    if (giveFocusBack) (trigger.isConnected ? trigger : menuButtonOf(id))?.focus({ preventScroll: true });
+  }
+  // Fixed to the window, so no scrolling container can cut it off; below the button, or above when there is no room.
+  function placeRowMenu() {
+    const scale = appLayoutScale(), box = rowMenu.trigger.getBoundingClientRect(), edge = 8;
+    const width = innerWidth / scale, height = innerHeight / scale, top = box.top / scale, bottom = box.bottom / scale;
+    const below = height - bottom - edge * 2, above = top - edge * 2;
+    rowPop.style.maxHeight = "none";
+    const up = rowPop.offsetHeight > below && above > below;
+    rowPop.style.maxHeight = `${Math.max(120, up ? above : below)}px`;
+    rowPop.style.left = `${Math.max(edge, Math.min(box.right / scale, width - edge) - rowPop.offsetWidth)}px`;
+    rowPop.style.top = `${up ? top - rowPop.offsetHeight - 4 : bottom + 4}px`;
+  }
+  function followRowMenu(event) {
+    if (rowMenu?.host !== rowPop || rowPop.contains(event.target)) return;
+    const box = rowMenu.trigger.getBoundingClientRect(), area = rowMenu.trigger.closest("#project-room-content, #list-view")?.getBoundingClientRect();
+    if (area && (box.bottom < area.top || box.top > area.bottom)) closeRowMenu();
+    else placeRowMenu();
+  }
+  document.addEventListener("scroll", followRowMenu, { capture: true, passive: true });
+  window.addEventListener("resize", () => { if (rowMenu?.host === rowPop) phoneLayout.matches ? closeRowMenu() : placeRowMenu(); });
+  phoneLayout.addEventListener("change", () => closeRowMenu());
+  window.addEventListener("popstate", () => closeRowMenu(false));
+  // A click elsewhere closes the menu and still does what it was for; the keyboard goes back to 「⋯」 unless that click took it to another control.
+  document.addEventListener("click", event => {
+    if (rowMenu?.host !== rowPop || rowPop.contains(event.target) || rowMenu.trigger.contains(event.target)) return;
+    closeRowMenu(!document.activeElement?.matches("a, button:not([role=menuitem]), input, select, textarea, summary"));
+  }, true);
+  rowSheet.addEventListener("close", () => { if (rowMenu?.host === rowSheet) closeRowMenu(); });
+  for (const host of [rowPop, rowSheet]) {
+    host.addEventListener("click", event => {
+      if (event.target === rowSheet || event.target.closest("[data-row-close]")) return closeRowMenu();
+      if (!event.target.closest('[role="menuitem"]') || !rowMenu) return;
+      const { id, parentId } = rowMenu;
+      closeRowMenu(); // first, so a form that opens now hands the focus back to 「⋯」
+      // An action that redraws the list at once (移除、恢復) replaces the button: stay on the row, or on the one above it.
+      setTimeout(() => {
+        if (document.activeElement !== document.body || document.querySelector("dialog[open]")) return;
+        (menuButtonOf(id) || parentId && (menuButtonOf(parentId) || visibleButton(`[data-delivery-action="sub"][data-work="${CSS.escape(parentId)}"]`)))?.focus({ preventScroll: true });
+      });
+    });
+    host.addEventListener("keydown", event => {
+      const items = [...host.querySelectorAll('[role="menuitem"]')], at = items.indexOf(document.activeElement);
+      const next = { ArrowDown: items[at + 1] || items[0], ArrowUp: items[at - 1] || items.at(-1), Home: items[0], End: items.at(-1) }[event.key];
+      if (next) { event.preventDefault(); event.stopPropagation(); return next.focus(); }
+      if (host === rowPop && (event.key === "Escape" || event.key === "Tab")) {
+        if (event.key === "Escape") event.preventDefault();
+        event.stopPropagation(); closeRowMenu(); // Tab then moves on from 「⋯」
+      }
+    });
+  }
   const dialog = document.createElement("dialog");
   dialog.className = "d-dialog"; dialog.setAttribute("aria-labelledby", "d-dialog-title");
   document.body.append(dialog);
@@ -956,11 +1061,14 @@
     return `<label for="d-${name}">${label}<select id="d-${name}" name="${name}">${options.map(([id, text]) => `<option value="${e(id)}" ${id === value ? "selected" : ""}>${e(text)}</option>`).join("")}</select></label>`;
   }
   // After a save, show the row that was just added: bring it into view (clear of the toast and sticky bars) and mark it briefly.
+  // Rows are also added from the case list, which has no open case page.
+  const rowSurface = () => uiState.surface === "project" ? projectRoomContent : mobileOverview.hidden ? listView : mobileOverview;
   function revealNewRows(known) {
     requestAnimationFrame(() => {
-      const fresh = [...projectRoomContent.querySelectorAll("[data-work-row]")].filter(row => !known.has(row.dataset.workRow));
+      const surface = rowSurface();
+      const fresh = [...surface.querySelectorAll("[data-work-row]")].filter(row => !known.has(row.dataset.workRow));
       // A sub-task added under a folded row is named by the handler (the row that was folded renders its whole subtree as "new").
-      const row = (revealId && projectRoomContent.querySelector(`[data-work-row="${CSS.escape(revealId)}"]`)) || fresh.at(-1);
+      const row = (revealId && surface.querySelector(`[data-work-row="${CSS.escape(revealId)}"]`)) || fresh.at(-1);
       revealId = "";
       if (!row) return;
       const box = row.getBoundingClientRect();
@@ -986,12 +1094,16 @@
   }
   dialog.addEventListener("click", event => { if (!submitting && event.target.closest("[data-dialog-close]")) dialog.close(); });
   dialog.addEventListener("cancel", event => { if (submitting) event.preventDefault(); });
-  dialog.addEventListener("close", () => { if (returnFocus?.isConnected) returnFocus.focus({preventScroll:true}); });
+  dialog.addEventListener("close", () => {
+    // Saving redraws the rows: the 「⋯」 the form was opened from is then a new button of the same task.
+    const back = returnFocus?.isConnected ? returnFocus : returnFocus?.dataset.deliveryAction === "row-menu" ? menuButtonOf(returnFocus.dataset.work) : null;
+    back?.focus({preventScroll:true});
+  });
   dialog.addEventListener("submit", event => {
     event.preventDefault(); if (submitting) return;
     const values = new FormData(event.target);
     const before = window.workspaceManager?.snapshot();
-    const knownRows = new Set([...projectRoomContent.querySelectorAll("[data-work-row]")].map(row => row.dataset.workRow));
+    const knownRows = new Set([...rowSurface().querySelectorAll("[data-work-row]")].map(row => row.dataset.workRow));
     recordBatch = [];
     const settle = () => { submitting = false; dialog.querySelectorAll("button").forEach(button => { button.disabled = false; }); };
     const failure = error => { recordBatch = null; savedToast = ""; settle(); dialog.querySelector(".d-form-error").textContent = formMessage(error); };
@@ -2060,7 +2172,7 @@
     if (group && taskId) groupOpen.set(taskId + "/" + group.dataset.group, !group.open);
   });
   // A closed case (archived) and a cancelled task are read-only: whatever would change them is refused up front, with the reason.
-  const readOnlyActions = new Set(["open", "expand", "more", "work-up", "issues", "open-request", "open-milestone", "brief-jump", "home-steps", "show-delivery", "restore-work", "fold-case"]);
+  const readOnlyActions = new Set(["open", "expand", "row-menu", "more", "work-up", "issues", "open-request", "open-milestone", "brief-jump", "home-steps", "show-delivery", "restore-work", "fold-case"]);
   const changeSelectors = '[data-delivery-action], [data-doc-action], [data-delivery-check], [data-task-move], [data-workspace-action="upload-task"], [data-workspace-action="link-task"], [data-workspace-action="file-version"], [data-action="open-capture"], [data-edit-task-schedule], [data-move-task]';
   function frozenReason(target) {
     const control = target.closest?.(changeSelectors);
@@ -2079,9 +2191,10 @@
   document.addEventListener("click", event => {
     const button = event.target.closest("[data-delivery-action]");
     if (!button) return;
-    begin();
     const name = button.dataset.deliveryAction, id = button.dataset.work || "", itemId = button.dataset.item;
     const projectId = button.dataset.project || uiState.projectId;
+    if (name === "row-menu") return openRowMenu(button, projectId, workspaceData[projectId]?.tasks.find(work => work.id === id));
+    begin();
     if (name === "show-delivery") {
       openProjectRoom(projectId, "timeline");
       requestAnimationFrame(() => {
@@ -2318,7 +2431,7 @@
     if (name === "remove-step") {
       const item = data.tasks.find(step => step.id === itemId && step.parentId === task.id);
       if (!item || !isRemovable(data, item)) return showToast(hasContentMessage);
-      const token = removeLightStep(data, task, item), onItsPage = uiState.focusRecordId === item.id;
+      const token = removeLightStep(data, task, item), onItsPage = uiState.surface === "project" && uiState.focusRecordId === item.id;
       if (!commit()) return;
       if (onItsPage) openWork(projectId, task.id);
       return showToast("已移除子任務「" + item.title + "」", { label: "復原", run() {
@@ -2333,8 +2446,9 @@
         field("取消原因（選填）", "result", "", "textarea"), "確定取消這項", values => {
           const reason = textValue(values, "result"), parentWork = data.tasks.find(item => item.id === task.parentId);
           const done = cancelWork(data, task, reason);
-          savedToast = `已取消「${task.title}」${done.tasks.length ? `與底下 ${done.tasks.length} 項子任務` : ""}，可按「恢復」還原。`;
-          if (uiState.focusRecordId === task.id && parentWork) afterDialogSave = () => openWork(projectId, parentWork.id);
+          const onItsPage = uiState.surface === "project" && uiState.focusRecordId === task.id;
+          savedToast = `已取消「${task.title}」${done.tasks.length ? `與底下 ${done.tasks.length} 項子任務` : ""}，${onItsPage && !parentWork ? "可按「恢復這項」還原" : "可在「⋯」選「恢復」還原"}。`;
+          if (onItsPage && parentWork) afterDialogSave = () => openWork(projectId, parentWork.id);
         }, null, "返回"); // the confirm button already says 取消, so the way out reads 返回
 
     }

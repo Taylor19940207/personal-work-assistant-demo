@@ -36,12 +36,8 @@
 .d-tree-check-hit { flex: 0 0 32px; width: 32px; min-height: 36px; display: flex; align-items: center; justify-content: center; cursor: pointer; }
 .d-tree-check { width: 18px; height: 18px; min-height: 0; margin: 0; accent-color: var(--signal); cursor: pointer; }
 .d-tree-row.is-light:has(.d-tree-check:checked) .d-work-link strong { text-decoration: line-through; color: var(--muted); }
-.d-row-tools { flex: 0 0 auto; display: flex; align-items: center; gap: 6px; }
-.d-row-remove { flex: 0 0 auto !important; width: auto !important; min-height: 36px; padding: 4px 8px !important; font-size: 12px; white-space: nowrap; color: var(--muted); }
-.d-row-remove:hover, .d-row-remove:focus-visible { color: var(--paper); }
 /* Quiet until the row is pointed at or focused; always shown where there is no hover (touch). */
-@media (hover: hover) and (pointer: fine) { .d-tree-row.is-light .d-row-tools { opacity: 0; transition: opacity .12s; } .d-tree-row.is-light:hover .d-row-tools, .d-tree-row.is-light:focus-within .d-row-tools { opacity: 1; } }
-.d-tree-dot { flex: 0 0 32px; display: flex; justify-content: center; }
+.d-tree-dot { flex: 0 0 32px; display: flex; align-items: center; justify-content: center; }
 .d-tree-dot::before { content: ""; width: 5px; height: 5px; border-radius: 50%; background: var(--muted); }
 .d-work-link { min-width: 0; flex: 1; display: block; border: 0; padding: 0; background: transparent; text-align: left; cursor: pointer; color: var(--paper); }
 .d-work-link strong { font-size: 16px; line-height: 1.5; overflow-wrap: anywhere; }
@@ -258,7 +254,6 @@
 .d-brief-list .d-help { color:var(--muted); font-size:12px; }
 .d-brief-actions { margin:10px 0 14px; display:flex; gap:10px; flex-wrap:wrap; }
 .d-brief-actions [data-primary="true"] { background:var(--signal); color:var(--on-signal); border-color:var(--signal); font-weight:600; }
-.d-row-add { flex:0 0 auto !important; width:auto !important; min-height:36px; padding:4px 10px !important; font-size:12px; white-space:nowrap; }
 .is-my-work .workspace-summary, .is-my-work #portfolio-period,
 .is-my-work .command-actions [data-action="new-event"], .is-my-work .w-overview-actions [data-workspace-action="manager"] { display:none; }
 .is-my-work .workspace-heading > div:first-child { width:100%; }
@@ -348,9 +343,8 @@
 .d-cancelled-fold > summary { cursor: pointer; color: var(--muted); padding: 10px 0; }
 .d-cancel-action { color: var(--muted); }
 .d-legacy-note, .d-legacy-steps { margin: 0 0 18px; padding: 12px 16px; border: 1px dashed var(--line); }
-@media (hover: hover) and (pointer: fine) { .d-tree-row .d-row-quiet { opacity: 0; transition: opacity .12s; } .d-tree-row:hover .d-row-quiet, .d-tree-row:focus-within .d-row-quiet { opacity: 1; } }
 /* Read-only: a closed (archived) case and a cancelled task show what happened, and offer nothing that would change it. */
-.d-frozen [data-delivery-action]:not([data-delivery-action="open"]):not([data-delivery-action="expand"]):not([data-delivery-action="more"]):not([data-delivery-action="work-up"]):not([data-delivery-action="issues"]):not([data-delivery-action="open-request"]):not([data-delivery-action="open-milestone"]):not([data-delivery-action="brief-jump"]):not([data-delivery-action="home-steps"]):not([data-delivery-action="show-delivery"]):not([data-delivery-action="restore-work"]),
+.d-frozen [data-delivery-action]:not([data-delivery-action="open"]):not([data-delivery-action="expand"]):not([data-delivery-action="more"]):not([data-delivery-action="work-up"]):not([data-delivery-action="issues"]):not([data-delivery-action="open-request"]):not([data-delivery-action="open-milestone"]):not([data-delivery-action="brief-jump"]):not([data-delivery-action="home-steps"]):not([data-delivery-action="show-delivery"]):not([data-delivery-action="restore-work"]):not([data-delivery-action="row-menu"]),
 .d-frozen [data-doc-action], .d-frozen [data-workspace-action="upload-task"], .d-frozen [data-workspace-action="link-task"], .d-frozen [data-workspace-action="file-version"], .d-frozen .w-file-actions [data-workspace-action="manage"] { display: none !important; }
 .w-danger { margin-top: 14px; padding-top: 12px; border-top: 1px dashed var(--line); }
 
@@ -371,3 +365,16 @@
 .d-case-fold { flex: none; min-height: 44px; }
 .d-portfolio-project.is-folded > .d-tree-item, .d-portfolio-project.is-folded > .d-signals { display: none; }
 .d-portfolio-project.is-folded .d-case-head { border-bottom: 0; margin-bottom: 0; border-radius: 6px; }
+
+/* 「⋯」 at the end of a task row, its menu beside the button, and the same menu as a bottom sheet on the phone layout. */
+.d-tree-row > .d-row-more { flex: 0 0 36px; width: 36px; color: var(--paper-2); font-size: 18px; line-height: 1; }
+.d-row-more[aria-expanded="true"] { background: var(--control-pressed); color: var(--signal); }
+.d-row-pop { position: fixed; z-index: 50; min-width: 208px; max-width: min(300px, calc(var(--app-width) - 16px)); padding: 6px; overflow-y: auto; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--panel-2); box-shadow: 0 12px 32px rgb(var(--shadow-rgb) / .4); }
+.d-row-item { display: flex; align-items: center; justify-content: space-between; gap: 16px; width: 100%; min-height: 40px; padding: 8px 12px; border: 0; border-radius: 6px; background: transparent; color: var(--paper); font-size: 14px; text-align: left; cursor: pointer; }
+.d-row-item small { color: var(--paper-2); font-size: 12px; }
+.d-row-item:is(:hover, :focus) { background: var(--control-hover); }
+.d-row-item:focus-visible { outline-offset: -2px; }
+.d-row-item.is-danger { color: var(--danger); }
+.d-row-pop [role="separator"], .d-row-sheet [role="separator"] { height: 1px; margin: 6px; background: var(--line); }
+.d-row-sheet { width: 100%; max-width: 560px; padding: 0; color: var(--paper); background: var(--panel-2); border: 1px solid var(--line-strong); border-bottom: 0; border-radius: 14px 14px 0 0; }
+.d-row-sheet::backdrop { background: rgb(var(--scrim-rgb) / .72); }

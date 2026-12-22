@@ -392,6 +392,7 @@ const portfolioIssueCount = document.querySelector("#portfolio-issue-count");
 const portfolioNearCount = document.querySelector("#portfolio-near-count");
 const todayCountButton = document.querySelector("#today-count");
 const issueCountButton = document.querySelector("#issue-count");
+const countScopeAll = document.querySelector("#count-scope-all");
 const caseFilter = document.querySelector("#case-filter");
 const caseFilterSelect = document.querySelector("#case-filter-select");
 const captureTaskFields = document.querySelector("#capture-task-fields");
@@ -480,12 +481,16 @@ function syncTopCounts() {
   if (!window.deliveryModel) return;
   const focused = uiState.focusProjectId ? getProject(uiState.focusProjectId) : null;
   const today = deliveryModel.todayCount(focused?.id), issues = deliveryModel.openIssueCount(focused?.id);
+  // Inside a case the numbers still count every case. On the phone a tag after the two buttons says so (after them, so they never move); a filter on another case than the open one is 別案, never 單案.
+  const inCase = uiState.surface === "project";
+  const scope = focused ? `<small class="count-scope">${inCase && focused.id !== uiState.projectId ? "別案" : "單案"}</small>` : "";
+  countScopeAll.hidden = !inCase || Boolean(focused);
   const paint = (button, name, total, late, spoken) => {
-    const html = `<span class="count-face">${focused ? '<small class="count-scope">單案</small>' : ""}<span>${name} <b>${total}</b></span>${late ? `<span class="count-late">逾期 ${late}</span>` : ""}</span>`;
+    const html = `<span class="count-face">${scope}<span>${name} <b>${total}</b></span>${late ? `<span class="count-late">逾期 ${late}</span>` : ""}</span>`;
     if (button.innerHTML !== html) button.innerHTML = html;
     button.classList.toggle("is-zero", !total);
     button.classList.toggle("is-scoped", Boolean(focused));
-    button.setAttribute("aria-label", (focused ? `只算「${focused.name}」：` : "") + spoken);
+    button.setAttribute("aria-label", (focused ? `只算「${focused.name}」：` : "") + spoken + (inCase && !focused ? "，全部案件" : ""));
     button.title = focused ? `只算「${focused.name}」` : "";
   };
   paint(todayCountButton, "今日", today.total, today.overdue, `今日 ${today.total} 件${today.overdue ? `，其中逾期 ${today.overdue}` : ""}`);

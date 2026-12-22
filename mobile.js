@@ -135,8 +135,7 @@
     }
     const action = event.target.closest('[data-m-action]')?.dataset.mAction;
     if (action === 'menu') showMenu('工具與管理',
-      item('今日要處理', 'data-action="open-attention"', '期限、待回覆與需要處理的任務') +
-      item('問題總覽', 'data-m-action="issues"') + item('案件與備份', 'data-workspace-action="manager"', '管理案件、封存、匯出與還原') +
+      item('案件與備份', 'data-workspace-action="manager"', '管理案件、封存、匯出與還原') +
       item('操作說明', 'data-m-action="help"') + '<a class="d-action" href="./glossary.html" target="_blank" rel="noopener">任務用語辭典 ↗</a>');
     if (action === 'help') {
       controls.querySelector('details').open = false;
@@ -151,10 +150,6 @@
     if (action === 'issue') openCaptureDialog('issue');
     if (action === 'work') openCaptureDialog('task');
     if (action === 'progress') openCaptureDialog('note');
-    if (action === 'issues') showMenu('待解決問題', getPortfolioProjects().map(project => {
-      const count = workspaceData[project.id].issues.filter(issue => issue.status === 'open').length;
-      return item(e(project.name), `data-open-project-tab="records" data-project-id="${e(project.id)}"`, `${count} 個待解決問題`);
-    }).join('') || '<p>尚未建立案件。</p>');
   });
   // Native modal dialogs make the background inert, but do not lock page scrolling.
   // Keep the page at its exact position throughout nested/successive dialogs.
