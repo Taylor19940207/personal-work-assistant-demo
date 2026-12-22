@@ -2110,10 +2110,13 @@
       const folded = rowToggle ? cancelledRow ? cancelledOpen : collapsedRows : expanded;
       folded.has(id) ? folded.delete(id) : folded.add(id);
       redrawMapAt(anchor); renderMobileOverview();
+      // The desktop case list draws the same rows in its own container: redraw it too, or the fold only shows up at the next save.
+      const onCaseList = uiState.surface !== "project" && uiState.view === "cases";
+      if (onCaseList) renderList();
       if (uiState.surface === "project") renderProjectRoom();
       window.interfaceMotion?.settleMap(motion);
       window.interfaceMotion?.settleRows(treeSurface, rows);
-      const surface = uiState.surface === "project" ? projectRoomContent : mapView.hidden ? mobileOverview : mapStage;
+      const surface = uiState.surface === "project" ? projectRoomContent : onCaseList && listView.offsetParent ? listView : mapView.hidden ? mobileOverview : mapStage;
       surface.querySelector(`[data-delivery-action="expand"]${rowToggle ? '[data-tree="row"]' : ":not([data-tree])"}[data-work="${CSS.escape(id)}"]`)?.focus({ preventScroll: true });
       return;
     }
