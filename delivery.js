@@ -61,7 +61,7 @@
   const listLinked = (data, task) => data.tasks.some(other => (other.requests || []).some(request => (request.items || []).some(item => item.stepId === task.id || item.sourceId === task.id)));
   const isRemovable = (data, task) => isLight(data, task) && !listLinked(data, task);
   function isLight(data, task) {
-    return Boolean(task.parentId) && task.status !== "cancelled" && !task.owner && !task.criteria && !task.detail && !(task.requests || []).length && !children(data, task.id).length
+    return Boolean(task.parentId) && task.status !== "cancelled" && !task.criteria && !task.detail && !(task.requests || []).length && !children(data, task.id).length
       && !(task.conditions || []).length && !(task.dependsOn || []).length && !(task.milestones || []).length && !(task.reviewRounds || []).length
       && !(task.history || []).some(item => item.title === "任務紀錄" || item.title === "更新現況") && !hangsOn(data, task);
   }
@@ -1498,11 +1498,11 @@
             const title = task.listOutput ? "「" + task.title + "」已交回結果，請核對。" : task.title;
             const when = deadline || appointment?.date;
             const detail = [deadline ? "任務期限 " + dateLabel(deadline) : workAppointmentLabel(appointment), contact && "聯絡窗口：" + contact, openSteps.length + (waitingOnChildren ? 1 : 0) && "還有子任務未完成"].filter(Boolean).join(" · ");
-            // Dealing with a contact keeps the row under 我在跟進, as before, but nobody is claimed to be 「等」ed on.
+            // A contact is only who the work is dealt with: nobody has taken it, so it stays 輪到我. 我在跟進 needs an assignment.
             // Everything below is done but the task itself is not marked: say so and offer the one tap, instead of a header that reads N/N with nothing to do.
             const allBelowDone = !task.listOutput && !contact && task.status !== "done" && liveKids(data, task.id).length > 0 && !openSteps.length && !waitingOnChildren;
             if (allBelowDone) { add(mine, title, when, "home-complete", "確認完成", [deadline ? "任務期限 " + dateLabel(deadline) : "", "底下都完成了，請確認任務是否完成"].filter(Boolean).join(" · "), "", "", {needsMe:true, kind:"待確認"}); continue; }
-            add(contact ? following : mine, title, when, "open", "開啟任務", detail, "", "", task.listOutput ? {needsMe:true, kind:"待確認"} : contact ? {time:deadline ? task.dueTime : "", kind:"期限"} : {lead:statusName(task.status), plain:!when, time:deadline ? task.dueTime : "", high:task.priority === "high", kind:task.priority === "high" ? "高優先" : "期限"});
+            add(mine, title, when, "open", "開啟任務", detail, "", "", task.listOutput ? {needsMe:true, kind:"待確認"} : contact ? {time:deadline ? task.dueTime : "", kind:"期限"} : {lead:statusName(task.status), plain:!when, time:deadline ? task.dueTime : "", high:task.priority === "high", kind:task.priority === "high" ? "高優先" : "期限"});
           }
         }
       }
@@ -1693,13 +1693,30 @@
     const before = { status: step.status, completedAt: step.completedAt, completionNote: step.completionNote, previousCompletionNote: step.previousCompletionNote };
     transition(data, step, done ? "done" : "queue", "", true);
     record(data, parent, done ? "完成子任務" : "重新開啟子任務", step.title);
-    // What "undo" needs: the earlier state and the one log line this tick wrote (undo removes it; it never adds a second one).
-    toggleLight.last = { step, parent, before, activity: data.activity[0], history: parent?.history[0] };
+    // Re-opening a step takes every finished task above it back to open: a parent's state follows what is under it.
+    const reopened = [];
+    if (!done) {
+      let up = parent;
+      while (up && up.status === "done") {
+        reopened.push({ task: up, before: { status: up.status, completedAt: up.completedAt, completionNote: up.completionNote, previousCompletionNote: up.previousCompletionNote }, history: null });
+        up.previousCompletionNote = up.completionNote; up.completionNote = ""; up.completedAt = "";
+        up.status = "doing";
+        up = data.tasks.find(item => item.id === up.parentId);
+      }
+      for (const item of reopened) { record(data, item.task, "已完成 → 進行中", "底下的子任務重新開啟"); item.history = item.task.history[0]; item.activity = data.activity[0]; }
+    }
+    // What "undo" needs: the earlier state and the log lines this tick wrote (undo removes them; it never adds a second one).
+    toggleLight.last = { step, parent, before, reopened, activity: data.activity[0], history: parent?.history[0] };
     return parent;
   }
   function undoToggle(data, token) {
     const { step, parent, before } = token;
     for (const [key, value] of Object.entries(before)) { if (value === undefined) delete step[key]; else step[key] = value; }
+    for (const item of token.reopened || []) {
+      for (const [key, value] of Object.entries(item.before)) { if (value === undefined) delete item.task[key]; else item.task[key] = value; }
+      data.activity = data.activity.filter(entry => entry !== item.activity);
+      item.task.history = item.task.history.filter(entry => entry !== item.history);
+    }
     data.activity = data.activity.filter(item => item !== token.activity);
     if (parent) parent.history = parent.history.filter(item => item !== token.history);
   }
