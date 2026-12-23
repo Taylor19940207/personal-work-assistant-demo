@@ -33,7 +33,7 @@ const workTimeline = (() => {
     }
     // A task page shows the task and everything below it; the case page shows every task.
     const inScope = focus ? new Set([focus.id, ...(window.deliveryModel?.descendants(data, focus.id) || []).map(item => item.id)]) : null;
-    const dueOf = task => ({overdue: Boolean(window.deliveryModel?.dueInfo(task).overdue)}); // one judgement of "late" for the whole site
+    const dueOf = task => { const info = window.deliveryModel?.dueInfo(task); return {overdue: Boolean(info?.overdue), late: info?.overdue ? info.short : ""}; }; // one judgement of "late" for the whole site
     for (const task of focus ? data.tasks.filter(item => inScope.has(item.id)) : data.tasks) {
       if (task.status === "cancelled") continue; // cancelled work has no dates to keep
       const put = (value, kind, title, note, target) => add(task, value, kind, title, note, target);
@@ -129,6 +129,7 @@ const workTimeline = (() => {
   // One lane per task, children indented under their parent. `root` null = every top-level task of the case.
   function laneRows(project, root, byLane, rows) {
     const data = workspaceData[project.id], children = new Map();
+    const reader = window.deliveryModel?.mapStatusReader(); // the same words as the map and the case page
     for (const task of data.tasks) {
       const parent = task.parentId || "";
       if (!children.has(parent)) children.set(parent, []);
@@ -136,7 +137,7 @@ const workTimeline = (() => {
     }
     function add(task, depth, parent) {
       if (task.status === "cancelled") return;
-      rows.push({name:task.title, sub:boardColumns.find(c=>c.id===task.status)?.label, project, task,
+      rows.push({name:task.title, sub:boardColumns.find(c=>c.id===task.status)?.label, mark:window.deliveryModel?.taskMark(reader, project, task), project, task,
         depth, parent, light:Boolean(task !== root && window.deliveryModel?.isLight(data, task)), events:byLane.get(task) || []});
       for (const child of children.get(task.id) || []) add(child, depth + 1, task);
     }
@@ -156,7 +157,7 @@ const workTimeline = (() => {
       byLane.get(lane).push(ev);
     }
     if (scope === "all") {
-      for (const project of projects) rows.push({name:project.name, sub:workspaceData[project.id].goal.title, project, events:byLane.get(project) || []});
+      { const reader = window.deliveryModel?.mapStatusReader(); for (const project of projects) rows.push({name:project.name, sub:workspaceData[project.id].goal.title, marks:window.deliveryModel?.caseMarks(project, reader), project, events:byLane.get(project) || []}); }
     } else if (focus && workspaceData[p.id].tasks.some(item => item.parentId === focus.id && item.status !== "cancelled")) {
       // A task with sub-tasks reads like the case page: its own lane, then one lane per sub-task beneath it.
       laneRows(p, focus, byLane, rows);
@@ -179,6 +180,7 @@ const workTimeline = (() => {
     scopes.set(key,meta);
     return '<section class="chron" data-chron="'+e(key)+'">'+chart(meta)+'</section>';
   }
+  const stateTag = mark => '<span class="chron-state state" data-tier="'+mark.tier+'">'+e(mark.text)+'</span>';
   function byDateAndTime(a,b) {
     return a.day - b.day || (a.time || "").localeCompare(b.time || "");
   }
@@ -196,7 +198,7 @@ const workTimeline = (() => {
   function caption(ev, showWork = true) {
     if (ev.route === "appointment") return [ev.time, ev.title].filter(Boolean).join(" ");
     const text = showWork && ev.kind === "current" && ev.task ? ev.task.title : ev.title;
-    return ev.overdue ? text + " · 逾期" : text;
+    return ev.overdue ? text + " · " + ev.late : text;
   }
   // An empty timeline says what puts something on it, with the button that does it.
   function emptyNext(meta) {
@@ -247,6 +249,8 @@ const workTimeline = (() => {
       return b.length ? '<button type="button" class="chron-tick" data-chron-bin="'+i+'" aria-label="'+dateLabel(i)+'，'+b.length+' 項">'+inner+'</button>' : '<span class="chron-tick">'+inner+'</span>';
     }).join("");
     const selection = state.selected;
+    // Several things on one day hang on one line that bows out round the words: the map's own curve, there and back.
+    const turnLine = '<svg class="flow chron-turn" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path d="M100 0 C0 0,0 0,0 50 C0 100,0 100,100 100"/></svg>';
     function details(events, i, row) {
       if (!selection || selection.i!==i || selection.row!==row || !events.length) return "";
       const items=[...events].sort(byDateAndTime);
@@ -292,14 +296,17 @@ const workTimeline = (() => {
       const positions=[...groups.keys()].sort((a,b)=>a-b);
       const progressDates = positions.filter(i => groups.get(i).some(ev => ev.route !== "appointment"));
       const first=progressDates[0],last=progressDates.at(-1);
-      const zone=last>first ? Math.max(0, Math.min(100, (todayCol-first)/(last-first)*100)) : 0;
-      const line=progressDates.length>1 ? '<i class="chron-line" style="--past:'+zone+'%;left:'+((first+.5)/count*100)+'%;width:'+((last-first)/count*100)+'%"></i>' : '';
+      // Solid up to today and dashed after it: two pieces end to end, never one on top of the other. From the day something was due to today: red.
+      const centre = i => (i+.5)/count*100, piece = (from,to,name="") => to>from ? '<i class="chron-line'+name+'" style="left:'+centre(from)+'%;width:'+(centre(to)-centre(from))+'%"></i>' : '';
+      const turn = Math.max(first ?? 0, Math.min(last ?? 0, todayCol)), lateFrom = Math.min(...positions.filter(i => groups.get(i).some(ev => ev.overdue)));
+      const lateTo = Math.min(count-1, todayCol), late = lateFrom < lateTo;
+      const line = progressDates.length>1 || late ? piece(first, late ? Math.min(lateFrom, turn) : turn) + (late ? piece(lateFrom, lateTo, " is-late") : "") + piece(late ? Math.max(turn, lateTo) : turn, last, " is-ahead") : '';
       const marks=positions.map((i,nextIndex)=>{
         const entries=groups.get(i).sort(byDateAndTime);
         const visible=entries.slice(0,3);
         const room=Math.min(3,(positions[nextIndex+1] ?? count)-i);
-        const branches = visible.map(ev => {
-          return `<span class="chron-branch"><i class="chron-mark ${ev.kind}${ev.route === "appointment" ? " appointment" : ""}${ev.overdue ? " is-overdue" : ""}"></i><small>${e(caption(ev, scope === "all"))}</small></span>`;
+        const branches = visible.map((ev, index) => {
+          return `<span class="chron-branch"><i class="chron-mark ${ev.kind}${ev.route === "appointment" ? " appointment" : ""}${ev.overdue ? " is-overdue" : ""}"></i><small><span>${e(caption(ev.overdue ? {...ev, overdue:false} : ev, scope === "all"))}${ev.overdue ? ` <b class="chron-late">${e(ev.late)}</b>` : ""}</span></small>${index < visible.length - 1 ? turnLine : ""}</span>`;
         }).join("");
         const overflow = entries.length - visible.length;
         const more = overflow ? `<span class="chron-more">+${overflow} 項</span>` : "";
@@ -308,7 +315,7 @@ const workTimeline = (() => {
         return `<button type="button" class="chron-node" style="grid-column:${i+1} / span ${room};--room:${room}" data-chron-bin="${i}" data-chron-row="${index}" aria-label="${e(name)}" aria-expanded="${selected}">${branches}${more}</button>`;
       }).join("");
       const parentLabel = row.parent ? '<small class="chron-parent">' + e(row.parent.title) + '的子任務</small>' : "";
-      const text = parentLabel + '<strong>' + e(row.name) + '</strong>' + (row.sub ? '<small>'+e(row.sub)+'</small>' : '');
+      const text = parentLabel + '<strong>' + e(row.name) + '</strong>' + (row.mark ? stateTag(row.mark) : row.task && row.sub ? '<span class="chron-state">'+e(row.sub)+'</span>' : row.sub ? '<small>'+e(row.sub)+'</small>' : '') + (row.marks?.length ? '<span class="d-case-marks">'+deliveryModel.caseMarksHTML(row.marks)+'</span>' : '');
       const route=scope==="all" ? 'data-open-project="'+e(row.project.id)+'"' : row.task ? 'data-delivery-action="open" data-work="'+e(row.task.id)+'" data-project="'+e(row.project.id)+'"' : "";
       const label=route ? '<button type="button" class="chron-label" '+route+'>'+text+'</button>' : '<div class="chron-label">'+text+'</div>';
       const hierarchy = row.parent ? ' data-parent-work="' + e(row.parent.id) + '" style="--depth:' + Math.min(row.depth,4) + '"' : '';

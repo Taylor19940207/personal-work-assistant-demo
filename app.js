@@ -1158,12 +1158,24 @@ function placeToast() {
     if (toast.matches(":popover-open")) toast.hidePopover();
     toast.showPopover(); // last one shown is in front
   }
-  // On the phone it sits at the bottom: above the buttons that are there (a form's 儲存／取消, the map's controls), not on them.
-  const taken = home === document.body ? document.querySelector(".m-map-controls") : [...home.querySelectorAll("footer, .dialog-actions")].at(-1);
-  const box = taken?.getClientRects().length ? taken.getBoundingClientRect() : null;
+  // It never lies on what can be pressed in front of it: from its place at the bottom it moves up to the first free spot. On the page itself only the
+  // phone's map controls are in its way (a list scrolls from under it). Where nothing is free it takes the place that covers least.
   const floor = window.visualViewport ? visualViewport.offsetTop + visualViewport.height : innerHeight; // above the keyboard
-  toast.style.setProperty("--toast-lift", `${box && box.bottom > floor * .6 ? Math.max(0, floor - box.top) : 0}px`);
+  const height = toast.offsetHeight, half = toast.offsetWidth / 2, gap = 8, rest = parseFloat(getComputedStyle(toast).getPropertyValue("--toast-rest")) || 24;
+  const inWay = home === document.body ? [...document.querySelectorAll(".m-map-controls :is(button, summary)")] : [...home.querySelectorAll("button, a[href], input:not([type=hidden]), select, textarea, summary")];
+  const taken = inWay.filter(el => !toast.contains(el) && el.checkVisibility({ visibilityProperty: true })).map(el => ({ box: el.getBoundingClientRect(), weight: el.matches("button, a") ? 20 : 1 })) // a field can be scrolled free; a button is what one is about to press
+    .filter(({ box }) => box.width && box.right > innerWidth / 2 - half - gap && box.left < innerWidth / 2 + half + gap);
+  const covers = bottom => taken.reduce((sum, { box, weight }) => sum + weight * Math.max(0, Math.min(box.bottom + gap, bottom) - Math.max(box.top - gap, bottom - height)), 0);
+  let best = floor - rest, least = covers(best);
+  for (let bottom = best - 4; least && bottom - height >= gap; bottom -= 4) { const now = covers(bottom); if (now < least) { best = bottom; least = now; } }
+  toast.style.setProperty("--toast-lift", `${floor - rest - best}px`);
 }
+// What is under it moves when the window scrolls or changes size.
+let toastFollows = 0;
+const followToast = () => { if (toast.classList.contains("is-visible") && topDialog() && !toastFollows) toastFollows = requestAnimationFrame(() => { toastFollows = 0; placeToast(); }); };
+document.addEventListener("scroll", followToast, { capture: true, passive: true });
+addEventListener("resize", followToast);
+document.addEventListener("toggle", followToast, true);
 const showModalDialog = HTMLDialogElement.prototype.showModal;
 HTMLDialogElement.prototype.showModal = function(...args) {
   this.setAttribute("closedby", "none"); // Esc and the phone's own 返回 go through leaveDialog, never past it

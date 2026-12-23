@@ -51,7 +51,6 @@
     if (select.innerHTML !== options) select.innerHTML = options;
     select.value = selected;
     const add = bar.querySelector('[data-m-action="add"]');
-    add.textContent = project ? '＋新增' : '新增案件';
     add.hidden = project && workspaceData[uiState.projectId]?.lifecycle === 'archived'; // read-only: nothing to add to
     views.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.mView === mode)));
     if (mobile) document.querySelectorAll('.d-board-card').forEach(card => card.draggable = false);
@@ -62,23 +61,18 @@
     for (const section of mobileOverview.querySelectorAll('section[data-mobile-case]')) {
       const id = section.dataset.mobileCase, project = getProject(id), data = workspaceData[id];
       if (!project || !data) continue;
-      const snapshot = getProjectSnapshot(project), totals = deliveryModel.summary(data);
+      const totals = deliveryModel.summary(data);
       const details = document.createElement('details'); details.className = 'm-case'; details.dataset.mobileCase = id;
       details.open = openCases.has(id);
-      const progress = [
-        totals.direct.length && deliveryModel.progress(data).label,
-        data.deadlineDate && "預計交付 " + (data.lifecycle === "completed" ? dayLabel(data.deadlineDate) : getDueMeta(data.deadlineDate, data.deadlineTime).short)
-      ].filter(Boolean).join(" · ");
-      const alerts = [
-        totals.issues.length && totals.issues.length + " 個待解決問題",
-        totals.overdue.length && totals.overdue.length + " 項任務逾期"
-      ].filter(Boolean).join(" · ");
-      details.innerHTML = `<summary><strong>${e(project.name)}</strong><span>${e(snapshot.state)}</span>${progress ? `<small>${e(progress)}</small>` : ""}${alerts ? `<small class="m-case-signals">${alerts}</small>` : ""}</summary><div class="m-case-works"></div>`;
+      // The same words as the desktop list and the map, late first; the days stand at the right edge, so cases compare at a glance.
+      const marks = deliveryModel.caseMarks(project), { deadline, tier, note } = deliveryModel.deliveryOf(project);
+      const quiet = [deliveryModel.caseState(project, marks), totals.direct.length && deliveryModel.progress(data).label].filter(Boolean).join(" · ");
+      details.innerHTML = `<summary><strong>${e(project.name)}</strong><span class="d-case-days" data-tier="${tier}"><span>${deliveryModel.bigDays(deadline.short)}</span><small>${e(note)}</small></span>${marks.length ? `<span class="d-case-marks">${deliveryModel.caseMarksHTML(marks)}</span>` : ""}${quiet ? `<small class="m-case-quiet">${e(quiet)}</small>` : ""}</summary><div class="m-case-works d-case-works"></div>`;
       const body = details.querySelector('.m-case-works');
       const link = section.querySelector('.d-project-link');
       if (link) { link.innerHTML = `開啟案件`; body.append(link); }
-      for (const child of [...section.querySelectorAll(':scope > .d-tree-item')]) body.append(child);
-      if (!body.querySelector('.d-tree-item')) body.append(...section.querySelectorAll(':scope > .empty'));
+      for (const child of [...section.querySelectorAll('.d-case-works > .d-tree-item')]) body.append(child);
+      if (!body.querySelector('.d-tree-item')) body.append(...section.querySelectorAll('.d-case-works > .empty'));
       if (data.goal.title && data.goal.title !== project.name) body.insertAdjacentHTML('afterbegin', `<p class="d-help">交付目標：${e(data.goal.title)}</p>`);
       details.addEventListener('toggle', () => { if (details.open) openCases.add(id); else openCases.delete(id); });
       section.replaceWith(details);
@@ -89,13 +83,13 @@
     const header = projectRoomHeader, copy = header.querySelector('.project-heading-copy');
     if (projectRoom.classList.contains("reading-work") || !copy || header.querySelector('.m-project-info')) return;
     const details = document.createElement('details'); details.className = 'm-project-info';
-    // The folded line already says how far the case is and whether anything is late, so the facts below are not a secret.
-    const data = workspaceData[uiState.projectId], required = data && deliveryModel.progress(data), late = data && data.lifecycle !== 'archived' ? deliveryModel.summary(data).overdue.length : 0;
-    const glance = [required?.total && required.label, late && `逾期 ${late} 項`].filter(Boolean).join(' · ');
-    details.innerHTML = `<summary><span>案件資訊</span><i class="fold-mark is-down" aria-hidden="true"></i>${glance ? `<small class="${late ? 'text-danger' : ''}">${e(glance)}</small>` : ''}</summary><div class="m-project-facts"></div>`;
+    // The line itself has the figures of the desktop heading (late first, then how long is left); opened, it has the rest: 交付目標, 調整期限, 管理案件.
+    const status = header.querySelector('.project-heading-status'), figures = header.querySelector('.project-figures'), control = header.querySelector('.project-deadline-control');
+    const required = deliveryModel.progress(workspaceData[uiState.projectId]);
+    details.innerHTML = `<summary><span class="m-figures">${figures?.querySelector('.figure')?.outerHTML.replace(/<(\/?)p/g, '<$1span') || ''}<span class="figure m-days" data-state="${control?.dataset.state || ''}">${control?.querySelector('strong').innerHTML || ''}</span></span><small>${required.total ? e(required.label) : ''}</small><span class="m-more-facts">案件資訊<i class="fold-mark is-down" aria-hidden="true"></i></span></summary><div class="m-project-facts"></div>`;
     const facts = details.querySelector('div');
     copy.querySelectorAll('p:not(.project-breadcrumb), .w-project-tools').forEach(el => facts.append(el));
-    const status = header.querySelector('.project-heading-status'); if (status) facts.append(status);
+    figures?.querySelector('.figure')?.remove(); if (status) facts.append(status);
     header.append(details);
     sync();
   }
@@ -143,10 +137,7 @@
       showMenu('操作說明', '<p>展開案件可查看任務狀態，點任務名稱開啟任務。</p><p>拓樸圖可單指拖曳、雙指縮放。點名稱先看摘要，再開啟任務或選「⋯」；點＋展開子任務。</p><p class="map-legend"><span data-tier="urgent"><i class="map-glyph"></i>緊急：逾期、問題</span> <span data-tier="attention"><i class="map-glyph"></i>要處理：今天、核對、補件</span> <span data-tier="waiting"><i class="map-glyph"></i>等對方</span> <span data-tier="normal"><i class="map-glyph"></i>正常</span></p><p>「顯示全圖」會將全部案件縮放至畫面內。</p><p>時間軸依日期顯示各案件的進度。</p>');
     }
     if (action === 'add') {
-      if (uiState.surface !== 'project') return workspaceManager.newProjectDialog();
-      showMenu('新增到這個案件', item('新增紀錄', 'data-m-action="progress"') +
-        item('新增行程', 'data-delivery-action="appointment" data-work="' + e(uiState.projectTab === 'board' ? uiState.focusRecordId || '' : '') + '"') +
-        item('記錄問題', 'data-m-action="issue"') + item('新增任務', 'data-m-action="work"'));
+      showMenu('新增', deliveryModel.addMenuItems().map(entry => item(entry.label, entry.attrs, entry.hint)).join(''));
     }
     if (action === 'issue') openCaptureDialog('issue');
     if (action === 'work') openCaptureDialog('task');

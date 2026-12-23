@@ -2,11 +2,11 @@
    person = follows the person to every device once there are accounts (theme, name); device = stays here (text size).
    applyAppearance (in the head of the page) reads the same records before the first paint. The settings page comes in a later batch. */
 (() => {
-  const themes = ["dark", "light", "system"], sizes = ["standard", "large"];
+  const themes = ["dark", "light", "system"], sizes = ["standard", "large"], focuses = [1, 2]; // how strongly 我的任務 puts its one focus forward: 1 restrained, 2 more tension. One of the two goes once the user has picked.
   const oneOf = (list, value) => list.includes(value) ? value : list[0];
   const records = {
     person: { key: "personal-assistant-person-v1", read: raw => ({ theme: oneOf(themes, raw.theme), name: typeof raw.name === "string" ? raw.name : "" }) },
-    device: { key: "personal-assistant-device-v1", read: raw => ({ textSize: oneOf(sizes, raw.textSize) }) }
+    device: { key: "personal-assistant-device-v1", read: raw => ({ textSize: oneOf(sizes, raw.textSize), homeFocus: oneOf(focuses, raw.homeFocus) }) }
   };
   const stored = key => {
     try { const value = JSON.parse(localStorage.getItem(key)); return value && typeof value === "object" && !Array.isArray(value) ? value : {}; }
@@ -20,7 +20,10 @@
     try { localStorage.setItem(key, JSON.stringify({ ...stored(key), ...changes, ...(who === "person" ? { updatedAt: new Date().toISOString() } : {}) })); }
     catch { return false; }
     applyAppearance();
+    dispatchEvent(new Event("appsettings"));
     return true;
   }
   window.appSettings = { get, set };
+  const asked = Number(new URLSearchParams(location.search).get("focus")); // ?focus=1 or ?focus=2: look at it, and keep it
+  if (focuses.includes(asked) && asked !== get("device").homeFocus) set("device", { homeFocus: asked });
 })();

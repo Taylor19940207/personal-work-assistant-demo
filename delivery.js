@@ -431,10 +431,31 @@
       !done && { name: "assign", label: assignmentOf(task) ? "調整指派" : "指派" },
       // A plain sub-task is simply removed (with an undo); anything with content is cancelled instead, and a cancelled one can be brought back.
       isRemovable(data, task) ? { name: "remove-step", label: "移除", hint: "可復原", work: task.parentId, item: task.id, last: true }
-        : !done && { name: "cancel-work", label: "取消這項", danger: true, last: true }
+        : !done && { name: "cancel-work", label: "取消這項", last: true }
     ].filter(Boolean);
   }
-  function workRow(project, task, depth = 0) {
+  // ---- 流向線. One way to draw a line, for the map, the case tree, 我的任務 and (as plain segments) the time line: the same curve, the same stroke
+  // (--w-path / --w-late in tokens.css), red and thicker only on the way to something late.
+  const flowCurve = (x1, y1, x2, y2, bend) => `M${x1} ${y1} C${x1 + bend} ${y1},${x2 - bend} ${y2},${x2} ${y2}`;
+  const flowSVG = (paths, name = "") => `<svg class="flow${name ? " " + name : ""}" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">${paths}</svg>`;
+  // From the line that comes down from above into this row.
+  const branchLine = urgent => flowSVG(`<path${urgent ? ' class="is-urgent"' : ""} d="M0 0 C0 70,30 100,100 100"/>`, "d-branch");
+  // The state of one task, for every list: what mapStatusReader says first, else the task's own status. `rest`: whatever else is true of it.
+  // Folded, a row speaks for what is below it too, as its node on the map does.
+  function taskMark(reader, project, task, folded = false) {
+    const data = workspaceData[project.id];
+    if (!reader || frozenCase(data) || isCancelled(task)) return null;
+    const mark = mapNodeStatus(reader, project, task, folded);
+    if (!mark.text) return null;
+    return { tier: mark.tier, text: mark.text, rest: mark.own.slice(mark.summed ? 0 : 1).map(item => item.text), late: mark.own[0]?.kind === "late" };
+  }
+  const isUrgentBranch = (reader, project, task) => Boolean(reader) && !frozenCase(workspaceData[project.id]) && !isCancelled(task) && [task, ...liveBelow(workspaceData[project.id], task.id)].some(item => reader.of(project, item)[0]?.tier === "urgent");
+  // Rows that hang on one line. A stretch of the line is red while something late is still to come on it.
+  const workRows = (project, tasks, reader, depth = 0, branch = depth > 0) => {
+    const urgent = tasks.map(task => isUrgentBranch(reader, project, task));
+    return tasks.map((task, index) => workRow(project, task, depth, reader, branch && { urgent: urgent[index], ahead: urgent.slice(index + 1).some(Boolean) })).join("");
+  };
+  function workRow(project, task, depth = 0, reader = mapStatusReader(), branch = null) {
     const data = workspaceData[project.id];
     const kids = children(data, task.id);
     const isOpen = rowOpen(task);
@@ -444,17 +465,20 @@
       : light ? `<label class="d-tree-check-hit"><input type="checkbox" class="d-tree-check" data-delivery-check="${e(task.id)}" data-work="${e(task.parentId)}" aria-label="完成「${e(task.title)}」" ${task.status === "done" ? "checked" : ""} ${frozenCase(data) ? "disabled" : ""}></label>`
       : `<span class="d-tree-dot" aria-hidden="true"></span>`;
     // A plain sub-task is ticked with its box, so the status tag only appears when it is something other than to-do / done.
-    const tag = light && ["queue", "done"].includes(task.status) ? "" : badge(task);
+    const mark = taskMark(reader, project, task, kids.length > 0 && !isOpen);
+    const tag = mark ? `<span class="${light ? "" : "d-status "}d-mark" data-tier="${mark.tier}">${e(mark.text)}</span>` : light && ["queue", "done"].includes(task.status) ? "" : badge(task);
+    // The tag has taken the place of the status, and says how late it is: the line below then gives the status and the date itself.
+    const facts = [mark && !light ? statusName(task.status) : "", mark?.rest.length ? (kids.length && !isOpen ? "這項：" : "") + mark.rest.join("、") : "", workMeta(task, data, { calendar: Boolean(mark?.late) }), listProgressText(data, task), belowText(data, task), summary(data, task).changed && !frozenCase(data) ? "子任務有變動，請再確認" : ""];
     // Everything else that can be done to the row sits behind one 「⋯」; no 「⋯」 when there is nothing to do (read-only case, a task under a cancelled one).
     const more = rowActions(data, task).length ? action(moreIcon, "row-menu", task.id, `data-project="${e(project.id)}" aria-label="「${e(task.title)}」的更多操作" title="更多操作" aria-haspopup="menu" aria-expanded="false"`).replace('class="d-action"', 'class="d-action d-row-more"') : "";
-    return `<div class="d-tree-item" style="--depth:${Math.min(depth, 8)}">
-      <div class="d-tree-row${light ? " is-light" : ""}${cancelled ? " is-cancelled" : ""}" data-work-row="${e(task.id)}">
-        ${lead}
-        <button class="d-work-link" type="button" data-delivery-action="open" data-project="${e(project.id)}" data-work="${e(task.id)}"><strong>${e(task.title)}</strong><small>${[workMetaHTML(task, data), e(listProgressText(data, task)), e(belowText(data, task))].filter(Boolean).join(" · ")}</small>${signals(data, task)}</button>
+    return `<div class="d-tree-item${branch?.ahead ? " has-urgent-ahead" : ""}" style="--depth:${Math.min(depth, 8)}">
+      <div class="d-tree-row${branch ? " is-branch" : ""}${isOpen && kids.some(kid => isUrgentBranch(reader, project, kid)) ? " leads-to-urgent" : ""}${light ? " is-light" : ""}${cancelled ? " is-cancelled" : ""}" data-work-row="${e(task.id)}">
+        ${branch ? branchLine(branch.urgent) : ""}${lead}
+        <button class="d-work-link" type="button" data-delivery-action="open" data-project="${e(project.id)}" data-work="${e(task.id)}"><strong>${e(task.title)}</strong><small>${facts.filter(Boolean).map(e).join(" · ")}</small></button>
         ${tag}
         ${more}
       </div>
-      ${isOpen ? kids.map(item => workRow(project, item, depth + 1)).join("") : ""}
+      ${isOpen ? workRows(project, kids, reader, depth + 1) : ""}
     </div>`;
   }
 
@@ -515,7 +539,7 @@
     let bandStart = narrow ? 104 : 65, bandBottom = bandStart, nextColumnX = 0; // the phone's tabs lie over the top of the canvas
     // `urgent`: the way from the case down to something late or with an open problem.
     function connect(x1, y1, x2, y2, key, bend = Math.min(48, (x2 - x1) / 2), urgent = false) {
-      paths[urgent ? "push" : "unshift"](`<path data-motion-edge="${e(key)}" data-path-project="${e(key.split("/")[0])}"${urgent ? ' class="is-urgent"' : ""} d="M${x1} ${y1} C${x1 + bend} ${y1},${x2 - bend} ${y2},${x2} ${y2}"/>`);
+      paths[urgent ? "push" : "unshift"](`<path data-motion-edge="${e(key)}" data-path-project="${e(key.split("/")[0])}"${urgent ? ' class="is-urgent"' : ""} d="${flowCurve(x1, y1, x2, y2, bend)}"/>`);
     }
     // Each visible subtree exposes one exit, on the same axis as its heading.
     // Route from the middle outward so a returning curve clears the subtrees inside it.
@@ -627,7 +651,7 @@
       const state = getProjectSnapshot(project).state;
       const facts = [goalMark.text ? "" : state, required.total ? required.label : ""].filter(Boolean).join(" · ") || state;
       nodes.splice(goalIndex, 0, `<article data-motion-key="goal/${e(project.id)}" class="d-map-goal" data-tier="${goalMark.tier}" style="--work-node-width:${goalWidth}px;left:${goalX}px;top:${y}px" data-map-project="${e(project.id)}" data-has-issues="${Boolean(s.issues.length)}">
-        <button type="button" data-open-project="${e(project.id)}" title="${e([goal, goalMark.text].filter(Boolean).join("｜"))}" aria-label="${e([goal === project.name ? "交付目標" : project.name + "，交付目標", goal, goalMark.text, facts].filter(Boolean).join("，"))}"><small>${goal === project.name ? "交付目標" : e(project.name)}</small><strong>${e(goal)}</strong>${goalMark.text ? mapMark(goalMark.tier, goalMark.text) : ""}<span class="d-map-facts">${e(facts)}</span></button>
+        <button type="button" data-open-project="${e(project.id)}" title="${e([goal, goalMark.text].filter(Boolean).join("｜"))}" aria-label="${e([goal === project.name ? "交付目標" : project.name + "，交付目標", goal, goalMark.text, facts].filter(Boolean).join("，"))}"><span class="d-map-goal-text"><small>${goal === project.name ? "交付目標" : e(project.name)}</small><strong>${e(goal)}</strong>${goalMark.text ? mapMark(goalMark.tier, goalMark.text) : ""}<span class="d-map-facts">${e(facts)}</span></span>${laid.length || deliveryDate ? `<i class="d-map-leader${laid.some(child => child.urgent) ? " is-urgent" : ""}" aria-hidden="true"></i>` : ""}</button>
       </article>`);
       // A wide case only displaces its neighbor in this row.
       nextColumnX = Math.max(columnWidth, projectRight + padding);
@@ -639,7 +663,7 @@
     mapStage.style.setProperty("--work-node-width", nodeWidth + "px");
     mapStage.style.setProperty("--delivery-end-width", dateWidth + "px");
     mapStage.style.width = `${topologyLayout.width}px`; mapStage.style.height = `${cursor}px`;
-    mapStage.innerHTML = `<svg class="topology-svg d-tree-paths" viewBox="0 0 ${topologyLayout.width} ${cursor}" aria-hidden="true">${paths.join("")}</svg>${nodes.join("")}`;
+    mapStage.innerHTML = `<svg class="topology-svg flow" viewBox="0 0 ${topologyLayout.width} ${cursor}" aria-hidden="true">${paths.join("")}</svg>${nodes.join("")}`;
     updatePortfolioSummary(); updateFocusClasses(); applyTransform();
   };
   const oldFocusClasses = updateFocusClasses;
@@ -704,17 +728,42 @@
   // A case with a lot in it starts folded when there are other cases to reach; what the person chooses is remembered (not saved).
   const caseFold = new Map();
   const caseFoldLabel = (folded, count) => folded ? `展開 ${count} 項任務` : "收合";
+  // 「7 天後」「逾期 11 天」: the number is what is read across a room, the words around it stay small. A plain date is one piece.
+  const bigDays = text => /\d+ 天/.test(text) ? e(text).replace(/(\d+) 天/, "<b>$1</b> 天") : `<b class="is-words">${e(text)}</b>`;
+  // Every state of the whole case, most important first: the sum its node on the map shows, not cut to two.
+  function caseMarks(project, reader = mapStatusReader()) {
+    const data = workspaceData[project.id];
+    if (frozenCase(data)) return [];
+    const tasks = liveBelow(data, ""), ids = new Set(tasks.map(task => task.id));
+    const days = Math.max(0, ...tasks.flatMap(task => reader.of(project, task)).filter(item => item.kind === "late").map(item => item.days));
+    return reader.total(project, tasks, reader.issuesIn(project).filter(issue => !ids.has(issue.taskId)).length).map(item => item.kind === "late" ? { ...item, days } : item);
+  }
+  const deliveryOf = project => {
+    const data = workspaceData[project.id], deadline = getProjectDeadline(project);
+    return { deadline, tier: deadline.state === "overdue" ? "urgent" : deadline.state === "today" ? "attention" : "normal",
+      note: deadline.state === "done" ? deadline.detail : deadline.state === "unscheduled" ? "交付日" : (calendar => deadline.short === calendar ? "交付日" : calendar + " 交付")(calendarDate(data.deadlineDate, data.deadlineTime)) };
+  };
+  const caseMarksHTML = marks => marks.map(item => `<span class="state" data-tier="${item.tier}">${e(item.text)}${item.kind === "late" ? " 項" : ""}</span>`).join("");
+  // What the marks cannot say: a case paused, prepared, with changes. 「有逾期任務」「期限接近」「進行中」 are already on the line.
+  function caseState(project, marks) {
+    const data = workspaceData[project.id], state = getProjectSnapshot(project).state;
+    return marks.length && !summary(data).changed && data.lifecycle === "active" || /期限接近|有逾期|^進行中$/.test(state) ? "" : state;
+  }
+  // The desktop 案件 tab. A case is one unit laid out as on the map: how long until delivery, the case, and its tasks on lines that start from it.
+  // The days stand in one column, so the cases can be compared by running down it.
   function portfolioList() {
     if (workspaceUnreadable) return unreadableCard();
     const projects = getPortfolioProjects().filter(project => !uiState.focusProjectId || project.id === uiState.focusProjectId);
     if (!projects.length) return noCasesPage("還沒有案件", "一個案件就是一個交付目標，任務、文件和期限都放在裡面。");
+    const reader = mapStatusReader();
     return `<div class="d-portfolio-list">${projects.map(project => {
       const data = workspaceData[project.id];
       const count = data.tasks.filter(task => !isCancelled(task)).length;
       const folded = caseFold.has(project.id) ? caseFold.get(project.id) : projects.length > 1 && count > 12;
-      const s = summary(data), required = progress(data);
-      const facts = [required.total && required.label, s.overdue.length && `逾期 ${s.overdue.length} 項`, data.deadlineDate ? "預計交付 " + (data.lifecycle === "completed" ? dayLabel(data.deadlineDate) : dueLabel(data.deadlineDate, data.deadlineTime)) : "開啟案件"].filter(Boolean).join(" · ");
-      return `<section class="d-portfolio-project${folded ? " is-folded" : ""}" data-mobile-case="${e(project.id)}"><div class="d-case-head"><button type="button" class="d-project-link" data-open-project="${e(project.id)}"><small>${e(project.name)} · ${e(getProjectSnapshot(project).state)}</small><strong>${e(data.goal.title || project.name)}</strong><span>${e(facts)}</span></button>${count ? `<button type="button" class="d-action d-case-fold" data-delivery-action="fold-case" data-project="${e(project.id)}" data-count="${count}" aria-expanded="${!folded}">${caseFoldLabel(folded, count)}</button>` : ""}</div>${signals(data)}${children(data).map(task => workRow(project, task)).join("") || emptyLine("還沒有任務。先寫下第一件要做的事。", data.lifecycle === "active" ? action("新增任務", "home-first", "", `data-project="${e(project.id)}"`) : "")}</section>`;
+      const required = progress(data), marks = caseMarks(project, reader), { deadline, tier, note } = deliveryOf(project);
+      const quiet = [caseState(project, marks), required.total && required.label].filter(Boolean).join(" · ") || "開啟案件";
+      const goal = data.goal.title && data.goal.title !== project.name ? data.goal.title : "";
+      return `<section class="d-portfolio-project${folded ? " is-folded" : ""}" data-mobile-case="${e(project.id)}"><div class="d-case-head"><button type="button" class="d-project-link" data-open-project="${e(project.id)}"><span class="d-case-days" data-tier="${tier}"><span>${bigDays(deadline.short)}</span><small>${e(note)}</small></span><span class="d-case-name"><strong>${e(project.name)}</strong>${goal ? `<span class="d-case-goal">${e(goal)}</span>` : ""}${marks.length ? `<span class="d-case-marks">${caseMarksHTML(marks)}</span>` : ""}<small>${e(quiet)}</small></span></button>${count ? `<button type="button" class="d-action d-case-fold" data-delivery-action="fold-case" data-project="${e(project.id)}" data-count="${count}" aria-expanded="${!folded}">${caseFoldLabel(folded, count)}</button>` : ""}</div><div class="d-case-works">${workRows(project, children(data), reader, 0, true) || emptyLine("還沒有任務。先寫下第一件要做的事。", data.lifecycle === "active" ? action("新增任務", "home-first", "", `data-project="${e(project.id)}"`) : "")}</div></section>`;
     }).join("")}</div>`;
   }
   renderMobileOverview = function() { mobileOverview.innerHTML = portfolioList(); };
@@ -800,20 +849,20 @@
     const needsAttention = !frozenCase(data) && (risks || coordination.length || s.issues.length || s.overdue.length || s.changed);
     const canDeliver = data.tasks.length > 0 && !s.incomplete.length && !s.changed;
     // A goal that only repeats the case name is not shown a second time; its buttons stay.
-    const sameGoal = (!data.goal.title || data.goal.title === project.name) && !data.origin;
+    const sameGoal = !data.origin; // the goal itself is in the heading, on every tab
     return `<div class="project-surface d-overview">
       ${data.tasks.some(task => task.checklist?.length) ? `<section class="d-legacy-note"><p>這個案件還有舊版小事項（${data.tasks.reduce((sum, task) => sum + (task.checklist?.length || 0), 0)} 項），目前沒有轉成子任務。</p>${action("整併為子任務", "merge-legacy")}</section>` : ""}
       <div class="d-overview-grid"><section><div class="d-section-title"><h3>案件任務</h3><div class="d-actions">${!data.tasks.length && data.lifecycle === "active" && data.appointments.some(item => item.status === "held") ? action("記錄對外交付", "accept-goal") : ""}${action(data.tasks.length ? "＋ 新增任務" : "新增第一項任務", "create")}</div></div>
-      ${children(data).map(task => workRow(project, task)).join("") || `<div class="d-empty">還沒有任務。先寫下第一件要做的事。${data.origin ? "<p>延伸自「" + e(originName(data)) + "」</p>" : ""}${data.goal.criteria ? "<p>完成標準：" + e(data.goal.criteria) + "</p>" : ""}</div>`}</section>
+      ${workRows(project, children(data), mapStatusReader()) || `<div class="d-empty">還沒有任務。先寫下第一件要做的事。${data.origin ? "<p>延伸自「" + e(originName(data)) + "」</p>" : ""}${data.goal.criteria ? "<p>完成標準：" + e(data.goal.criteria) + "</p>" : ""}</div>`}</section>
       <aside class="d-side">
         ${needsAttention ? `<section class="d-attention"><h3>要處理與跟進</h3>${risks}
-          ${s.overdue.map(task => `<button type="button" class="d-context-link" data-delivery-action="open" data-work="${e(task.id)}"><strong>${e(task.title)}</strong><span>${dueLabel(task.due, task.dueTime)} · 原訂 ${dateLabel(task.due)} 完成</span></button>`).join("")}
+          ${s.overdue.map(task => `<button type="button" class="d-context-link" data-delivery-action="open" data-work="${e(task.id)}"><strong>${e(task.title)}</strong><span><b class="d-late">${dueLabel(task.due, task.dueTime)}</b> · 原訂 ${dateLabel(task.due)} 完成</span></button>`).join("")}
           ${coordination.map(({task, request, brief}) => `<button type="button" class="d-context-link" data-delivery-action="${brief.route === "round-reply" ? "round-reply" : "open-request"}" ${brief.roundId ? 'data-round="' + e(brief.roundId) + '"' : ""} data-work="${e(task.id)}" data-item="${e(request.id)}"${brief.rowId ? ' data-row="' + e(brief.rowId) + '"' : ""}><strong>${e(brief.title)}</strong><span>${e([task.title, brief.detail].filter(Boolean).join(" · "))}</span></button>`).join("")}
           ${s.changed ? "<p>已完成的任務中有子任務重新開啟，請確認交付進度。</p>" : ""}${s.issues.length ? action("開啟待解決問題（" + s.issues.length + "）", "issues") : ""}</section>` : ""}
         ${agenda(project, data)}
         ${data.activity.length ? `<section><h3>近期紀錄</h3>${data.activity.slice(0,4).map(item => `<p><small>${dateLabel(item.date)}</small><br>${e(activityLabel(data, item))}</p>`).join("")}</section>` : ""}
       </aside></div>
-      ${data.tasks.length || data.lifecycle !== "active" ? `<section class="d-goal-summary${sameGoal ? " is-quiet" : ""}"><div>${sameGoal ? "" : `<p class="d-eyebrow">交付目標${data.origin ? ` · 延伸自「${e(originName(data))}」` : ""}</p><h2>${e(data.goal.title || project.name)}</h2>`}${data.goal.criteria ? `<p>${sameGoal ? "完成標準：" : ""}${e(data.goal.criteria)}</p>` : ""}<div class="d-goal-meta">${data.goal.acceptedAt ? `<span>實際交付 ${dateLabel(data.goal.acceptedAt.slice(0, 10))}</span>` : ""}</div></div><div class="d-actions">${action("設定目標", "goal")}${action("延伸新案", "extend-case")}${data.lifecycle === "completed" || canDeliver ? action(data.lifecycle === "completed" ? "重新開啟案件" : "記錄對外交付", "accept-goal") : ""}</div></section>` : ""}
+      ${data.tasks.length || data.lifecycle !== "active" ? `<section class="d-goal-summary${sameGoal ? " is-quiet" : ""}"><div>${sameGoal ? "" : `<p class="d-eyebrow">延伸自「${e(originName(data))}」</p>`}${data.goal.criteria ? `<p>${sameGoal ? "完成標準：" : ""}${e(data.goal.criteria)}</p>` : ""}<div class="d-goal-meta">${data.goal.acceptedAt ? `<span>實際交付 ${dateLabel(data.goal.acceptedAt.slice(0, 10))}</span>` : ""}</div></div><div class="d-actions">${action("設定目標", "goal")}${action("延伸新案", "extend-case")}${data.lifecycle === "completed" || canDeliver ? action(data.lifecycle === "completed" ? "重新開啟案件" : "記錄對外交付", "accept-goal") : ""}</div></section>` : ""}
       ${(data.goal.history || []).some(entry => entry.action === "accept") ? `<details><summary>歷次對外交付</summary>${data.goal.history.filter(entry => entry.action === "accept").map(entry => `<p>${dateLabel(entry.date || entry.at.slice(0,10))} · ${e(entry.recipient || "未記錄對象")} · ${e(entry.result)}</p>${(entry.artifacts || []).map(ref => {
         const version = documentModel.find(ref.documentId)?.versions.find(v => v.id === ref.versionId);
         if (version?.blobId) return `<button type="button" class="d-action" data-workspace-action="open-file" data-file="${e(ref.documentId)}" data-version="${e(ref.versionId)}">${e(ref.name)} ↗</button>`;
@@ -885,10 +934,23 @@
     }
     const project = getProject(uiState.projectId);
     const summaryLine = projectRoomHeader.querySelector(".project-heading-copy > p:last-child");
-    // Goal name, delivery date and progress each appear once: header right holds date and progress, the overview body holds the goal.
-    if (summaryLine) { summaryLine.textContent = `交付目標：${data.goal.title || project.name}`; summaryLine.hidden = uiState.projectTab === "overview"; }
-    const count = projectRoomHeader.querySelector(".project-status-line strong");
-    if (count) { const required = progress(data), late = frozenCase(data) ? 0 : summary(data).overdue.length; count.textContent = required.label + (late ? ` · 逾期 ${late} 項` : ""); }
+    // The heading is the same on every tab, so the tabs under it never jump: name and 交付目標 on the left; on the right what is late, then how long is left.
+    if (summaryLine) { summaryLine.className = "project-goal"; summaryLine.textContent = data.goal.title && data.goal.title !== project.name ? "交付目標：" + data.goal.title : "交付目標同案件名稱"; summaryLine.title = summaryLine.textContent; }
+    const status = projectRoomHeader.querySelector(".project-heading-status");
+    if (status) {
+      const required = progress(data), marks = caseMarks(project), late = marks.find(item => item.kind === "late"), { deadline, tier } = deliveryOf(project), rest = marks.filter(item => item !== late);
+      status.querySelector(".project-progress-track")?.remove();
+      const line = status.querySelector(".project-status-line"), control = status.querySelector(".project-deadline-control");
+      line.querySelector("span").classList.toggle("is-said", Boolean(late) || /期限接近/.test(line.textContent)); // kept for readers; the figures say it
+      line.querySelector("strong").innerHTML = e(required.label) + (late ? `<span class="is-said"> · 逾期 ${late.count} 項</span>` : "");
+      if (rest.length) line.insertAdjacentHTML("afterbegin", `<span class="d-case-marks">${caseMarksHTML(rest)}</span>`);
+      control.dataset.state = tier === "urgent" ? "overdue" : tier === "attention" ? "today" : "calm";
+      control.querySelector("strong").innerHTML = bigDays(deadline.short);
+      control.querySelector("span").lastChild.textContent = " " + deadline.detail.replace(/ · 案件期限$/, " 交付").replace(/^案件期限$/, "交付日");
+      const figures = document.createElement("div"); figures.className = "project-figures";
+      figures.innerHTML = late ? `<p class="figure" data-tier="urgent"><span class="state" data-tier="urgent">逾期</span> <span><b>${late.count}</b> 項</span><small>${late.days ? `最久 ${late.days} 天` : "今天到期，已超時"}</small></p>` : "";
+      control.before(figures); figures.append(control); figures.after(line);
+    }
     if (uiState.projectTab === "overview") projectRoomContent.innerHTML = overview(project, data);
     const tab = projectTabs.querySelector('[data-project-tab="overview"]');
     if (tab) tab.textContent = "案件總覽";
@@ -938,7 +1000,7 @@
         ${reviewPanel ? `<section class="d-section d-review-panel"><h3>任務待核對</h3><p>${pendingReview ? `${e(pendingReview.person)} · ${e(pendingReview.request)}<br>${pendingReview.expectedDate ? "預計回覆 " + dateLabel(pendingReview.expectedDate) : ""}` : "此任務待核對，還沒有交件明細。"}</p><div class="d-actions">${action("退回修改", "return", task.id)}${action("確認任務完成", "complete", task.id)}</div></section>` : ""}
         ${task.checklist?.length ? `<section class="d-section d-legacy-steps"><div class="d-section-title"><h3>舊版小事項（尚未整併）</h3>${action("整併為子任務", "merge-legacy", task.id)}</div>${task.checklist.map(step => `<p>${step.done ? "☑" : "☐"} ${e(step.title)}${step.due ? " · " + dateLabel(step.due) : ""}</p>`).join("")}</section>` : ""}
         <section class="d-section d-subtasks"><div class="d-section-title"><h3>子任務</h3><div class="d-actions">${action("＋ 子任務", "sub", task.id)}</div></div>${subHint(data, task)}
-          ${children(data, task.id).map(child => workRow(project, child)).join("")}
+          ${workRows(project, children(data, task.id), mapStatusReader(), 0)}
         </section>
         ${timeline ? `<section class="d-section d-task-timeline" data-work="${e(task.id)}">${timeline}</section>` : ""}
         <details class="d-group" data-group="people" ${isOpen("people", Boolean(task.requests.length || task.conditions.length || task.legacyDependencies?.length)) ? "open" : ""}><summary>跟人往來<small>${total ? `清單已備妥 ${ready} / ${total} 項 · ` : ""}資料往來、清單、前置條件</small></summary>
@@ -1020,7 +1082,7 @@
   const rowMenuWatch = new MutationObserver(() => {
     if (rowMenu && !(rowMenu.trigger.isConnected && rowMenu.trigger.getClientRects().length)) closeRowMenu(rowMenu.host.contains(document.activeElement));
   });
-  const rowMenuHTML = (projectId, task, items) => `<div id="d-row-menu" role="menu" aria-label="「${e(task.title)}」的操作">${items.map(item => `${item.last ? '<div role="separator"></div>' : ""}<button type="button" role="menuitem" tabindex="-1" class="d-row-item${item.danger ? " is-danger" : ""}" data-delivery-action="${item.name}" data-project="${e(projectId)}" data-work="${e(item.work || task.id)}"${item.item ? ` data-item="${e(item.item)}"` : ""}><span>${item.label}</span>${item.hint ? `<small>${item.hint}</small>` : ""}</button>`).join("")}</div>`;
+  const rowMenuHTML = (projectId, task, items) => `<div id="d-row-menu" role="menu" aria-label="「${e(task.title)}」的操作">${items.map(item => `${item.last ? '<div role="separator"></div>' : ""}<button type="button" role="menuitem" tabindex="-1" class="d-row-item" data-delivery-action="${item.name}" data-project="${e(projectId)}" data-work="${e(item.work || task.id)}"${item.item ? ` data-item="${e(item.item)}"` : ""}><span>${item.label}</span>${item.hint ? `<small>${item.hint}</small>` : ""}</button>`).join("")}</div>`;
   function openRowMenu(trigger, projectId, task) {
     // Really open: a sheet that was just closed says so only a moment later, and a quick second press must open it again.
     const again = rowMenu?.trigger === trigger && (rowMenu.host === rowSheet ? rowSheet.open : true);
@@ -1637,7 +1699,7 @@
         const label = first ? "請安排這個案件的第一項任務。" : "必要任務已完成，實際交付後請登記。";
         const cta = first ? "安排任務" : "記錄交付";
         // Case-level prompts are not task work; the panel already has the case deadline for the same case.
-        mine.push({day:data.deadlineDate, caseLevel:true, urgent:false, html:`<div class="d-home-entry"><button type="button" class="d-home-row" data-delivery-action="${first ? "home-first" : "home-deliver"}" data-project="${e(project.id)}">${tagHTML(homeTag(data.deadlineDate, today, true))}<span class="d-home-text"><strong>${label}</strong><small>${e(project.name)}</small></span><span class="d-home-action">${cta}</span></button></div>`});
+        mine.push({day:data.deadlineDate, caseLevel:true, urgent:false, projectId:project.id, html:`<button type="button" class="d-next-ask" data-delivery-action="${first ? "home-first" : "home-deliver"}" data-project="${e(project.id)}"><span>${label}</span><span class="d-home-action">${cta}</span></button>`});
       }
       for (const task of data.tasks) {
         if (isCancelled(task)) continue; // cancelled work asks nothing of anyone
@@ -1744,6 +1806,8 @@
     return { mine, following, todaysAgenda, contacts, today };
   }
   // The order of home and of the panel: dated rows by date, then what has no date and nobody waiting.
+  // In 今日 the late ones lead; then, everywhere, dated rows by date and last what has no date and nobody waiting.
+  const lateFirst = (a, b) => (todayReason(b)?.[0] === "overdue") - (todayReason(a)?.[0] === "overdue") || byDay(a, b);
   const byDay = (a, b) => Boolean(a.plain) - Boolean(b.plain) || (a.day || "9999").localeCompare(b.day || "9999");
   // 今日要處理 reads the same rows; only the ones that need attention (late, due soon, waiting on me) are listed.
   // The panel has no button that names the action, so a row labelled by its date also names it: 「逾期 4 天 · 核對」.
@@ -1772,7 +1836,7 @@
   const todayReason = row => row.caseLevel ? undefined : todayReasons.find(item => item[2](row));
   function todayCount(projectId = "") {
     const items = [];
-    for (const row of todayRows(projectId || "").mine.sort(byDay)) {
+    for (const row of todayRows(projectId || "").mine.sort(lateFirst)) {
       const reason = todayReason(row);
       if (reason) items.push({ state: reason[0], label: reason[1], tag: panelLabel(row), tone: row.label.tone, tier: row.label.tier, projectId: row.projectId, taskId: row.taskId, requestId: row.requestId, key: row.key, title: row.attTitle, context: row.attContext, heading: row.heading, note: row.note, days: reason[0] === "overdue" ? Math.max(0, -(row.days ?? 0)) : 0 });
     }
@@ -1822,7 +1886,7 @@
         const late = [due.overdue && { days: due.days, text: due.short }, ...rows.filter(row => row.label.tone === "is-overdue").map(row => ({ days: row.days, text: row.label.text }))]
           .filter(Boolean).sort((a, b) => a.days - b.days)[0];
         const problems = (issuesOf.get(project.id) || []).filter(issue => issue.taskId === task.id).length;
-        if (late) list.push(mapStatus("late", late.text));
+        if (late) list.push({ ...mapStatus("late", late.text), days: -late.days });
         if (problems) list.push(mapStatus("issue", "問題 " + problems, problems));
         if (due.state === "today" || rows.some(row => row.mine && row.label.tone === "is-today")) list.push(mapStatus("today", "今天"));
         const asked = new Set(rows.filter(row => row.mine).map(row => kindOfAction[row.label.action]));
@@ -1878,31 +1942,74 @@
     if (!getPortfolioProjects().length) {
       return noCasesPage("建立第一個案件", "輸入案件名稱，即可安排任務與交付日期。");
     }
+    const focus = appSettings.get("device").homeFocus;
+    listView.dataset.focus = focus;
     const { mine, following, todaysAgenda, contacts } = todayRows(uiState.focusProjectId);
-    function group(id, title, rows, empty, jump = "") {
-      rows.sort(byDay);
-      // Tasks with no date that nobody is waiting on are kept in the same list, one tier lower.
-      const quiet = rows.findIndex(row => row.plain);
-      const body = rows.map((row, index) => (index === quiet ? '<p class="d-home-tier">其他任務（沒有期限，也沒有人在等你）</p>' : "") + row.html).join("");
-      return '<section><header class="d-home-heading"><h2 id="brief-' + id + '" tabindex="-1">' + title + ' <small>' + rows.length + '</small></h2>' + jump + '</header>' + (body || emptyLine(empty)) + '</section>';
-    }
+    const { now, later, other, asks } = homeParts(mine);
+    following.sort(byDay);
+    const count = todayCount(uiState.focusProjectId);
+    const reasons = homeReasons.map(([id, name, tier]) => ({ id, name, tier, count: now.filter(row => homeReason(row) === id).length })).filter(item => item.count);
+    // The late ones are the headlines, three at most: with more than that nothing would stand out.
+    const leads = new Set(now.filter(row => homeReason(row) === "late").slice(0, 3));
+    const rowHTML = row => leads.has(row) ? row.html.replace('class="d-home-', `class="is-lead${row === now[0] ? " is-first" : ""} d-home-`).replace(/(<span class="d-home-due[^>]*>)逾期 (\d+) 天/, focus === 2 ? "$1逾期 <b>$2</b> 天" : "$&") : row.html;
+    const list = rows => rows.map(rowHTML).join("");
+    // 程度二: the list is parted by the same reasons the number falls apart into, each part on a line of its own.
+    const today = focus === 2 ? reasons.map(item => {
+      const rows = now.filter(row => homeReason(row) === item.id);
+      return `<div class="d-home-band" data-tier="${item.tier}"><h3 id="home-${item.id}" tabindex="-1"><span class="state" data-tier="${item.tier}">${item.name}</span> <b>${item.count}</b></h3>${rows.map(row => `<div class="d-home-stop">${branchLine(item.tier === "urgent")}${rowHTML(row)}</div>`).join("")}</div>`;
+    }).join("") : list(now);
+    const part = (id, title, rows) => rows.length ? `<div class="d-home-part" data-home-part="${id}"><div class="d-home-tier-line"><p class="d-home-tier">${title}</p><b>${rows.length}</b></div>${list(rows)}</div>` : "";
     const who = [...contacts].slice(0, 2).join("、");
     const jump = (id, label) => '<button class="d-brief-jump" type="button" data-delivery-action="brief-jump" aria-controls="brief-' + id + '">' + e(label) + '</button>';
     const toFollow = following.length ? jump("following", "我在跟進 " + following.length + (who ? " · " + who : "") + " ↓") : "";
-    const todaySection = todaysAgenda.length ? `<section class="d-home-agenda"><h2>今日行程</h2>${todaysAgenda.sort((a,b)=>a.time.localeCompare(b.time)).map(row=>row.html).join("")}</section>` : "";
-    return todaySection + '<div class="d-home">' + group("mine", "輪到我", mine, "目前沒有要處理的事。", toFollow) +
-      group("following", "我在跟進", following, "目前沒有要跟進的事。", following.length && mine.length ? jump("mine", "返回我的任務 ↑") : "") + '</div>';
+    const back = following.length && mine.length ? jump("mine", "返回我的任務 ↑") : "";
+    const heading = (id, title, n, extra) => `<header class="d-home-heading"><h2 id="brief-${id}" tabindex="-1">${title} <small>${n}</small></h2>${extra}</header>`;
+    const agendaHTML = todaysAgenda.length ? `<div class="d-home-agenda"><h2>今日行程</h2>${todaysAgenda.sort((a,b)=>a.time.localeCompare(b.time)).map(row=>row.html).join("")}</div>` : "";
+    const fan = focus === 2 && reasons.length ? flowSVG(reasons.map((item, index) => [item, `<path${item.tier === "urgent" ? ' class="is-urgent"' : ""} d="${flowCurve(0, 50, 100, (index + .5) / reasons.length * 100, 50)}"/>`]).sort((a, b) => (a[0].tier === "urgent") - (b[0].tier === "urgent")).map(item => item[1]).join(""), "d-now-fan") : "";
+    return `<div class="d-home">
+      <div class="d-now${count.total ? "" : " is-zero"}"><p class="d-now-figure"><span class="d-now-name">今日</span> <b class="d-now-number">${count.total}</b></p>${fan}<div class="d-now-reasons">${reasons.map(item => `<button type="button" class="d-now-reason" data-delivery-action="home-reason" data-item="${item.id}"><span class="state" data-tier="${item.tier}">${item.name}</span> <b>${item.count}</b></button>`).join("") || "<p>今天沒有要處理的事。</p>"}</div></div>
+      <section class="d-home-mine">${agendaHTML}${heading("mine", "輪到我", count.total, toFollow)}<div data-home-part="today">${today || (later.length || other.length ? "" : emptyLine("目前沒有要處理的事。"))}</div>${part("later", "之後到期", later)}${part("other", "其他任務（沒有期限，也沒有人在等你）", other)}</section>
+      <div class="d-home-side">${nextDeliveries(asks, count)}<section class="d-home-following">${heading("following", "我在跟進", following.length, back)}${list(following) || emptyLine("目前沒有要跟進的事。")}</section></div>
+    </div>`;
   }
+  // Why something is in 今日 N, in the words of its tag. The first of todayReasons that fits, 等我處理 told apart into what it asks for.
+  const homeReasons = [["late", "逾期", "urgent"], ["today", "今天", "attention"], ["check", "核對", "attention"], ["confirm", "確認完成", "attention"], ["supply", "補件", "attention"]];
+  const homeReason = row => ({ overdue: "late", today: "today", toCheck: "check", waitingOnMe: row.label.action === "確認完成" ? "confirm" : "supply" })[todayReason(row)?.[0]];
+  // Every row that is mine is in exactly one of these: counted today, dated but not yet due, the rest, or a word about the case itself.
+  function homeParts(mine) {
+    const rows = [...mine].sort(lateFirst), tasks = rows.filter(row => !row.caseLevel);
+    return { now: tasks.filter(todayReason), later: tasks.filter(row => !todayReason(row) && !row.plain && row.day), other: tasks.filter(row => !todayReason(row) && (row.plain || !row.day)), asks: rows.filter(row => row.caseLevel) };
+  }
+  // 最近的交付: which case is next, how long it has, and how much of 今日 N is in it. The nearest is the largest. A case that itself asks for
+  // something (its first task, recording the delivery) is always listed, with that request under it.
+  function nextDeliveries(asks, count) {
+    const projects = getPortfolioProjects().filter(project => workspaceData[project.id].lifecycle !== "completed" && (!uiState.focusProjectId || uiState.focusProjectId === project.id));
+    const dated = projects.filter(project => normalizeDateValue(workspaceData[project.id].deadlineDate)).sort((a, b) => getProjectDeadline(a).dueAt - getProjectDeadline(b).dueAt);
+    const near = new Set(dated.slice(0, phoneLayout.matches ? 3 : 4)), askOf = id => asks.find(row => row.projectId === id);
+    const shown = [...dated, ...projects.filter(project => !dated.includes(project))].filter(project => near.has(project) || askOf(project.id));
+    const mineIn = list => { const ids = new Set(list.map(project => project.id)), items = count.items.filter(item => ids.has(item.projectId)), late = items.filter(item => item.state === "overdue").length;
+      return `${items.length ? `<span>輪到我 ${items.length}</span>` : ""}${late ? `<span class="state" data-tier="urgent">逾期 ${late}</span>` : ""}`; };
+    if (!shown.length) return "";
+    const rest = projects.filter(project => !shown.includes(project));
+    return `<div class="d-next" data-home-part="deliveries"><h2>最近的交付</h2>${shown.map(project => { const { deadline, tier } = deliveryOf(project), ask = askOf(project.id);
+      return `<div class="d-next-case" data-next-case="${e(project.id)}"><button type="button" class="d-next-row" data-open-project="${e(project.id)}"><span class="d-next-days" data-tier="${tier}">${bigDays(deadline.short)}</span><strong>${e(project.name)}</strong><span class="d-next-mine">${mineIn([project])}</span></button>${ask ? ask.html : ""}</div>`; }).join("")}${rest.length ? `<button type="button" class="d-next-rest" data-delivery-action="all-cases"><span>另 ${rest.length} 個案件</span> <span class="d-next-mine">${mineIn(rest)}</span></button>` : ""}</div>`;
+  }
+  const redrawHome = () => { if (uiState.surface !== "project" && uiState.view === "mine") renderList(); };
+  addEventListener("appsettings", redrawHome);
+  phoneLayout.addEventListener("change", redrawHome);
 
   // Typing 「我」 in 「誰做」 means doing it myself, which is the empty case, not an assignment to myself.
   const selfAsEmpty = name => /^(我|我自己|自己)$/.test(name) ? "" : name;
   const whoDoesLabel = "誰做（別人做時填寫，自己做免填）";
-  function workForm(data, task, parentId = "") {
+  // `cases`: opened from 新增 on a page of no particular case, so the form asks which one. Everything after that is the form a case page opens.
+  function workForm(data, task, parentId = "", cases = null) {
     const excluded = new Set(task ? [task.id, ...descendants(data, task.id).map(item => item.id)] : []);
     // Editing an assigned task shows who is doing it; changing the name re-assigns (the same record 「調整指派」 edits).
     const editAssignment = task && assignmentOf(task) && !closedRequest(assignmentOf(task)) ? assignmentOf(task) : null;
-    const parents = [["", "直接列於案件下"], ...data.tasks.filter(item => !excluded.has(item.id) && (!isCancelled(item) || item.id === task?.parentId)).map(item => [item.id, item.title])];
+    const parentsIn = data => [["", "直接列於案件下"], ...data.tasks.filter(item => !excluded.has(item.id) && (!isCancelled(item) || item.id === task?.parentId)).map(item => [item.id, item.title])];
+    const parents = parentsIn(data);
     form(task ? "編輯任務" : parentId ? "新增子任務" : "新增任務", parentId ? "所屬任務：" + e(data.tasks.find(work => work.id === parentId)?.title || "") : "期限可稍後設定。",
+      (cases ? select("案件", "caseId", cases.map(project => [project.id, project.name]), cases.find(project => workspaceData[project.id] === data)?.id) : "") +
       field("任務名稱", "title", task?.title, "text", true) +
       field("任務期限（選填）", "due", normalizeDateValue(task?.due), "date") +
       (task ? "" : '<details class="d-work-options"><summary>＋ 加入清單</summary><div>' + lists.fields() + '</div></details>') +
@@ -1912,6 +2019,7 @@
       select("任務歸屬", "parentId", parents, task?.parentId || parentId) + field("目前進度", "detail", task?.detail, "textarea") +
       field("任務期限的時間（選填）", "dueTime", task?.dueTime, "time") +
       `<label class="d-check"><input type="checkbox" name="required" ${task?.required !== false ? "checked" : ""}>交付前必須完成這項任務</label></div></details>`, "儲存任務", values => {
+        if (cases) { formCase = textValue(values, "caseId"); data = workspaceData[formCase]; if (data?.lifecycle !== "active") throw new Error(caseGoneMessage); }
         const title = requiredValue(values, "title", "請填任務名稱");
         const nextParent = textValue(values, "parentId");
         if (excluded.has(nextParent) || nextParent && !data.tasks.some(item => item.id === nextParent)) throw new Error("請選擇有效的上層任務，不能選自己或自己的子任務");
@@ -1945,7 +2053,31 @@
         }
       });
     if (task) requireFormChange();
+    if (cases) {
+      const picked = dialog.querySelector('[name="caseId"]'), parent = dialog.querySelector('[name="parentId"]');
+      picked.addEventListener("change", () => { parent.innerHTML = parentsIn(workspaceData[picked.value]).map(([id, text]) => `<option value="${e(id)}">${e(text)}</option>`).join(""); });
+      if (!matchMedia("(pointer: coarse)").matches) dialog.querySelector('[name="title"]').focus({ preventScroll: true });
+    }
   }
+  // ---- 新增: one button on every page (the phone's is in its toolbar). What it offers, 新增任務 first; inside a case also what only a case can hold.
+  function addMenuItems() {
+    const project = uiState.surface === "project" && workspaceData[uiState.projectId]?.lifecycle === "active" ? getProject(uiState.projectId) : null;
+    const work = uiState.projectTab === "board" ? uiState.focusRecordId || "" : "", live = getPortfolioProjects().some(item => workspaceData[item.id].lifecycle === "active");
+    const newCase = { label: "新增案件", attrs: 'data-workspace-action="new-project"' };
+    return project ? [{ label: "新增任務", hint: "這個案件", attrs: 'data-m-action="work"' }, { label: "新增紀錄", hint: work ? "這項任務" : "這個案件", attrs: 'data-m-action="progress"' },
+      { label: "新增行程", attrs: `data-delivery-action="appointment" data-work="${e(work)}"` }, { label: "記錄問題", attrs: 'data-m-action="issue"' }, { ...newCase, last: true }]
+      : [live && { label: "新增任務", attrs: 'data-delivery-action="create-anywhere"' }, newCase, live && { label: "新增紀錄", hint: "先選案件", attrs: 'data-action="new-event"' }].filter(Boolean);
+  }
+  function openAddMenu(trigger) {
+    const again = rowMenu?.trigger === trigger;
+    closeRowMenu(again); if (again) return;
+    rowMenu = { trigger, id: "", host: rowPop };
+    trigger.setAttribute("aria-expanded", "true"); trigger.setAttribute("aria-controls", "d-row-menu");
+    rowPop.innerHTML = `<div id="d-row-menu" role="menu" aria-label="新增">${addMenuItems().map(item => `${item.last ? '<div role="separator"></div>' : ""}<button type="button" role="menuitem" tabindex="-1" class="d-row-item" ${item.attrs}><span>${item.label}</span>${item.hint ? `<small>${item.hint}</small>` : ""}</button>`).join("")}</div>`;
+    rowPop.hidden = false; placeRowMenu();
+    rowPop.querySelector('[role="menuitem"]').focus({ preventScroll: true });
+  }
+  document.addEventListener("click", event => { const opener = event.target.closest('[data-action="add-menu"]'); if (opener) openAddMenu(opener); });
   function ensurePhase(data, task, phase) {
     const unmet = blockers(data, task, phase);
     if (unmet.length) throw new Error(`${phaseNames[phase]}前仍需完成：${unmet.map(item => data.tasks.find(work => work.id === item.workId)?.title).join("、")}。要放行請先完成它，或到這項任務的「前置條件」移除條件`);
@@ -2354,7 +2486,7 @@
     if (group && taskId) groupOpen.set(taskId + "/" + group.dataset.group, !group.open);
   });
   // A closed case (archived) and a cancelled task are read-only: whatever would change them is refused up front, with the reason.
-  const readOnlyActions = new Set(["open", "expand", "row-menu", "more", "work-up", "issues", "open-request", "open-milestone", "brief-jump", "home-steps", "show-delivery", "restore-work", "fold-case"]);
+  const readOnlyActions = new Set(["all-cases", "home-reason", "open", "expand", "row-menu", "more", "work-up", "issues", "open-request", "open-milestone", "brief-jump", "home-steps", "show-delivery", "restore-work", "fold-case"]);
   const changeSelectors = '[data-delivery-action], [data-doc-action], [data-delivery-check], [data-task-move], [data-workspace-action="upload-task"], [data-workspace-action="link-task"], [data-workspace-action="file-version"], [data-action="open-capture"], [data-edit-task-schedule], [data-move-task]';
   function frozenReason(target) {
     const control = target.closest?.(changeSelectors);
@@ -2390,12 +2522,24 @@
       listView.querySelector('[data-delivery-action="home-steps"][data-work="' + button.dataset.work + '"]')?.focus({preventScroll:true});
       return;
     }
+    if (name === "create-anywhere") {
+      const live = getPortfolioProjects().filter(project => workspaceData[project.id].lifecycle === "active");
+      const at = live.find(project => project.id === uiState.focusProjectId) || live.find(project => project.id === uiState.projectId) || live[0];
+      return at && workForm(workspaceData[at.id], null, "", live);
+    }
     if (name === "fold-case") {
       const section = button.closest(".d-portfolio-project"), folded = !section.classList.contains("is-folded");
       caseFold.set(projectId, folded);
       section.classList.toggle("is-folded", folded);
       button.setAttribute("aria-expanded", String(!folded));
       button.textContent = caseFoldLabel(folded, button.dataset.count);
+      return;
+    }
+    if (name === "all-cases") { const tab = document.querySelector(phoneLayout.matches ? '[data-m-view="tree"]' : '.view-switch [data-view="cases"]'); return tab.click(); }
+    if (name === "home-reason") {
+      // To the first row that has this reason: its own heading when the list is parted by reason, else the row.
+      const row = document.getElementById("home-" + itemId) || [...listView.querySelectorAll('[data-home-part="today"] .d-home-row')][homeParts(todayRows(uiState.focusProjectId).mine).now.findIndex(item => homeReason(item) === itemId)];
+      row?.focus({ preventScroll: true }); row?.scrollIntoView({ block: "center", behavior: "instant" });
       return;
     }
     if (name === "brief-jump") {
@@ -2741,5 +2885,5 @@
     const s = summary(data);
     return !s.incomplete.length && !s.changed;
   }
-  window.deliveryModel = { todayCount, beyondToday, openIssues, openIssueCount, deliveredIssues, subtaskHoldKey, heldProjects, mergeHeldProject, progress, deriveStatus, dueInfo, isCancelled, isRemovable, cancelImpact, cancelWork, restoreWork, removeLightStep, readyToDeliver, normalize, migrateChecklists, isLight, lightChildren, openLight, toggleLight, backupBeforeSubtaskMigration, restoreBeforeSubtaskMigration, subtaskBackupKey, children, descendants, summary, blockers, transition, hasPath, record };
+  window.deliveryModel = { addMenuItems, caseMarksHTML, caseState, bigDays, deliveryOf, mapStatusReader, taskMark, caseMarks, homeRows: () => { const { mine } = todayRows(uiState.focusProjectId), parts = homeParts(mine); return { mine, later: parts.later.length, other: parts.other.length }; }, todayCount, beyondToday, openIssues, openIssueCount, deliveredIssues, subtaskHoldKey, heldProjects, mergeHeldProject, progress, deriveStatus, dueInfo, isCancelled, isRemovable, cancelImpact, cancelWork, restoreWork, removeLightStep, readyToDeliver, normalize, migrateChecklists, isLight, lightChildren, openLight, toggleLight, backupBeforeSubtaskMigration, restoreBeforeSubtaskMigration, subtaskBackupKey, children, descendants, summary, blockers, transition, hasPath, record };
 })();

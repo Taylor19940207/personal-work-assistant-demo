@@ -291,11 +291,11 @@
     preview.showModal();
   }
   window.addEventListener("popstate",()=>{if(activePreview?.open) activePreview.close();});
-  function renderFile(file, data, compact = false) {
+  function renderFile(file, data, compact = false, extra = "") {
     const version = documentModel.current(file);
     const consumers = (file.workIds || []).map(id => data.tasks.find(task => task.id === id)?.title).filter(Boolean);
     const submitted = data.tasks.some(task => workUsesFile(task, file.id));
-    return `<article class="${compact ? "d-evidence" : "evidence-item"}" data-record-target="${e(file.id)}"><div class="w-file-identity"><button type="button" class="d-context-link" data-doc-action="select" data-document="${e(file.documentId)}"><strong>${e(file.name)}</strong><small>開啟文件履歷</small></button><small>${e(file.size || "來源文件")} · ${file.versions.length} 個版本 · ${consumers.length ? e(consumers.join("、")) : e(evidenceContextLabel(data, file))}</small></div><div class="w-file-actions">${fileActions(file, version)}<button type="button" class="d-action" data-workspace-action="file-version" data-file="${e(file.id)}">更新文件</button><button type="button" class="d-action" data-doc-action="provide" data-document="${e(file.documentId)}">記錄送出</button>${!compact && !submitted ? `<button type="button" class="d-action" data-delete-evidence="${e(file.id)}">從案件移除</button>` : ""}</div>${file.versions.length > 1 ? `<details><summary>查看 ${file.versions.length} 個版本</summary>${file.versions.map((item, index) => `<div class="w-version"><span>v${index + 1} · ${e(item.name)}<small>${e(item.date ? dayLabel(item.date) : "")} ${e(item.note || "")}</small></span><div class="w-file-actions">${fileActions(file, item)}</div></div>`).join("")}</details>` : ""}${submitted && !compact ? `<small>清單、任務結果或送出紀錄仍使用這份文件</small>` : ""}</article>`;
+    return `<article class="${compact ? "d-evidence" : "evidence-item"}" data-record-target="${e(file.id)}"><div class="w-file-identity"><button type="button" class="d-context-link" data-doc-action="select" data-document="${e(file.documentId)}"><strong>${e(file.name)}</strong><small>開啟文件履歷</small></button><small>${e(file.size || "來源文件")} · ${file.versions.length} 個版本 · ${consumers.length ? e(consumers.join("、")) : e(evidenceContextLabel(data, file))}</small></div><div class="w-file-actions">${fileActions(file, version)}<button type="button" class="d-action" data-workspace-action="file-version" data-file="${e(file.id)}">更新文件</button><button type="button" class="d-action" data-doc-action="provide" data-document="${e(file.documentId)}">記錄送出</button>${!compact && !submitted ? `<button type="button" class="d-action" data-delete-evidence="${e(file.id)}">從案件移除</button>` : ""}${extra}</div>${file.versions.length > 1 ? `<details><summary>查看 ${file.versions.length} 個版本</summary>${file.versions.map((item, index) => `<div class="w-version"><span>v${index + 1} · ${e(item.name)}<small>${e(item.date ? dayLabel(item.date) : "")} ${e(item.note || "")}</small></span><div class="w-file-actions">${fileActions(file, item)}</div></div>`).join("")}</details>` : ""}${submitted && !compact ? `<small>清單、任務結果或送出紀錄仍使用這份文件</small>` : ""}</article>`;
   }
   renderEvidenceItem = (file, data) => renderFile(file, data);
   renderProjectFiles = function(data) {
@@ -674,7 +674,7 @@
         section.dataset.workSection = "files";
         const files = data.files.filter(file => file.workIds?.includes(work.id) || file.linkedType === "task" && file.linkedId === work.id);
         section.innerHTML = `<div class="d-section-title"><h3>任務文件</h3><button type="button" class="d-action primary-action evidence-drop" title="選擇或拖入檔案" data-workspace-action="upload-task" data-work="${e(work.id)}" data-evidence-kind="task" data-evidence-id="${e(work.id)}">加入文件</button></div>
-          ${files.map(file => `${renderFile(file, data, true)}<button type="button" class="d-action" data-delivery-action="unlink" data-work="${e(work.id)}" data-item="${e(file.id)}">從任務移除</button>`).join("")}`;
+          ${files.map(file => renderFile(file, data, true, `<button type="button" class="d-action" data-delivery-action="unlink" data-work="${e(work.id)}" data-item="${e(file.id)}">從任務移除</button>`)).join("")}`;
         section.insertAdjacentHTML("beforeend",`<details class="d-file-more"><summary>從文件庫或連結加入</summary><div class="d-actions"><button type="button" class="d-action" data-doc-action="choose" data-work="${e(work.id)}">從文件庫加入</button><button type="button" class="d-action" data-workspace-action="link-task" data-work="${e(work.id)}">加入連結</button></div></details>`);
       }
       // Submission history opens its pinned version, not today's current version.
@@ -711,7 +711,7 @@
     if (nothing) { topologyLayout = { width: 800, height: 380, projectY: new Map() }; mapStage.style.width = "800px"; mapStage.style.height = "380px"; mapStage.innerHTML = ""; }
   };
   const controls = document.createElement("div"); controls.className = "w-overview-actions";
-  controls.innerHTML = `<button type="button" class="primary-action" data-workspace-action="new-project">＋ 新增案件</button>${button("案件與備份", "manager")}`;
+  controls.innerHTML = `${button("案件與備份", "manager")}`;
   workspaceHeading.querySelector("div")?.append(controls);
   if (window.exampleWorkspace) document.querySelector(".sample-flag").textContent = "範例工作區"; else document.querySelector(".sample-flag").remove(); // that the data is on this device only is said at the other end of the bar
   const brand = document.querySelector(".identity strong");

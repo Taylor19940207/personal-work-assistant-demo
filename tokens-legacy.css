@@ -15,13 +15,13 @@
   --wash-rgb: var(--line-rgb);
 
   --control-hover: var(--hover); --control-pressed: var(--press); --control-quiet: transparent;
-  --radius-control: 0px; --sans: var(--font); --mono: var(--font);
+  --radius-control: var(--radius); --sans: var(--font); --mono: var(--font);
   --motion-fast: var(--t-fast); --motion-enter: var(--t-enter); --motion-layout: var(--t-move); --motion-ease: var(--ease);
 
   /* 拓樸圖 */
   --map-line: var(--path); --map-link: var(--path); --map-branch: var(--path); --map-branch-root: var(--path); --map-branch-trunk: var(--path); --map-branch-stem: var(--path);
   --map-normal-text: var(--text-2); --map-normal-mark: var(--text-3); --map-normal-edge: var(--rule);
-  --map-attention: var(--attention); --map-attention-text: var(--attention); --map-attention-bg: color-mix(in srgb, var(--attention) 7%, var(--bg)); --map-attention-edge: rgb(var(--attention-rgb) / .5);
+  --map-attention: var(--attention); --map-attention-text: var(--attention); --map-attention-bg: color-mix(in srgb, rgb(var(--attention-tint-rgb)) 9%, var(--bg)); --map-attention-edge: rgb(var(--attention-rgb) / .5);
   --map-urgent: var(--urgent); --map-urgent-text: var(--urgent); --map-urgent-bg: color-mix(in srgb, var(--urgent) 7%, var(--bg)); --map-urgent-edge: rgb(var(--urgent-rgb) / .65);
   --map-urgent-glow: transparent; --map-urgent-line: var(--urgent);
   --map-dim-text: var(--text-3); --map-dim-line: rgb(var(--line-rgb) / .14); --grid: transparent;
@@ -31,7 +31,7 @@
   --chron-text: var(--text-1); --chron-muted: var(--text-2); --chron-on: var(--text-1); --chron-node: var(--text-2); --chron-node-hi: var(--text-1);
   --chron-tick: var(--text-3); --chron-tick-em: var(--text-1); --chron-tick-bar: var(--line-control);
   --chron-bg: var(--bg); --chron-well: var(--bg); --chron-axis: var(--bg); --chron-chip: transparent; --chron-on-bg: transparent; --chron-hover: var(--hover);
-  --chron-rule: transparent; --chron-grid: transparent; --chron-plot-dash: transparent; --chron-band: transparent; --chron-band-line: var(--line-control); --chron-event-line: transparent;
+  --chron-rule: var(--rule); --chron-grid: transparent; --chron-plot-dash: transparent; --chron-band: transparent; --chron-band-line: var(--line-control); --chron-event-line: transparent;
   --chron-guide: var(--path); --chron-branch: var(--path);
   --chron-glow: transparent; --chron-glow-soft: transparent;
   --chron-mark: var(--text-3); --chron-mark-plan: var(--text-2); --chron-mark-plan-fill: var(--bg); --chron-mark-issue: var(--urgent); --chron-overdue-fill: var(--urgent);

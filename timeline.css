@@ -5,13 +5,13 @@
   container-type: inline-size;
   color: var(--chron-text);
   background: var(--chron-bg);
-  border: 1px solid var(--chron-rule);
+  border-block: 1px solid var(--chron-rule);
   overflow: clip;
 }
-.chron h3 { margin: 0; font-size: clamp(19px, calc(2vw / var(--app-scale)), 30px); letter-spacing: .025em; }
-.chron > h3, .chron-empty { margin: 18px; }
+.chron h3 { margin: 0; font-size: var(--fs-section); line-height: var(--lh-title); }
+.chron > h3, .chron-empty { margin: 18px 0; }
 .chron-head, .chron-toolbar, .chron-detail > header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-.chron-head { padding: 21px clamp(14px, calc(2vw / var(--app-scale)), 32px) 8px; }
+.chron-head { padding: var(--s-4) 0 var(--s-2); }
 .chron-head time, .chron-tick, .chron-event time { font-family: var(--mono); font-variant-numeric: tabular-nums; }
 .chron-head time { display: inline-block; color: var(--chron-muted); font-size: 12px; margin-top: 5px; }
 .chron button { font: inherit; color: inherit; background: transparent; border: 0; cursor: pointer; touch-action: manipulation; }
@@ -19,7 +19,7 @@
 .chron-switch, .chron-nav { display: flex; align-items: center; flex-shrink: 0; gap: 8px; }
 .chron-switch button, .chron-nav button { min-height: 32px; padding: 0 8px; font-size: 14px; color: var(--chron-muted); }
 .chron-switch button[aria-pressed="true"] { color: var(--text-1); font-weight: var(--fw-strong); text-decoration: underline 2px var(--accent); text-underline-offset: 7px; }
-.chron-toolbar { padding: 4px clamp(14px, calc(2vw / var(--app-scale)), 32px) 13px; flex-wrap: wrap; }
+.chron-toolbar { padding: 4px 0 13px; flex-wrap: wrap; }
 .chron-legend { display: flex; gap: 15px; flex-wrap: wrap; color: var(--chron-muted); font-size: 12px; }
 .chron-legend span { display: inline-flex; align-items: center; gap: 6px; }
 .chron-mark { --ink: var(--chron-mark); flex: none; box-sizing: border-box; width: 8px; height: 8px; display: inline-block; background: var(--ink); border-radius: 50%; }
@@ -27,7 +27,7 @@
 .chron-mark.plan { border-radius: 0; --ink: var(--chron-mark-plan); transform: rotate(45deg); border: 1.5px solid var(--ink); background: var(--chron-mark-plan-fill); }
 .chron-mark.issue { border-radius: 0; --ink: var(--chron-mark-issue); }
 .chron-row { display: grid; grid-template-columns: var(--chron-label) minmax(0,1fr); border-top: 1px solid var(--chron-rule); }
-.chron-label { padding: 14px clamp(10px, calc(1.8vw / var(--app-scale)), 28px); min-width: 0; align-self: stretch; display: flex; flex-direction: column; justify-content: center; text-align: left; gap: 5px; }
+.chron-label { padding: 14px var(--s-4) 14px 0; min-width: 0; align-self: stretch; display: flex; flex-direction: column; justify-content: center; text-align: left; gap: 5px; }
 .chron-label strong { font-size: 14px; line-height: 1.45; overflow-wrap: anywhere; }
 .chron-label small, .chron-none { color: var(--chron-muted); font-size: 12px; }
 .chron-label small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -48,12 +48,10 @@
   pointer-events: none;
 }
 .chron-plot::before { content: ""; inset-inline: 0; border-top: 1px dashed var(--chron-plot-dash); z-index: -1; }
-.chron-line {
-  height: 2px;
-  background: linear-gradient(to right, var(--chron-guide) 0 var(--past), transparent var(--past)),
-              repeating-linear-gradient(to right, var(--chron-guide) 0 4px, transparent 4px 8px);
-  opacity: .64;
-}
+/* 流向線 along the days: the map's stroke. Solid is done, dashed is still ahead, red and thick is how long something has been late. */
+.chron-line { height: var(--w-path); background: var(--path); translate: 0 -50%; }
+.chron-line.is-ahead { background: repeating-linear-gradient(to right, var(--path) 0 5px, transparent 5px 10px); }
+.chron-line.is-late { height: var(--w-late); background: var(--urgent); }
 .chron-today {
   position: absolute; z-index: -1; inset-block: 0;
   left: calc(var(--col) * 100% / var(--cols)); width: calc(100% / var(--cols));
@@ -80,14 +78,12 @@
 }
 .chron-branch { display: block; position: relative; padding: 15px 0 5px; }
 .chron-branch .chron-mark { position: absolute; top: 1px; left: var(--anchor); margin-left: -4px; }
-.chron-branch:has(+ .chron-branch)::before {
-  content: ""; position: absolute; left: 3px; right: calc(100% - var(--anchor));
-  top: 5px; height: 100%; border-inline-start: 1px solid var(--chron-guide); border-top: 1px solid var(--chron-guide); pointer-events: none;
-}
-.chron-branch + .chron-branch::after {
-  content: ""; position: absolute; left: 3px; right: calc(100% - var(--anchor) + 6px);
-  top: 5px; border-top: 1px solid var(--chron-guide); pointer-events: none;
-}
+.chron-turn { position: absolute; left: 10px; top: 5px; width: calc(var(--anchor) - 10px); height: 100%; }
+.chron-branch small, .chron-branch .chron-mark { z-index: 1; } .chron-branch small { position: relative; }
+.chron-branch small > span { background: var(--bg); } /* no line runs through the words */
+.chron-late { display: inline-block; color: var(--urgent); white-space: nowrap; }
+.chron-state { font-size: 12px; font-weight: var(--fw-strong); line-height: 1.4; } .chron-state:not([data-tier]) { color: var(--chron-muted); font-weight: var(--fw-text); }
+.chron-label .d-case-marks { gap: 0 10px; } .chron-label .d-case-marks .state { font-size: 12px; gap: 5px; }
 .chron-branch small {
   display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2;
   min-width: calc(100% / var(--room)); width: fit-content; max-width: 100%; padding-inline: 8px;
@@ -124,7 +120,7 @@
 .chron-reading { padding: 0 0 10px 20px; overflow-wrap: anywhere; }
 .chron-reading p { margin: 6px 0; white-space: pre-wrap; }
 .chron-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
-.chron-actions button, .chron .chron-file { max-width: 100%; padding: 8px 0; min-height: 36px; color: var(--chron-accent); font-size: 13px; text-align: start; overflow-wrap: anywhere; }
+.chron-actions button, .chron .chron-file { max-width: 100%; padding: 8px 0; min-height: 36px; border-radius: var(--radius); color: var(--chron-accent); font-size: 13px; text-align: start; overflow-wrap: anywhere; }
 .chron-actions:not(:empty) { margin-top: 4px; }
 .chron-actions button[data-delivery-action="open"] { padding-inline: 10px; background: var(--chron-action); }
 .chron-actions button:hover { text-decoration: underline; }
@@ -134,16 +130,16 @@
 
 .chron-row:not(.chron-axis) .chron-label strong { border-inline-start: 2px solid var(--chron-guide); padding-inline-start: 8px; }
 @container (max-width: 620px) {
-  .chron-head { padding: 14px 12px 8px; flex-wrap: wrap; }
+  .chron-head { padding: 14px 0 8px; flex-wrap: wrap; }
   .chron-head time { font-size: 12px; }
-  .chron-toolbar { gap: 5px; padding: 3px 12px 12px; }
+  .chron-toolbar { gap: 5px; padding: 3px 0 12px; }
   .chron-legend { gap: 10px; font-size: 12px; }
   .chron-switch button, .chron-nav button { min-height: 40px; padding: 0 9px; }
   .chron-row { grid-template-columns: minmax(0,1fr); }
   .chron-axis > .chron-label { display: none; }
   .chron-row:not(.chron-axis) > .chron-label {
     display: flex; flex-flow: row wrap; align-items: baseline; justify-content: start;
-    padding: 8px 12px 4px; gap: 2px 10px;
+    padding: 8px 0 4px; gap: 2px 10px;
   }
   .chron-label strong { font-size: 13px; }
   .chron-label small { font-size: 12px; max-width: 100%; }
@@ -155,8 +151,8 @@
   .app-frame.is-list-view:not(.is-my-work) .workspace:not(.is-project-depth) { grid-template-rows:auto auto minmax(0,1fr); }
 }
 
-.chron-row[data-parent-work] .chron-label { position:relative; --branch-start:calc(clamp(12px, 2vw, 28px) + var(--depth) * 16px); padding-inline-start:calc(var(--branch-start) + 10px); }
-.chron-row[data-parent-work] .chron-label::before { content:""; position:absolute; inset-inline-start:var(--branch-start); top:0; height:50%; width:7px; border-inline-start:1px solid var(--chron-branch); border-bottom:1px solid var(--chron-branch); }
+.chron-row[data-parent-work] .chron-label { position:relative; --branch-start:calc((var(--depth) - 1) * 16px + 4px); padding-inline-start:calc(var(--branch-start) + 16px); }
+.chron-row[data-parent-work] .chron-label::before { content:""; position:absolute; inset-inline-start:var(--branch-start); top:0; height:50%; width:9px; border:solid var(--path); border-width:0 0 var(--w-path) var(--w-path); border-bottom-left-radius:var(--radius); }
 .chron-row[data-parent-work] .chron-label strong { border:0; padding:0; }
 .chron-row .chron-label .chron-parent { color:var(--chron-muted); overflow-wrap:anywhere; white-space:normal; }
 @container (max-width:620px) {
@@ -179,4 +175,4 @@
 
 /* A date that is past and not done reads as late, by the same judgement as the rest of the site (deliveryModel.dueInfo). */
 .chron-mark.plan.is-overdue { --ink: var(--danger); background: var(--chron-overdue-fill); }
-.chron > .d-action { margin: 0 18px 18px; }
+.chron > .d-action { margin: 0 0 18px; }

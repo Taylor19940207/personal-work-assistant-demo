@@ -16,7 +16,7 @@
   color-scheme: dark;
 
   /* ---------- 顏色：深色 */
-  /* 面。只有三種：頁面、物件（看板卡；拓樸圖退路的節點）、浮層（選單、對話框、側面板、吐司） */
+  /* 面。三階明度：頁面、案件標題帶、浮層與可以拿起來的卡 */
   --bg-rgb: 7 9 13;            /* #07090D */
   --object-rgb: 17 22 30;      /* #11161E */
   --float-rgb: 25 32 43;       /* #19202B */
@@ -31,20 +31,23 @@
   --urgent-rgb: 255 107 92;    /* #FF6B5C ▲ 逾期、問題 */
   --on-urgent-rgb: 7 9 13;
   --attention-rgb: 242 185 92; /* #F2B95C ● 今天、核對、確認完成、補件 */
+  --attention-tint-rgb: 242 185 92; --attention-tint-a: .12;
   --waiting-rgb: 143 166 192;  /* #8FA6C0 ○ 等對方、跟進 */
   --done-rgb: 111 203 154;     /* #6FCB9A 已完成、已儲存 */
-  /* 線、暗幕、陰影的底色 */
+  /* 線、暗幕的底色 */
   --line-rgb: 176 198 226;
   --scrim-rgb: 3 5 7;
-  --shadow-rgb: 0 0 0;
-  --control-line-a: .5;        /* 欄位底線、勾選框：對頁面與浮層都 ≥3:1 */
+  --object-edge: transparent;           /* 案件那一塊的邊：深色靠明度，淺色白底近白要一條線 */
+  --button: rgb(var(--line-rgb) / .06); /* 次要按鈕的底：深色略亮，淺色是白 */
+  --control-line-a: .5;        /* 欄位、勾選框的邊框：對頁面與浮層都 ≥3:1 */
   --scrim-a: .72;
-  --shadow-a: .55;
 
   /* ---------- 字 */
   --font: "Barlow", "Barlow Fallback", "Noto Sans TC", "Noto Sans CJK TC", "PingFang TC", "Microsoft JhengHei", sans-serif;
   --fs-hero: 4.75rem;          /* 76 主數字，每頁最多一個 */
-  --fs-number: 2.75rem;        /* 44 次要數字：最近一件交付的天數 */
+  --fs-hero-2: 6.5rem;         /* 104 主數字，首頁程度二 */
+  --fs-figure: 3.5rem;         /* 56 一頁裡最急的那個數字：案件頁首的逾期、案件列表的倒數 */
+  --fs-number: 2.75rem;        /* 44 次要數字：最近一件交付的天數、案件頁首的倒數 */
   --fs-page: 2.375rem;         /* 38 頁面標題 */
   --fs-title: 1.75rem;         /* 28 案件標題、對話框標題 */
   --fs-lead: 1.5rem;           /* 24 逾期頭條的標題 */
@@ -70,21 +73,21 @@
 
   /* ---------- 版面 */
   --gutter: 40px;              /* 全站同一條左緣 */
-  --col-gap: var(--s-8);       /* 兩欄之間；用空白分，不畫線 */
+  --col-gap: var(--s-8);       /* 兩欄之間；正中一條 --rule */
   --bar-h: 56px;
   --control-h: 36px;           /* 按鈕、欄位的最小高度 */
   --touch: 32px;               /* 文字動作的最小可點高度 */
   --row-h: 56px;
   --lead-h: 68px;
-  --state-w: 112px;            /* 清單列的狀況欄 */
+  --state-w: 116px;            /* 清單列的狀況欄 */
+  --tag-w: 100px;              /* 狀況標籤的最小寬：上下列對齊 */
   --measure: 40rem;            /* 長文的最大行寬，約 40 個中文字 */
 
-  /* ---------- 線、圓角、陰影 */
-  --w-line: 1px;               /* 欄位底線、時間軸的「今天」 */
-  --w-path: 1.5;               /* SVG：拓樸圖與案件樹的線 */
-  --w-late: 3px;               /* 逾期的線 */
-  --radius: 0;                 /* 圓只給圓點與單選鈕，直接寫 50% */
-  --shadow-float: 0 16px 48px rgb(var(--shadow-rgb) / var(--shadow-a)); /* 只給浮層 */
+  /* ---------- 線、圓角。沒有陰影：浮層用邊框分開，深淺兩色都看得出 */
+  --w-line: 1px;               /* 分隔線、元件與欄位邊框、時間軸的「今天」 */
+  --w-path: 1.5px;             /* 流向線：拓樸圖、案件樹、首頁、時間軸同一個粗細 */
+  --w-late: 3px;               /* 通往逾期的那一段 */
+  --radius: 4px;               /* 只有這一級：按鈕、欄位、標籤、卡、浮層。圓點直接寫 50% */
 
   /* ---------- 動態 */
   --t-fast: 130ms;             /* 顏色、底色 */
@@ -108,14 +111,15 @@
   --urgent-rgb: 190 40 26;     /* #BE281A */
   --on-urgent-rgb: 255 255 255;
   --attention-rgb: 138 82 0;   /* #8A5200 */
+  --attention-tint-rgb: 255 168 0; --attention-tint-a: .2; /* 淺色：字要深才讀得到，黃靠底色說 */
   --waiting-rgb: 75 96 120;    /* #4B6078 */
   --done-rgb: 27 113 69;       /* #1B7145 */
   --line-rgb: 22 40 66;
   --scrim-rgb: 11 16 22;
-  --shadow-rgb: 22 40 66;
+  --object-edge: rgb(var(--line-rgb) / .2);
+  --button: rgb(var(--float-rgb));
   --control-line-a: .52;
   --scrim-a: .4;
-  --shadow-a: .2;
 }
 
 /* ---------- 由三元組組成的顏色；元件只用這一組 */
@@ -134,12 +138,17 @@
   --attention: rgb(var(--attention-rgb));
   --waiting: rgb(var(--waiting-rgb));
   --done: rgb(var(--done-rgb));
-  --rule: rgb(var(--line-rgb) / .24);             /* 很輕的分隔，少用（不叫 --line，避免和舊變數撞名） */
-  --line-control: rgb(var(--line-rgb) / var(--control-line-a));
-  --path: rgb(var(--line-rgb) / .5);              /* 圖上的一般線 */
+  /* 線有三級，越重越接近「可以操作」 */
+  --rule: rgb(var(--line-rgb) / .2);              /* 一、分隔線：列與列、區與區、欄與欄 */
+  --edge: rgb(var(--line-rgb) / .38);             /* 二、元件邊框：次要按鈕、浮層、任務樹的連接線 */
+  --line-control: rgb(var(--line-rgb) / var(--control-line-a)); /* 三、可以填、可以勾的框。強調（焦點、所在分頁）是 2px --accent */
+  --well: rgb(var(--line-rgb) / .05);             /* 任務板的欄 */
+  --surface: var(--object);                       /* 案件標題帶：一個案件從這裡開始 */
+  --path: color-mix(in srgb, rgb(var(--line-rgb)) 50%, var(--bg)); /* 流向線。不透明：兩段線接在一起時，接點不會變亮 */
   --hover: rgb(var(--line-rgb) / .06);
   --press: rgb(var(--line-rgb) / .1);
   --selected: rgb(var(--accent-rgb) / .12);
+  --attention-tint: rgb(var(--attention-tint-rgb) / var(--attention-tint-a)); /* 「要處理」標籤的底 */
   --focus: var(--accent);
   --scrim: rgb(var(--scrim-rgb) / var(--scrim-a));
 }
@@ -156,7 +165,8 @@
   --text-scale: 1.125;
   --row-h: 62px;
   --lead-h: 76px;
-  --state-w: 128px;
+  --state-w: 132px;
+  --tag-w: 114px;
 }
 
 /* ---------- 中寬（900–1100 為主）：只收左右與欄距 */
@@ -168,6 +178,8 @@
 @media (max-width: 719px), (pointer: coarse) and (max-width: 1100px) {
   :root {
     --fs-hero: 3.25rem;        /* 52 */
+    --fs-hero-2: 4.5rem;       /* 72 */
+    --fs-figure: 2.5rem;       /* 40 */
     --fs-number: 2.125rem;     /* 34 */
     --fs-page: 1.625rem;       /* 26 */
     --fs-title: 1.375rem;      /* 22 */
