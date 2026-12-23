@@ -128,7 +128,9 @@
   .d-overview-grid > .d-side { display: contents; }
   .d-overview-grid > .d-side > .d-attention { order: -1; padding-bottom: 16px; border-bottom: 1px solid var(--line); }
   .d-board { grid-template-columns: minmax(0,1fr); }
-  .node-inspector { left: 0; right: 0; top: var(--m-bar-height); max-height: calc(100dvh - var(--m-bar-height)); width: auto; }
+  /* The bar is fixed here: a notice stays right under it (not over it when the page scrolls), and the panel starts under both. */
+  .w-conflict { top: var(--m-bar-height); z-index: 19; }
+  .node-inspector { left: 0; right: 0; top: calc(var(--m-bar-height) + var(--notice-height, 0px)); max-height: calc(100dvh - var(--m-bar-height) - var(--notice-height, 0px)); width: auto; }
   dialog { max-height: calc(var(--m-visible-height, 100dvh) - 16px); top: calc(var(--m-visible-top, 0px) + 8px); bottom: auto; margin: 0 auto; overscroll-behavior: contain; }
   dialog :is(header, .dialog-heading) { position: sticky; top: 0; background: var(--canvas-2); z-index: 2; }
   dialog :is(footer, .dialog-actions) { position: sticky; bottom: 0; background: var(--canvas-2); padding-top: 10px; padding-bottom: max(8px, env(safe-area-inset-bottom)); z-index: 2; }

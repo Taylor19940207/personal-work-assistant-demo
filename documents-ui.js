@@ -19,7 +19,7 @@
     if (!modal.open) modal.showModal();
     modal.querySelector("input:not([type=hidden]),select,textarea")?.focus();
   }
-  modal.addEventListener("click", event => { if (!busy && event.target.closest("[data-doc-close]")) modal.close(); });
+  modal.addEventListener("click", event => { if (event.target.closest("[data-doc-close]")) leaveDialog(modal); });
   modal.addEventListener("cancel", event => { if (busy) event.preventDefault(); });
   modal.addEventListener("close", () => { if (previousFocus?.isConnected) previousFocus.focus(); });
   modal.addEventListener("submit", async event => {

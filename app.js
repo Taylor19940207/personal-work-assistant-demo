@@ -261,13 +261,7 @@ workspaceRevision = readStoredRevision();
 function saveWorkspaceData() {
   workspaceSaveError = workspaceSaveCause = "";
   if (workspaceLoadError) { workspaceSaveCause = "unreadable"; workspaceSaveError = workspaceLoadError; showToast(workspaceLoadError); return false; }
-  if (readStoredRevision() !== workspaceRevision) {
-    workspaceSaveCause = "otherTab";
-    workspaceSaveError = "另一個分頁已更新資料，這次變更沒有儲存。請重新載入取得最新內容後再操作。";
-    showToast(workspaceSaveError);
-    showTabConflict();
-    return false;
-  }
+  if (otherTabAhead()) return false;
   try {
     window.documentModel?.sync();
     // Nothing changed since what is stored: write nothing, so merely opening the page (or saving twice) never bumps the
@@ -280,11 +274,37 @@ function saveWorkspaceData() {
     workspaceRevision = revision;
     return true;
   } catch (error) {
-    console.warn("Unable to save local workspace data", error);
-    workspaceSaveCause = "store";
-    workspaceSaveError = "瀏覽器未允許本機保存，這次變更沒有儲存。請檢查儲存空間後再試一次。";
-    showToast(workspaceSaveError);
+    storeRefused(error);
     return false;
+  }
+}
+// The two reasons a write does not happen, for every action that writes (not only the one above).
+function otherTabAhead() {
+  if (readStoredRevision() === workspaceRevision) return false;
+  workspaceSaveCause = "otherTab";
+  workspaceSaveError = "另一個分頁已更新資料，這次變更沒有儲存。請重新載入取得最新內容後再操作。";
+  showToast(workspaceSaveError);
+  showTabConflict();
+  return true;
+}
+function storeRefused(error) {
+  console.warn("Unable to save local workspace data", error);
+  workspaceSaveCause = "store";
+  workspaceSaveError = "瀏覽器未允許本機保存，這次變更沒有儲存。請檢查儲存空間後再試一次。";
+  showToast(workspaceSaveError);
+}
+// Several stored values that belong together: all of them, or none. `values` is [key, text] in order, text null = remove.
+function storeTogether(values) {
+  const put = ([key, text]) => text === null ? localStorage.removeItem(key) : localStorage.setItem(key, text);
+  const before = values.map(([key]) => [key, localStorage.getItem(key)]);
+  let at = 0;
+  try { for (; at < values.length; at++) put(values[at]); }
+  catch (error) {
+    // Newest first, and all removed before anything is put back: the earlier values always fit in the room they had.
+    const written = before.slice(0, at).reverse();
+    written.forEach(([key]) => localStorage.removeItem(key)); written.forEach(put);
+    storeRefused(error);
+    throw new Error(workspaceSaveError);
   }
 }
 
@@ -313,8 +333,11 @@ function showTabConflict() {
   notice.innerHTML = '<span>另一個分頁已更新了資料。請重新載入取得最新內容；在這之前，這個分頁的新變更不會儲存。</span> <button type="button" class="d-action" data-w-reload>重新載入</button>';
   notice.querySelector("button").addEventListener("click", () => location.reload());
   (document.querySelector(".app-frame") || document.body).prepend(notice);
-  // Panels and toasts are placed from the top of the window: they start below the notice too.
-  new ResizeObserver(() => document.documentElement.style.setProperty("--notice-height", `${notice.offsetHeight}px`)).observe(notice);
+  makeRoomForNotice(notice);
+}
+// Panels and toasts are placed from the top of the window: they start below the notice too, whichever one is there, and go back up with it.
+function makeRoomForNotice(notice) {
+  new ResizeObserver(() => document.documentElement.style.setProperty("--notice-height", `${document.querySelector(".w-conflict")?.offsetHeight || 0}px`)).observe(notice);
 }
 window.addEventListener("storage", event => {
   if (event.key === workspaceStorageKey && readStoredRevision() !== workspaceRevision) { showToast("另一個分頁剛更新了資料，請重新載入頁面再繼續。"); showTabConflict(); }
@@ -1087,6 +1110,7 @@ function placeToast() {
 }
 const showModalDialog = HTMLDialogElement.prototype.showModal;
 HTMLDialogElement.prototype.showModal = function(...args) {
+  this.setAttribute("closedby", "none"); // Esc and the phone's own 返回 go through leaveDialog, never past it
   const result = showModalDialog.apply(this, args);
   openDialogs.splice(0, openDialogs.length, ...openDialogs.filter(dialog => dialog.open && dialog !== this), this);
   placeToast();
@@ -1097,6 +1121,134 @@ HTMLDialogElement.prototype.showModal = function(...args) {
 new MutationObserver(changes => {
   if (!toast.isConnected || changes.some(change => change.type === "attributes" && change.target === toast.parentElement)) placeToast();
 }).observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["open"] });
+
+// ---- Leaving what is open. Esc, 返回, a press on the background, × and 取消 are all one question to the dialog in front: leaveDialog.
+// A form is compared with what it held when it was opened. Unchanged: it closes. Changed: it asks, in a line of its own.
+const formAtOpen = new WeakMap();
+const formContents = form => JSON.stringify([...new FormData(form)].map(([name, value]) => [name, value instanceof File ? [value.name, value.size] : value]));
+function leaveDialog(dialog) {
+  if (!dialog.open || !dialog.dispatchEvent(new Event("cancel", { cancelable: true }))) return; // busy saving
+  const form = dialog.querySelector("form");
+  if (!form || !formAtOpen.has(form) || formAtOpen.get(form) === formContents(form)) return dialog.close();
+  if (form.querySelector(".form-leave")) return;
+  const field = form.contains(document.activeElement) ? document.activeElement : null;
+  const line = document.createElement("div");
+  line.className = "form-leave"; line.setAttribute("role", "alert");
+  line.innerHTML = '<span>還沒儲存，要放棄嗎？</span> <button type="button" class="d-action" data-leave-stay>繼續編輯</button> <button type="button" class="d-action" data-leave-discard>放棄</button>';
+  line.querySelector("[data-leave-stay]").onclick = () => { line.remove(); field?.focus(); };
+  line.querySelector("[data-leave-discard]").onclick = () => dialog.close();
+  form.querySelector(".d-form-error").after(line);
+  line.scrollIntoView({ block: "center", behavior: "instant" });
+  line.querySelector("[data-leave-stay]").focus({ preventScroll: true });
+}
+for (const type of ["input", "submit"]) document.addEventListener(type, event => event.target.closest("form")?.querySelector(".form-leave")?.remove(), true);
+document.addEventListener("keydown", event => {
+  if (event.key !== "Escape" || event.isComposing) return; // Esc inside an input method only drops the half-typed characters
+  const dialog = topDialog();
+  const menu = !dialog && openLayers.slice(1).findLast(layer => layer.isOpen()); // a menu closes wherever the focus is; the panel has its own rule below
+  if (menu) { event.preventDefault(); event.stopImmediatePropagation(); return menu.close(); }
+  if (!dialog || event.target.type === "search" && event.target.value) return; // the first Esc empties a search field
+  event.preventDefault(); event.stopImmediatePropagation();
+  if (!event.repeat) leaveDialog(dialog);
+}, true);
+// Browsers that still close a dialog by themselves (closedby="none" is not known there) come through here.
+document.addEventListener("cancel", event => { if (event.isTrusted && event.target instanceof HTMLDialogElement) { event.preventDefault(); leaveDialog(event.target); } }, true);
+const onBackground = event => {
+  const dialog = topDialog(); if (!dialog || event.target !== dialog) return null;
+  const box = dialog.getBoundingClientRect();
+  return event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom ? dialog : null;
+};
+let pressedBackground = null; // the press must start there too: selecting text and letting go outside is not leaving
+document.addEventListener("pointerdown", event => { pressedBackground = onBackground(event); }, true);
+document.addEventListener("click", event => { if (pressedBackground && onBackground(event) === pressedBackground) leaveDialog(pressedBackground); pressedBackground = null; }, true);
+
+// ---- 返回 closes the top layer and leaves the page alone. While anything is open there is one extra history entry on top of the
+// page's own (same address), so 返回 has something to take. It is given up when the last layer closes, however that happens; if
+// the app moves on meanwhile, the new page takes its place. Every entry carries its position (`at`), so we know which way a move went.
+const openLayers = [{ element: inspector, isOpen: () => inspector.classList.contains("is-open"), close: () => closeInspector() }]; // besides dialogs, back to front
+const layerOpen = () => Boolean(topDialog() || openLayers.some(layer => layer.isOpen()));
+const readEntry = () => ({ at: history.state?.at || 0, extra: Boolean(history.state?.extra) });
+const pageState = state => { const { at, extra, ...own } = state || {}; return own; }; // callers spread history.state, ours comes along
+const pushEntry = history.pushState.bind(history), replaceEntry = history.replaceState.bind(history);
+const owed = new Map(); // what a page's own entry should say, when it was changed while the extra one was on top
+let entry = readEntry(), travel = null;
+history.pushState = (state, title, url) => {
+  const at = entry.extra ? entry.at : entry.at + 1;
+  if (entry.extra) replaceEntry({ ...pageState(state), at }, "", url); else pushEntry({ ...pageState(state), at }, "", url);
+  history.scrollRestoration = "auto";
+  entry = readEntry();
+  for (const key of owed.keys()) if (key >= at) owed.delete(key);
+  if (travel) travel.next = { at: entry.at, page: false }; // the extra entry was just being given up: come back up here after that
+};
+history.replaceState = (state, title, url) => {
+  const own = pageState(state);
+  replaceEntry({ ...own, at: entry.at, ...(entry.extra ? { extra: true } : {}) }, "", url);
+  if (entry.extra) owed.set(entry.at - 1, { state: own, url: location.href });
+};
+// A move of our own, always to a position, never "so many steps": what is asked for while another move is under way would be counted
+// from the wrong place, and one step too many leaves the tool. Position 0 is our first entry; nothing goes below it.
+// `page`: it leads to another page, so it is routed like any 返回.
+const pageAt = at => at.extra ? at.at - 1 : at.at;
+function moveTo(at, page = false) {
+  const delta = Math.max(0, at) - readEntry().at;
+  if (!delta) return;
+  const mine = travel = { at: Math.max(0, at), page, next: null };
+  setTimeout(() => { if (travel === mine) { travel = null; entry = readEntry(); syncLayers(); } }, 3000); // the browser dropped it
+  history.go(delta);
+}
+// False when there is no such page of ours: the caller then draws where it wants to be instead.
+function goBack(steps = 1) {
+  const at = pageAt(entry) - steps;
+  if (at < 0) return false;
+  if (travel) travel.next = { at, page: true }; else moveTo(at, true);
+  return true;
+}
+function syncLayers() {
+  if (travel) return;
+  entry = readEntry(); // what the browser says, not what we remember: only an entry marked as ours is ever given up
+  if (layerOpen() === entry.extra) return;
+  if (entry.extra) return moveTo(entry.at - 1);
+  history.scrollRestoration = "manual"; // coming back from the extra entry is not a visit: the page stays where it is scrolled
+  pushEntry({ ...history.state, at: entry.at + 1, extra: true }, "", location.href);
+  entry = readEntry();
+}
+window.addEventListener("popstate", event => {
+  const from = entry, own = travel?.at === readEntry().at ? travel : null;
+  entry = readEntry(); travel = null;
+  if (!entry.extra) {
+    history.scrollRestoration = "auto";
+    const late = owed.get(entry.at);
+    if (late) { owed.delete(entry.at); replaceEntry({ ...late.state, at: entry.at }, "", late.url); }
+  }
+  const next = own?.next, there = next && next.at === entry.at;
+  if (own && (next ? there && next.page : own.page)) return void setTimeout(syncLayers); // routed; tidy up after the page has been drawn
+  if (!own && !entry.extra && !layerOpen() && !(from.extra && entry.at === from.at - 1)) return; // an ordinary 返回
+  event.stopImmediatePropagation();
+  if (next && !there) return moveTo(next.at, next.page);
+  if (!own && !entry.extra && layerOpen()) {
+    const dialog = topDialog();
+    if (dialog) leaveDialog(dialog); else openLayers.findLast(layer => layer.isOpen()).close();
+    // Still something open (or the form is asking): back onto the extra entry. A jump further than one step returns to the page.
+    // (A second 返回 can come before the first one is through; `from` is then the page itself, not the extra entry.)
+    const home = pageAt(from) + (layerOpen() ? 1 : 0);
+    if (home !== entry.at) return moveTo(home);
+  }
+  syncLayers();
+}, true);
+const layerWatch = new MutationObserver(changes => {
+  for (const change of changes) {
+    const dialog = change.target.closest("dialog"), form = dialog?.open && dialog.querySelector("form");
+    // Read once the handler that opened it is through, so what it filled in counts as the start.
+    if (form && (change.attributeName === "open" || !formAtOpen.has(form))) formAtOpen.set(form, formContents(form));
+    if (!dialog?.open && change.attributeName === "open") dialog?.querySelector(".form-leave")?.remove();
+  }
+  syncLayers();
+});
+layerWatch.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["open"] });
+const watchLayer = layer => layerWatch.observe(layer.element, { attributes: true, attributeFilter: ["class", "hidden", "open"] });
+openLayers.forEach(watchLayer);
+if (entry.extra) owed.set(entry.at - 1, { state: pageState(history.state), url: location.href }); // reloaded with something open
+syncLayers();
 
 function showToast(message, undoAction = null) {
   clearTimeout(toastTimer);
@@ -1865,8 +2017,7 @@ function showPortfolioSurface() {
 }
 
 function leaveProjectRoom() {
-  if (history.state?.surface === "project" && history.state?.returnToPortfolio) history.go(-(history.state.projectDepth || 1));
-  else {
+  if (!(history.state?.surface === "project" && history.state?.returnToPortfolio && goBack(history.state.projectDepth || 1))) {
     history.replaceState({ surface: "portfolio" }, "", "#view=map");
     showPortfolioSurface();
   }
@@ -2866,13 +3017,13 @@ document.addEventListener("click", event => {
   if (action === "close-command") closeCommandDialog();
   if (action === "leave-project") leaveProjectRoom();
   if (action === "open-capture") openCaptureDialog(event.target.closest("[data-capture-kind]")?.dataset.captureKind || "task");
-  if (action === "close-capture") closeCaptureDialog();
+  if (action === "close-capture") leaveDialog(captureDialog);
   if (action === "open-project-schedule") openScheduleDialog("project");
-  if (action === "close-schedule") closeScheduleDialog();
-  if (action === "close-work-flow") workFlowDialog.close();
+  if (action === "close-schedule") leaveDialog(scheduleDialog);
+  if (action === "close-work-flow") leaveDialog(workFlowDialog);
   if (action === "choose-files") chooseEvidenceFiles();
   if (action === "open-link") openLinkDialog();
-  if (action === "close-link") closeLinkDialog();
+  if (action === "close-link") leaveDialog(linkDialog);
   if (action === "new-event") openCapturePicker();
   if (action === "clear-focus") clearProjectFocus();
 });

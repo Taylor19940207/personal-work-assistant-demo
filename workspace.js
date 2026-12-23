@@ -42,8 +42,10 @@
     const target = JSON.parse(JSON.stringify(state));
     topologyProjects.splice(0, topologyProjects.length, ...target.projects.map(projectDefinition));
     documentLibrary.documents = target.documentLibrary?.documents || [];
-    for (const id of Object.keys(workspaceData)) if (!Object.hasOwn(target.workspaceData, id)) delete workspaceData[id];
-    for (const [id, saved] of Object.entries(target.workspaceData)) workspaceData[id] = restoreInto(workspaceData[id], saved);
+    // Taken out and put back in the saved order, so what is stored next is byte for byte what it was.
+    const live = { ...workspaceData };
+    for (const id of Object.keys(workspaceData)) delete workspaceData[id];
+    for (const [id, saved] of Object.entries(target.workspaceData)) workspaceData[id] = restoreInto(live[id], saved);
     documentModel.hydrate(workspaceData);
     Object.values(workspaceData).forEach(deliveryModel.normalize);
   }
@@ -52,20 +54,20 @@
     try { const result = change(); persist(); refreshProjectDataSurface(); return result; }
     catch (error) { rollback(before); refreshProjectDataSurface(); throw error; }
   }
-  function createProject({ name, goal, criteria = "", due = "", color = "#83e8d3" }) {
+  // Adds the case to memory only: for a caller that has more to change and stores all of it once.
+  function addProject({ name, goal, criteria = "", due = "", color = "#83e8d3" }) {
     if (!String(name || "").trim() || !String(goal || "").trim()) throw new Error("請填寫案件名稱與交付目標");
-    return transact(() => {
-      const project = projectDefinition({ id: uid("project"), name, color, isSample: false });
-      topologyProjects.push(project);
-      const data = emptyWorkspaceData();
-      data.goal = { title: goal.trim(), criteria, acceptedAt: "", result: "" };
-      data.deadlineDate = normalizeDateValue(due);
-      workspaceData[project.id] = data;
-      deliveryModel.normalize(data);
-      activity(data, "建立案件", project.name === data.goal.title ? project.name : `${project.name} / ${data.goal.title}`);
-      return project;
-    });
+    const project = projectDefinition({ id: uid("project"), name, color, isSample: false });
+    topologyProjects.push(project);
+    const data = emptyWorkspaceData();
+    data.goal = { title: goal.trim(), criteria, acceptedAt: "", result: "" };
+    data.deadlineDate = normalizeDateValue(due);
+    workspaceData[project.id] = data;
+    deliveryModel.normalize(data);
+    activity(data, "建立案件", project.name === data.goal.title ? project.name : `${project.name} / ${data.goal.title}`);
+    return project;
   }
+  const createProject = values => transact(() => addProject(values));
   function renameProject(id, name) {
     const project = getProject(id), nextName = String(name || "").trim();
     if (!project || !nextName) throw new Error("請填寫案件名稱");
@@ -398,14 +400,12 @@
     }
     await writeBodies(records);
     // Snapshot immediately before the synchronous metadata commit, after file IO.
-    const before = snapshot(), previousError = workspaceLoadError;
+    const before = snapshot(), previousError = workspaceLoadError, previousUnreadable = workspaceUnreadable;
     const previousRaw = localStorage.getItem(workspaceStorageKey);
-    const previousUndo = localStorage.getItem(undoKey);
+    const previousUndo = localStorage.getItem(undoKey), keptRaw = `${workspaceStorageKey}-unreadable-${Date.now()}`;
     const importedIds = [];
+    let undoTouched = false;
     try {
-      if (previousError && previousRaw) localStorage.setItem(`${workspaceStorageKey}-unreadable-${Date.now()}`, previousRaw);
-      // Existing blob records remain available to this persistent undo point.
-      localStorage.setItem(undoKey, JSON.stringify({ ...before, at: new Date().toISOString() })); // one copy of the earlier data, not two (the raw string repeated the snapshot)
       let incoming = clone({ projects: prepared.projects, workspaceData: prepared.workspaceData, documentLibrary: prepared.documentLibrary });
       for (const doc of incoming.documentLibrary.documents) for (const version of doc.versions) if (version.blobId) version.blobId = blobs.get(version.blobId);
       // Only a real clash needs fresh ids. Importing into a workspace where nothing matches keeps the backup's own ids,
@@ -439,14 +439,21 @@
         workspaceData[definition.id] = data; activity(data, "由備份還原", prepared.fileName);
         importedIds.push(definition.id);
       }
-      workspaceLoadError = ""; workspaceUnreadable = false; persist();
-      // Remember exactly what this restore touched, so undo reverses only that.
+      // The way back first, the data last: once the data is stored nothing is left that could still fail.
+      // It says exactly what this restore touched, so undo reverses only that; existing blob records remain available to it.
       const priorDocIds = new Set(before.documentLibrary.documents.map(doc => doc.id));
-      localStorage.setItem(undoKey, JSON.stringify({ ...before, at: new Date().toISOString(), importedIds, addedDocIds: incoming.documentLibrary.documents.map(doc => doc.id).filter(id => !priorDocIds.has(id)) }));
+      const undo = JSON.stringify({ ...before, at: new Date().toISOString(), importedIds, addedDocIds: incoming.documentLibrary.documents.map(doc => doc.id).filter(id => !priorDocIds.has(id)) });
+      storeTogether([...(previousError && previousRaw ? [[keptRaw, previousRaw]] : []), [undoKey, undo]]);
+      undoTouched = true;
+      workspaceLoadError = ""; workspaceUnreadable = false; persist();
     } catch (error) {
-      install(before); workspaceLoadError = previousError;
+      rollback(before); workspaceLoadError = previousError; workspaceUnreadable = previousUnreadable;
+      if (undoTouched) {
+        localStorage.removeItem(undoKey); if (previousUndo) localStorage.setItem(undoKey, previousUndo);
+        if (previousError && previousRaw) localStorage.removeItem(keptRaw);
+      }
       await removeBodies(records.map(record => record.id)).catch(() => {});
-      if (previousUndo) localStorage.setItem(undoKey, previousUndo); else localStorage.removeItem(undoKey);
+      refreshProjectDataSurface();
       throw error;
     }
     refreshProjectDataSurface();
@@ -473,7 +480,7 @@
         if (at >= 0) current.documentLibrary.documents[at] = doc; else current.documentLibrary.documents.push(doc);
       }
       install(current); persist(); localStorage.removeItem(undoKey);
-    } catch (error) { install(before); throw error; }
+    } catch (error) { rollback(before); refreshProjectDataSurface(); throw error; }
     uiState.focusProjectId = null;
     history.replaceState({ surface: "portfolio" }, "", "#view=map"); showPortfolioSurface();
   }
@@ -504,7 +511,7 @@
     if (firstField) firstField.focus();
     else { const heading = dialog.querySelector("h2"); heading.setAttribute("tabindex", "-1"); heading.focus(); }
   }
-  dialog.addEventListener("click", event => { if (event.target.closest("[data-w-close]") && !busy) dialog.close(); });
+  dialog.addEventListener("click", event => { if (event.target.closest("[data-w-close]")) leaveDialog(dialog); });
   dialog.addEventListener("cancel", event => { if (busy) event.preventDefault(); });
   dialog.addEventListener("close", () => { if (previousFocus?.isConnected) previousFocus.focus(); });
   dialog.addEventListener("submit", async event => {
@@ -679,6 +686,6 @@
     notice.innerHTML = `<span>${e(workspaceLoadError)}</span> ${button("匯入備份", "import")}${workspaceUnreadable ? "" : button("匯出備份", "export-keep")}`; workspace.prepend(notice);
     toast.classList.remove("is-visible"); // the same words are in the notice, which stays
   }
-  window.workspaceManager = { createProject, renameProject, archiveProject, restoreProject, deleteProject, storeFiles, fileContext, readBody, buildBackup, prepareImport, applyImport, undoImport, accessFile, snapshot, rollback, newProjectDialog };
+  window.workspaceManager = { createProject, addProject, renameProject, archiveProject, restoreProject, deleteProject, storeFiles, fileContext, readBody, buildBackup, prepareImport, applyImport, undoImport, accessFile, snapshot, rollback, newProjectDialog };
   refreshProjectDataSurface();
 })();

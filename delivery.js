@@ -159,19 +159,16 @@
   function restoreBeforeSubtaskMigration({ reload = true } = {}) {
     const saved = JSON.parse(localStorage.getItem(subtaskBackupKey) || "null");
     if (!saved?.entries) throw new Error("沒有整併子任務前的備份");
-    for (const [key, raw] of Object.entries(saved.entries)) {
-      if (key !== saved.storageKey) { localStorage.setItem(key, raw); continue; }
-      const payload = JSON.parse(raw);
-      payload.revision = Math.max(Number(payload.revision) || 0, readStoredRevision()) + 1;
-      localStorage.setItem(key, JSON.stringify(payload));
-    }
-    if (!Object.hasOwn(saved.entries, saved.storageKey)) localStorage.removeItem(saved.storageKey);
+    if (otherTabAhead()) throw new Error(workspaceSaveError); // never over what another tab has just saved
+    const main = saved.entries[saved.storageKey], payload = main === undefined ? null : JSON.parse(main);
     // Put back means stay put: those projects are not merged again when the page loads.
-    try {
-      const restoredData = JSON.parse(saved.entries[saved.storageKey] || "{}").workspaceData || {};
-      const held = Object.entries(restoredData).filter(([, data]) => hasOldChecklist(data)).map(([id]) => id);
-      if (held.length) localStorage.setItem(subtaskHoldKey, JSON.stringify(held)); else localStorage.removeItem(subtaskHoldKey);
-    } catch { localStorage.removeItem(subtaskHoldKey); }
+    const held = Object.entries(payload?.workspaceData || {}).filter(([, data]) => hasOldChecklist(data)).map(([id]) => id);
+    if (payload) payload.revision = Math.max(Number(payload.revision) || 0, readStoredRevision()) + 1;
+    storeTogether([
+      ...Object.entries(saved.entries).filter(([key]) => key !== saved.storageKey),
+      [subtaskHoldKey, held.length ? JSON.stringify(held) : null],
+      [saved.storageKey, payload && JSON.stringify(payload)]
+    ]);
     if (reload) location.reload();
     return saved;
   }
@@ -1001,6 +998,8 @@
   const rowPop = document.createElement("div"); rowPop.className = "d-row-pop"; rowPop.hidden = true;
   const rowSheet = document.createElement("dialog"); rowSheet.className = "d-row-sheet"; rowSheet.setAttribute("aria-labelledby", "d-row-sheet-title");
   document.body.append(rowPop, rowSheet);
+  const rowPopLayer = { element: rowPop, isOpen: () => !rowPop.hidden, close: () => closeRowMenu() };
+  openLayers.push(rowPopLayer); watchLayer(rowPopLayer); // 返回 closes it (the sheet is a dialog, which is seen to already)
   let rowMenu = null; // { trigger, id, host } while one is open
   const visibleButton = selector => [...document.querySelectorAll(selector)].find(button => button.getClientRects().length);
   const menuButtonOf = id => visibleButton(`[data-delivery-action="row-menu"][data-work="${CSS.escape(id)}"]`);
@@ -1011,7 +1010,8 @@
   });
   const rowMenuHTML = (projectId, task, items) => `<div id="d-row-menu" role="menu" aria-label="「${e(task.title)}」的操作">${items.map(item => `${item.last ? '<div role="separator"></div>' : ""}<button type="button" role="menuitem" tabindex="-1" class="d-row-item${item.danger ? " is-danger" : ""}" data-delivery-action="${item.name}" data-project="${e(projectId)}" data-work="${e(item.work || task.id)}"${item.item ? ` data-item="${e(item.item)}"` : ""}><span>${item.label}</span>${item.hint ? `<small>${item.hint}</small>` : ""}</button>`).join("")}</div>`;
   function openRowMenu(trigger, projectId, task) {
-    const again = rowMenu?.trigger === trigger;
+    // Really open: a sheet that was just closed says so only a moment later, and a quick second press must open it again.
+    const again = rowMenu?.trigger === trigger && (rowMenu.host === rowSheet ? rowSheet.open : true);
     closeRowMenu(again);
     if (again || !task) return;
     const items = rowActions(workspaceData[projectId], task);
@@ -1102,7 +1102,7 @@
     if (rowMenu?.host !== rowPop || rowPop.contains(event.target) || rowMenu.trigger.contains(event.target)) return;
     closeRowMenu(!document.activeElement?.matches("a, button:not([role=menuitem]), input, select, textarea, summary"));
   }, true);
-  rowSheet.addEventListener("close", () => { if (rowMenu?.host === rowSheet) closeRowMenu(); });
+  rowSheet.addEventListener("close", () => { if (rowMenu?.host === rowSheet && !rowSheet.open) closeRowMenu(); });
   for (const host of [rowPop, rowSheet]) {
     host.addEventListener("click", event => {
       if (event.target === rowSheet || event.target.closest("[data-row-close]")) return closeRowMenu();
@@ -1178,7 +1178,7 @@
     const focus = matchMedia("(pointer: coarse)").matches ? "#d-dialog-title" : "input,textarea,select";
     dialog.querySelector(focus)?.focus({preventScroll:true});
   }
-  dialog.addEventListener("click", event => { if (!submitting && event.target.closest("[data-dialog-close]")) dialog.close(); });
+  dialog.addEventListener("click", event => { if (event.target.closest("[data-dialog-close]")) leaveDialog(dialog); });
   dialog.addEventListener("cancel", event => { if (submitting) event.preventDefault(); });
   dialog.addEventListener("close", () => {
     // Saving redraws the rows: the 「⋯」 the form was opened from is then a new button of the same task.
@@ -2496,7 +2496,7 @@
     if (name === "work-up" && task) {
       const parent = data.tasks.find(work => work.id === task.parentId);
       const from = history.state?.fromWork;
-      if (from && (from.timelineOrigin || from.listOrigin || (parent ? from.work === parent.id : !from.work))) return history.back();
+      if (from && (from.timelineOrigin || from.listOrigin || (parent ? from.work === parent.id : !from.work)) && goBack()) return;
       if (parent) openWork(projectId, parent.id);
       else setProjectTab("overview");
       requestAnimationFrame(() => {
@@ -2525,13 +2525,14 @@
           const name = requiredValue(values, "name", "請填寫案件名稱"), goal = requiredValue(values, "goal", "請填寫交付目標");
           const carried = values.getAll("carryFile").map(id => carryable.find(file => file.id === id));
           if (carried.some(file => !file)) throw new Error("所選文件已不在原案件，請重新開啟表單");
-          const project = workspaceManager.createProject({ name, goal, due: textValue(values, "due") });
+          // One write for all of it, by the form's own save: the new case, where it came from, its documents, and the source case's note.
+          const project = workspaceManager.addProject({ name, goal, due: textValue(values, "due") });
           const created = workspaceData[project.id];
           created.origin = { projectId, name: source.name, at: now() };
           for (const file of carried) documentModel.link(file.documentId, project.id);
           record(created, null, "延伸自既有案件", source.name + (carried.length ? " · 帶入文件：" + carried.map(file => file.name).join("、") : ""));
           record(data, null, "延伸出新案件", project.name);
-          setTimeout(() => openProjectRoom(project.id, "overview"), 400);
+          afterDialogSave = () => setTimeout(() => openProjectRoom(project.id, "overview"), 400);
         });
       return; }
     if (name === "merge-legacy") {
