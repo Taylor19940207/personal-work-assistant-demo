@@ -19,12 +19,14 @@
     documentModel.restore(state);
     Object.values(workspaceData).forEach(deliveryModel.normalize);
   }
+  // Rows of a sent list carry itemId instead of an id of their own.
+  const identity = item => item && typeof item === "object" ? item.id ?? item.itemId : null;
   // Put saved values back into the live objects (matched by id) instead of replacing them,
   // so an open form that still holds a work, request or step keeps pointing at current data.
   function restoreInto(live, saved) {
     if (Array.isArray(saved)) {
-      const pool = new Map((Array.isArray(live) ? live : []).filter(item => item && typeof item === "object" && item.id != null).map(item => [item.id, item]));
-      const next = saved.map(item => item && typeof item === "object" && item.id != null && pool.has(item.id) ? restoreInto(pool.get(item.id), item) : item);
+      const pool = new Map((Array.isArray(live) ? live : []).filter(item => identity(item) != null).map(item => [identity(item), item]));
+      const next = saved.map(item => identity(item) != null && pool.has(identity(item)) ? restoreInto(pool.get(identity(item)), item) : item);
       if (!Array.isArray(live)) return next;
       live.length = 0; live.push(...next); return live;
     }
@@ -48,7 +50,7 @@
   function transact(change) {
     const before = snapshot();
     try { const result = change(); persist(); refreshProjectDataSurface(); return result; }
-    catch (error) { install(before); refreshProjectDataSurface(); throw error; }
+    catch (error) { rollback(before); refreshProjectDataSurface(); throw error; }
   }
   function createProject({ name, goal, criteria = "", due = "", color = "#83e8d3" }) {
     if (!String(name || "").trim() || !String(goal || "").trim()) throw new Error("請填寫案件名稱與交付目標");
@@ -205,7 +207,7 @@
       onStored?.(results);
       persist();
     } catch (error) {
-      install(before);
+      rollback(before); // the same live objects, so the form that asked can simply be sent again
       await removeBodies(newRecords.map(record => record.id)).catch(() => {});
       throw error;
     }
@@ -510,7 +512,7 @@
     const values = new FormData(event.target); busy = true;
     dialog.querySelectorAll("button").forEach(element => { element.disabled = true; });
     try { await handler(values); dialog.close(); }
-    catch (error) { dialog.querySelector(".d-form-error").textContent = formMessage(error); }
+    catch (error) { showFormError(dialog, error); }
     finally { busy = false; dialog.querySelectorAll("button").forEach(element => { element.disabled = false; }); }
   });
   const value = (values, key) => { const text = String(values.get(key) || "").trim(); return text.replace(/[\u200B-\u200D\u2060\uFEFF]/g, "").trim() ? text : ""; };
@@ -675,6 +677,7 @@
     const notice = document.createElement("div"); notice.className = "w-load-error"; notice.setAttribute("role", "alert");
     // In the page flow (never laid over the controls). Data that is readable but cannot be written can also be exported.
     notice.innerHTML = `<span>${e(workspaceLoadError)}</span> ${button("匯入備份", "import")}${workspaceUnreadable ? "" : button("匯出備份", "export-keep")}`; workspace.prepend(notice);
+    toast.classList.remove("is-visible"); // the same words are in the notice, which stays
   }
   window.workspaceManager = { createProject, renameProject, archiveProject, restoreProject, deleteProject, storeFiles, fileContext, readBody, buildBackup, prepareImport, applyImport, undoImport, accessFile, snapshot, rollback, newProjectDialog };
   refreshProjectDataSurface();

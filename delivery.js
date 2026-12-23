@@ -1156,7 +1156,7 @@
       revealId = "";
       if (!row) return;
       const box = row.getBoundingClientRect();
-      const top = compactRoomBar() + 64, bottom = innerHeight - 24;
+      const top = compactRoomBar() + 64, bottom = innerHeight - (phoneLayout.matches ? 96 : 24); // the message sits at the top on a computer, at the bottom on the phone
       if (box.top < top || box.bottom > bottom) row.scrollIntoView({block:"center", behavior:"instant"});
       row.classList.add("is-new");
       setTimeout(() => row.classList.remove("is-new"), 2400);
@@ -1165,10 +1165,12 @@
   const compactRoomBar = () => document.querySelector(".command-bar")?.getBoundingClientRect().bottom || 0;
   let afterDialogSave;
   let savedToast = ""; // a handler may say where the new item went; falls back to the generic line
+  let formCase = ""; // the case page the open form was opened on
   let revealId = ""; // a handler may name the one row to bring into view
   function form(title, intro, content, submit, handler, afterSave = null, dismiss = "取消") {
     if (uiState.surface === "project" && frozenCase(workspaceData[uiState.projectId])) return showToast(frozenMessage);
     afterDialogSave = afterSave; savedToast = ""; revealId = "";
+    formCase = uiState.surface === "project" ? uiState.projectId : "";
     returnFocus = document.activeElement;
     dialog.innerHTML = `<form><header><div><h2 tabindex="-1" id="d-dialog-title">${title}</h2></div><button type="button" data-dialog-close aria-label="關閉">×</button></header><p class="d-help">${intro}</p><div class="d-form-fields">${content}</div><p class="d-form-error" role="alert"></p><footer><button type="button" data-dialog-close>${dismiss}</button><button type="submit" class="primary-action">${submit}</button></footer></form>`;
     submitDialog = handler;
@@ -1190,7 +1192,7 @@
     const knownRows = new Set([...rowSurface().querySelectorAll("[data-work-row]")].map(row => row.dataset.workRow));
     recordBatch = [];
     const settle = () => { submitting = false; dialog.querySelectorAll("button").forEach(button => { button.disabled = false; }); };
-    const failure = error => { recordBatch = null; savedToast = ""; settle(); dialog.querySelector(".d-form-error").textContent = formMessage(error); };
+    const failure = error => { recordBatch = null; savedToast = ""; settle(); showFormError(dialog, error); };
     const finish = saved => {
       flushRecords();
       // Store first. If the store refuses, undo the in-memory change and keep the form open for a retry.
@@ -1200,8 +1202,9 @@
         return failure(new Error(workspaceSaveError || "這次變更沒有儲存，你填的內容還在這個視窗。請再試一次。"));
       }
       settle(); dialog.close();
-      if (saved === alreadySaved) showToast("已儲存");
-      else { refreshProjectDataSurface(); showToast(savedToast || "已儲存，所有檢視已同步"); }
+      const told = message => showToast(formCase ? savedMessage(message, formCase) : message);
+      if (saved === alreadySaved) told("已儲存");
+      else { refreshProjectDataSurface(); told(savedToast || "已儲存，所有檢視已同步"); }
       savedToast = "";
       afterDialogSave?.();
       revealNewRows(knownRows);
@@ -1210,7 +1213,11 @@
       const result = submitDialog(values);
       if (result?.then) { submitting = true; dialog.querySelectorAll("button").forEach(button => { button.disabled = true; }); result.then(finish).catch(failure); }
       else finish(result);
-    } catch (error) { failure(error); }
+    } catch (error) {
+      // Refused half-way: whatever the handler had already changed goes back too, so 取消 leaves nothing behind.
+      if (before) window.workspaceManager.rollback(before);
+      failure(error);
+    }
   });
   function convertDeadlineForm(projectId, task) {
     const data = workspaceData[projectId];
@@ -1237,6 +1244,7 @@
           current.due = ""; current.dueTime = "";
           const scheduled = [item.date, item.time].filter(Boolean).join(" ");
           record(currentData, current, "任務期限改列為行程", (scheduled === when ? when : when + " → " + scheduled) + " · " + item.title + (existing ? "（沿用既有行程）" : ""));
+          flushRecords();
         });
         return alreadySaved;
       });
@@ -1333,6 +1341,7 @@
         return { fileId: file.id, versionId: version.id, name: version.name, versionLabel: `v${file.versions.indexOf(version) + 1}` };
       });
       callback(artifacts);
+      flushRecords(); // the history entry is part of what gets stored, not something added after it
     };
     if (receiptContext) {
       if (!selected.length) {
@@ -1916,9 +1925,10 @@
         if (task) {
           const name = id => data.tasks.find(work => work.id === id)?.title || "";
           // A re-parenting says where it came from and where it went; otherwise the log line could not tell the two apart.
-          record(data, saved, "設定任務", previousParentId !== saved.parentId ? `${title}（所屬由「${name(previousParentId) || "案件最上層"}」改為「${name(saved.parentId) || "案件最上層"}」）` : title);
+          record(data, saved, "編輯任務", previousParentId !== saved.parentId ? `${title}（所屬由「${name(previousParentId) || "案件最上層"}」改為「${name(saved.parentId) || "案件最上層"}」）` : title);
         }
         if (previousAssignee) record(data, saved, "改派任務", previousAssignee + " → " + nextAssignee);
+        if (task) savedToast = `已更新任務「${title}」${previousAssignee ? `，負責人改為${nextAssignee}` : ""}。`;
         else {
           record(data, saved, "新增任務：" + title, assignee ? "指派給 " + assignee : "");
           savedToast = `已新增任務「${title}」${parentWork ? `，在「${parentWork.title}」底下` : ""}${assignee ? `，已指派給${assignee}` : ""}。`;
@@ -2710,7 +2720,7 @@
   };
   window.removeEventListener("popstate", oldRoute);
   window.addEventListener("popstate", routeFromLocation);
-  const lists = createRequirementLists({form, field, select, action, uid, record, normalize, artifactFields, withArtifacts, saved:alreadySaved, dialog});
+  const lists = createRequirementLists({form, field, select, action, uid, record, normalize, artifactFields, withArtifacts, saved:alreadySaved, flushRecords, dialog});
   saveWorkspaceData(); routeFromLocation();
   // Explicit model API for regression checks; all mutations still go through the same functions.
   // Whether "record external delivery" can be completed now: the same condition the case overview uses to offer it.

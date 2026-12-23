@@ -81,7 +81,8 @@
   .d-trail-step { display: inline-flex; align-items: center; }
   .d-trail .d-case-link { display: inline-flex; align-items: center; }
   .d-trail-link { min-height: 44px; padding: 0 4px; }
-  .toast { top: calc(var(--m-bar-height) + 8px); }
+  /* At the bottom, clear of the page title, the tabs, the keyboard and whatever buttons are down there. */
+  .toast { inset: auto auto calc(100dvh - var(--m-visible-top, 0px) - var(--m-visible-height, 100dvh) + max(12px, var(--toast-lift, 0px) + 8px, env(safe-area-inset-bottom))) 50%; width: max-content; }
   .d-home-row { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "due due" "text action"; }
   .d-home-row > .d-home-due { grid-area: due; }
   .d-home-row > .d-home-text { grid-area: text; }
@@ -175,7 +176,7 @@ html { scroll-padding-top: 16px; }
   .d-work-date .d-action, .d-request-dates .d-action, .d-request .d-actions .d-action { min-height: 44px; }
   .d-request details > summary, .d-work-detail details > summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; }
   .dialog-close, .d-dialog header button, .w-dialog header > button, .m-menu header button, .docs-header .d-actions button { min-width: 44px; min-height: 44px; }
-  .toast-action, .toast button { min-width: 44px; min-height: 44px; }
+  #toast .toast-action { min-width: 44px; min-height: 44px; }
   dialog summary, #work-flow-form .work-flow-section summary, .docs-versions > summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; }
   dialog .d-check, dialog .dialog-actions button, .d-dialog footer button, .w-dialog footer button { min-height: 44px; }
   dialog .d-check { display: flex; align-items: center; }

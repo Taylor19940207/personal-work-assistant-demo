@@ -122,7 +122,8 @@ button:focus-visible,
   height: var(--app-height);
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: 60px minmax(0, 1fr);
+  /* notice (another tab is ahead) / top bar / page: the first row is there all the time and is 0 high without a notice. */
+  grid-template-rows: auto 60px minmax(0, 1fr);
   background:
     linear-gradient(var(--line) 1px, transparent 1px),
     linear-gradient(90deg, var(--line) 1px, transparent 1px),
@@ -130,8 +131,9 @@ button:focus-visible,
   background-size: 80px 80px;
 }
 
+.app-frame > .w-conflict { grid-area: 1 / 1; }
 .command-bar {
-  grid-column: 1 / -1;
+  grid-area: 2 / 1;
   display: grid;
   grid-template-columns: minmax(max-content, 1fr) auto minmax(max-content, 1fr);
   gap: 0 16px;
@@ -229,12 +231,13 @@ button:focus-visible,
 
 .workspace {
   grid-column: 1;
-  grid-row: 2;
+  grid-row: 3;
   min-width: 0;
   min-height: 0;
   position: relative;
   display: grid;
-  grid-template-rows: auto minmax(0, 1fr);
+  /* notice (data unreadable) / heading / view: same idea as above. */
+  grid-template-rows: auto auto minmax(0, 1fr);
 }
 
 .workspace-heading {
@@ -259,9 +262,9 @@ button:focus-visible,
 .workspace-summary span { white-space: nowrap; }
 .workspace-summary b { margin-right: 4px; font: 600 13px var(--mono); }
 
-.map-region, .mobile-overview, .list-region, .project-room { grid-row: 2; position: relative; min-width: 0; min-height: 0; overflow: hidden; }
-.workspace.is-project-depth { grid-template-rows: minmax(0, 1fr); }
-.workspace.is-project-depth .project-room { grid-row: 1; }
+.map-region, .mobile-overview, .list-region, .project-room { grid-row: 3; position: relative; min-width: 0; min-height: 0; overflow: hidden; }
+.workspace > .w-load-error { grid-row: 1; }
+.workspace > .workspace-heading { grid-row: 2; }
 /* Canvas above, one thin guide row below it: nothing explanatory lies on the canvas. */
 .map-region { display: grid; grid-template: minmax(0, 1fr) auto / minmax(0, 1fr); }
 .map-viewport, .map-tools { grid-area: 1 / 1 / 2 / 2; }
@@ -476,7 +479,7 @@ button:focus-visible,
 
 .node-inspector {
   position: fixed;
-  top: 60px;
+  top: calc(60px + var(--notice-height, 0px));
   right: 0;
   bottom: 0;
   z-index: 30;
@@ -930,7 +933,8 @@ button:focus-visible,
 #work-flow-form .work-flow-field { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; min-width: 0; font-size: 12px; }
 #work-flow-form .work-flow-field small { color: var(--muted); font-size: 12px; }
 #work-flow-form .work-flow-field input, #work-flow-form .work-flow-field textarea { flex: 0 0 100%; min-width: 0; max-width: 100%; border-radius: var(--radius-control); font: 14px/1.5 var(--sans); }
-#work-flow-error:empty { display: none; }
+.capture-dialog .d-form-error { margin: 0; }
+.capture-dialog .d-form-error:empty { display: none; }
 #work-flow-form .dialog-actions { margin: 0; padding-top: 16px; border-top: 1px solid var(--line); }
 @media (max-width: 480px) {
   #work-flow-form { padding: 18px; gap: 16px; }
@@ -1017,8 +1021,8 @@ button:focus-visible,
 
 .toast {
   position: fixed;
-  left: 50%;
-  top: 62px;
+  inset: calc(62px + var(--notice-height, 0px)) auto auto 50%;
+  margin: 0;
   z-index: 60;
   display: flex;
   align-items: center;
@@ -1036,7 +1040,7 @@ button:focus-visible,
 }
 .toast.is-visible { opacity: 1; transform: translate(-50%, 0); }
 .toast.is-visible:has(.toast-action) { pointer-events: auto; }
-.toast-action {
+#toast .toast-action {
   min-height: 40px;
   flex: 0 0 auto;
   padding: 0 12px;
@@ -1048,11 +1052,11 @@ button:focus-visible,
   font-weight: 650;
   cursor: pointer;
 }
-.toast-action:hover { background: var(--control-pressed); }
+#toast .toast-action:hover { background: var(--control-pressed); }
 
 /* Too narrow for one line: 今日／問題 get their own row under the top bar, on every page alike. */
 @media (max-width: 1020px) {
-  .app-frame { grid-template-rows: auto minmax(0, 1fr); }
+  .app-frame { grid-template-rows: auto auto minmax(0, 1fr); }
   .command-bar { grid-template: 60px 44px / minmax(0, 1fr) repeat(5, auto); gap: 0 8px; }
   .command-actions { display: contents; }
   .command-bar > *, .command-actions > * { grid-row: 1; }
@@ -1060,7 +1064,7 @@ button:focus-visible,
   .view-switch__button { white-space: nowrap; }
   .count-button { min-height: 44px; }
   .local-indicator { margin-left: auto; }
-  .node-inspector { top: 104px; }
+  .node-inspector { top: calc(104px + var(--notice-height, 0px)); }
 }
 
 @media (max-width: 810px), (pointer: coarse) and (max-width: 900px) {

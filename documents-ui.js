@@ -27,7 +27,7 @@
     const values = new FormData(event.target); busy = true;
     modal.querySelectorAll("button").forEach(el => { el.disabled = true; });
     try { await handler(values); modal.close(); render(); }
-    catch (error) { modal.querySelector(".d-form-error").textContent = formMessage(error); }
+    catch (error) { showFormError(modal, error); }
     finally { busy = false; modal.querySelectorAll("button").forEach(el => { el.disabled = false; }); }
   });
   const safeURL = value => { try { const u = new URL(value); return ["http:", "https:"].includes(u.protocol) ? u.href : ""; } catch { return ""; } };
@@ -118,14 +118,15 @@
       if (proofURL && !safeURL(proofURL)) throw new Error("憑證連結需使用 http 或 https");
       if (!kinds.some(([value]) => value === type)) throw new Error("紀錄類型不正確");
       const proof = values.get("proofFile");
-      let proofDoc = null;
-      if (proof instanceof File && proof.name) [proofDoc] = await workspaceManager.storeFiles([proof], {});
-      model.mutate(() => {
+      const write = proofDoc => {
         const live = model.find(doc.id);
         const projectId = val(values, "projectId"), taskId = projectId === contextProject && workspaceData[contextProject]?.tasks.some(task => task.id === contextTask) ? contextTask : "";
         if (projectId) model.link(live.id, projectId, taskId);
         model.event(live, type, { date, versionId: selectedVersion, person: val(values, "person"), channel: val(values, "channel"), note: val(values, "note"), projectId, taskId, proofURL: safeURL(proofURL), proofDocumentId: proofDoc?.id || correction?.proofDocumentId || "", proofVersionId: proofDoc ? model.current(proofDoc).id : correction?.proofVersionId || "", relatedEventId: related?.id || correction?.relatedEventId || "", supersedesId: correction?.id || "", verification: "manual" });
-      });
+      };
+      // The proof and the entry are one write: a failure must not leave the proof behind in the library.
+      if (proof instanceof File && proof.name) await workspaceManager.storeFiles([proof], {}, ([proofDoc]) => write(proofDoc));
+      else model.mutate(() => write(null));
       showToast("已更新文件履歷");
     });
     modal.dataset.version = v;

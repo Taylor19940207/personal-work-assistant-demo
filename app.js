@@ -253,15 +253,16 @@ function loadWorkspaceData() {
 
 // Revision of the stored workspace this tab last read or wrote. A save is refused when another tab has
 // stored a newer revision, so a stale tab can never silently overwrite someone else's work.
-let workspaceRevision = 0, workspaceSaveError = "";
+let workspaceRevision = 0, workspaceSaveError = "", workspaceSaveCause = "";
 const readStoredRevision = () => { try { return Number(JSON.parse(localStorage.getItem(workspaceStorageKey))?.revision) || 0; } catch { return 0; } };
 const workspaceData = loadWorkspaceData();
 workspaceRevision = readStoredRevision();
 
 function saveWorkspaceData() {
-  workspaceSaveError = "";
-  if (workspaceLoadError) { workspaceSaveError = workspaceLoadError; showToast(workspaceLoadError); return false; }
+  workspaceSaveError = workspaceSaveCause = "";
+  if (workspaceLoadError) { workspaceSaveCause = "unreadable"; workspaceSaveError = workspaceLoadError; showToast(workspaceLoadError); return false; }
   if (readStoredRevision() !== workspaceRevision) {
+    workspaceSaveCause = "otherTab";
     workspaceSaveError = "另一個分頁已更新資料，這次變更沒有儲存。請重新載入取得最新內容後再操作。";
     showToast(workspaceSaveError);
     showTabConflict();
@@ -280,6 +281,7 @@ function saveWorkspaceData() {
     return true;
   } catch (error) {
     console.warn("Unable to save local workspace data", error);
+    workspaceSaveCause = "store";
     workspaceSaveError = "瀏覽器未允許本機保存，這次變更沒有儲存。請檢查儲存空間後再試一次。";
     showToast(workspaceSaveError);
     return false;
@@ -294,16 +296,25 @@ function commitOrRollback(before) {
   return false;
 }
 const takeSnapshot = () => window.workspaceManager?.snapshot();
+// The same for an open form: it stays open with what was typed, and says inside itself that nothing was saved.
+function saveFromForm(form, before) {
+  if (commitOrRollback(before)) return true;
+  showFormError(form, new Error(workspaceSaveError));
+  return false;
+}
 
 // Tell the person right away when another tab changes the data, before they edit on an old copy.
 // A visible, lasting notice (not only a toast) with the way out: reloading takes in what the other tab saved.
 function showTabConflict() {
-  if (document.querySelector(".w-conflict")) return;
+  if (document.querySelector(".w-conflict:not(.w-example-update)")) return;
+  document.querySelector(".w-example-update")?.remove(); // one notice at a time, and this one matters more
   const notice = document.createElement("div");
   notice.className = "w-conflict"; notice.setAttribute("role", "alert");
   notice.innerHTML = '<span>另一個分頁已更新了資料。請重新載入取得最新內容；在這之前，這個分頁的新變更不會儲存。</span> <button type="button" class="d-action" data-w-reload>重新載入</button>';
   notice.querySelector("button").addEventListener("click", () => location.reload());
   (document.querySelector(".app-frame") || document.body).prepend(notice);
+  // Panels and toasts are placed from the top of the window: they start below the notice too.
+  new ResizeObserver(() => document.documentElement.style.setProperty("--notice-height", `${notice.offsetHeight}px`)).observe(notice);
 }
 window.addEventListener("storage", event => {
   if (event.key === workspaceStorageKey && readStoredRevision() !== workspaceRevision) { showToast("另一個分頁剛更新了資料，請重新載入頁面再繼續。"); showTabConflict(); }
@@ -411,7 +422,9 @@ let toastTimer;
 let inspectorTrigger;
 let inspectorTriggerNodeId;
 let commandTrigger;
-let captureFlow = { mode: "create", issueId: null, taskId: null };
+let captureFlow = { mode: "create", issueId: null, taskId: null, projectId: null };
+let scheduleFlow = { projectId: null };
+let workFlow = { projectId: null };
 let evidenceTarget = { kind: "project", id: null };
 let linkTarget = { kind: "project", id: null };
 let linkFlow = { evidenceId: null };
@@ -1028,10 +1041,62 @@ function userMessage(error, { what = "這次操作沒有完成", impact = "現�
   return `${head}。${/請|可改用|可用/.test(reason) ? "" : `${next}。`}`;
 }
 // Inside an open form the reason sits next to the fields, so what to fix is enough; anything unexpected gets the full three parts.
+const formSaveMessages = {
+  store: "沒有儲存：瀏覽器未允許本機保存，可能是儲存空間不足。你填的內容還在這裡，現有資料沒有變動。請清出空間後再按一次。",
+  otherTab: "沒有儲存：另一個分頁已更新資料。你填的內容還在這裡，現有資料沒有變動。請先複製填寫的內容，重新載入頁面後再填一次。",
+  unreadable: "沒有儲存：本機資料讀不出來，目前停止儲存。你填的內容還在這裡，原始資料沒有變動。請先由備份還原。"
+};
 function formMessage(error) {
+  if (workspaceSaveError && error?.message === workspaceSaveError) return formSaveMessages[workspaceSaveCause];
   return plainReason(error) && !technicalReason.test(error.message) ? error.message
     : userMessage(error, { what: "沒有儲存成功", impact: "你填的內容還在這個視窗，現有資料沒有變動", next: "請再按一次；仍不成功時，先複製填寫內容，再重新整理頁面" });
 }
+
+// The one way a form reports a problem: beside its fields, in view, and not a second time in a toast.
+function showFormError(form, error) {
+  const node = form.querySelector(".d-form-error");
+  node.textContent = typeof error === "string" ? error : formMessage(error);
+  node.scrollIntoView({ block: "center", behavior: "instant" });
+  toast.classList.remove("is-visible");
+}
+// A form keeps the case it was opened in, wherever a search or 返回 goes meanwhile; its message then says where the entry went.
+function savedMessage(message, projectId) {
+  const project = getProject(projectId);
+  if (!project || uiState.surface === "project" && uiState.projectId === projectId) return message;
+  return `${message.replace(/。$/, "")}，記在「${project.name}」。`;
+}
+const caseGoneMessage = "沒有儲存：這個案件已經不在了。你填的內容還在這裡。請先複製，再到「案件與備份」確認。";
+
+// Dialogs live in the browser's top layer, above any z-index, and make everything outside them unusable. So the toast is a
+// popover (top layer too) that sits inside whichever dialog is in front: seen, and its 復原 can be pressed.
+const openDialogs = [];
+const topDialog = () => openDialogs.findLast(dialog => dialog.open && dialog.isConnected);
+function placeToast() {
+  if (!toast.classList.contains("is-visible")) return;
+  const home = topDialog() || document.body;
+  if (toast.parentElement !== home) home.append(toast);
+  if (toast.showPopover) {
+    if (toast.matches(":popover-open")) toast.hidePopover();
+    toast.showPopover(); // last one shown is in front
+  }
+  // On the phone it sits at the bottom: above the buttons that are there (a form's 儲存／取消, the map's controls), not on them.
+  const taken = home === document.body ? document.querySelector(".m-map-controls") : [...home.querySelectorAll("footer, .dialog-actions")].at(-1);
+  const box = taken?.getClientRects().length ? taken.getBoundingClientRect() : null;
+  const floor = window.visualViewport ? visualViewport.offsetTop + visualViewport.height : innerHeight; // above the keyboard
+  toast.style.setProperty("--toast-lift", `${box && box.bottom > floor * .6 ? Math.max(0, floor - box.top) : 0}px`);
+}
+const showModalDialog = HTMLDialogElement.prototype.showModal;
+HTMLDialogElement.prototype.showModal = function(...args) {
+  const result = showModalDialog.apply(this, args);
+  openDialogs.splice(0, openDialogs.length, ...openDialogs.filter(dialog => dialog.open && dialog !== this), this);
+  placeToast();
+  return result;
+};
+// The moment a dialog closes (button, Esc, or code) or is drawn anew, the toast moves out to what is in front now. Not on the
+// "close" event: that one comes a frame or more later, and until then the message fades with the dialog and 復原 is dead.
+new MutationObserver(changes => {
+  if (!toast.isConnected || changes.some(change => change.type === "attributes" && change.target === toast.parentElement)) placeToast();
+}).observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["open"] });
 
 function showToast(message, undoAction = null) {
   clearTimeout(toastTimer);
@@ -1050,6 +1115,7 @@ function showToast(message, undoAction = null) {
     toast.append(undoButton);
   }
   toast.classList.add("is-visible");
+  placeToast();
   toastTimer = setTimeout(() => toast.classList.remove("is-visible"), Math.max(undoAction ? 5000 : 2500, Math.min(9000, 1000 + String(message).length * 110))); // long enough to read
 }
 
@@ -2141,6 +2207,7 @@ function openWorkFlowDialog(taskId, intent = "edit") {
   const task = data?.tasks.find(item => item.id === taskId);
   if (!task) return;
   workFlowIntent = intent;
+  workFlow = { projectId: uiState.projectId };
   workFlowForm.reset();
   workFlowForm.elements.taskId.value = task.id;
   document.querySelector("#work-dependency-section").hidden = intent === "review";
@@ -2148,7 +2215,7 @@ function openWorkFlowDialog(taskId, intent = "edit") {
   document.querySelector("#work-dependency-count").textContent = (task.dependsOn || []).length ? `${task.dependsOn.length} 項已關聯` : "未設定";
   document.querySelector("#work-flow-title").textContent = intent === "review" ? "送交確認" : "任務關係與確認";
   document.querySelector("#work-flow-context").textContent = task.title;
-  document.querySelector("#work-flow-error").textContent = "";
+  workFlowForm.querySelector(".d-form-error").textContent = "";
   const linkedIds = new Set(task.dependsOn || []);
   const satisfied = data.tasks.filter(item => linkedIds.has(item.id) && item.status === "done");
   const candidates = data.tasks.filter(item => item.id !== task.id && item.status !== "done" && !dependencyReaches(data, item.id, task.id) && (task.status === "queue" || linkedIds.has(item.id)));
@@ -2164,7 +2231,8 @@ function openWorkFlowDialog(taskId, intent = "edit") {
 
 workFlowForm.addEventListener("submit", event => {
   event.preventDefault();
-  const data = workspaceData[uiState.projectId];
+  const data = workspaceData[workFlow.projectId];
+  if (!data) return showFormError(workFlowForm, caseGoneMessage);
   const form = new FormData(workFlowForm);
   const task = data?.tasks.find(item => item.id === form.get("taskId"));
   if (!task) return;
@@ -2173,21 +2241,21 @@ workFlowForm.addEventListener("submit", event => {
     ...(task.dependsOn || []).filter(id => data.tasks.find(item => item.id === id)?.status === "done"),
     ...form.getAll("dependency")
   ])];
-  const error = document.querySelector("#work-flow-error");
   if (dependsOn.some(id => !data.tasks.some(item => item.id === id) || dependencyReaches(data, id, task.id))) {
-    error.textContent = "這個前置關係會形成循環，請重新選擇。";
+    showFormError(workFlowForm, "這個前置關係會形成循環，請重新選擇。");
     return;
   }
   const blockers = getTaskBlockers(data, { dependsOn });
   if (blockers.length && (task.status !== "queue" || workFlowIntent === "review")) {
-    error.textContent = "這項任務已開始，不能加入尚未完成的前置任務。請先把狀態改回「未開始」。";
+    showFormError(workFlowForm, "這項任務已開始，不能加入尚未完成的前置任務。請先把狀態改回「未開始」。");
     return;
   }
   const review = { person: String(form.get("reviewPerson") || "").trim(), request: String(form.get("reviewRequest") || "").trim(), expectedDate: normalizeDateValue(form.get("reviewDate") || ""), reply: String(form.get("reviewReply") || "").trim(), updatedAt: new Date().toISOString() };
   if ((workFlowIntent === "review" || task.status === "review") && (!review.person || !review.request)) {
-    error.textContent = "請填寫確認對象與需要確認的內容。";
+    showFormError(workFlowForm, "請填寫確認對象與需要確認的內容。");
     return;
   }
+  const before = takeSnapshot();
   task.dependsOn = dependsOn;
   task.review = { ...task.review, ...review };
   if (workFlowIntent === "review") {
@@ -2202,10 +2270,10 @@ workFlowForm.addEventListener("submit", event => {
     delete task.review.result;
   }
   data.activity.unshift({ id: `activity-flow-${Date.now()}`, kind: "task", title: `${workFlowIntent === "review" ? "送交確認" : "更新任務流程"}：${task.title}`, detail: `前置任務：${dependsOn.map(id => data.tasks.find(item => item.id === id).title).join("、") || "無"}${review.person ? ` / 確認對象：${review.person}` : ""}${review.request ? ` / 確認內容：${review.request}` : ""}${review.reply ? ` / 最新回覆：${review.reply}` : ""}`, date: currentDateLabel() });
-  if (!saveWorkspaceData()) return; // keep the form open: the change was not stored
+  if (!saveFromForm(workFlowForm, before)) return;
   workFlowDialog.close();
   refreshProjectDataSurface();
-  showToast(workFlowIntent === "review" ? "已送交確認，任務狀態改為「待核對」" : "任務流程已更新");
+  showToast(savedMessage(workFlowIntent === "review" ? "已送交確認，任務狀態改為「待核對」" : "任務流程已更新", workFlow.projectId));
 });
 
 function moveTask(taskId, nextStatus) {
@@ -2256,8 +2324,9 @@ function openTaskCompletionDialog(taskId) {
     showToast(`這項任務仍有 ${openIssues.length} 個待解決問題，請先處理未結問題`);
     return;
   }
-  captureFlow = { mode: "complete-task", issueId: null, taskId };
+  captureFlow = { mode: "complete-task", issueId: null, taskId, projectId: uiState.projectId };
   captureForm.reset();
+  captureForm.querySelector(".d-form-error").textContent = "";
   captureForm.elements.kind.value = "task";
   configureCaptureForm("task");
   captureKicker.textContent = "確認任務";
@@ -2330,11 +2399,12 @@ function openLinkDialog(kind = "project", id = null, evidenceId = "") {
   const data = workspaceData[uiState.projectId];
   if (!data) return;
   const existing = evidenceId ? data.files.find(file => file.id === evidenceId && file.source === "link") : null;
-  linkFlow = { evidenceId: existing?.id || null };
+  linkFlow = { evidenceId: existing?.id || null, projectId: uiState.projectId };
   linkTarget = existing ? { kind: existing.linkedType || "project", id: existing.linkedId || null } : { kind, id };
   const target = resolveEvidenceTarget(data, linkTarget);
   linkTarget = { kind: target.linkedType, id: target.linkedId || null };
   linkForm.reset();
+  linkForm.querySelector(".d-form-error").textContent = "";
   linkUrl.setCustomValidity("");
   linkDialogTitle.textContent = existing ? "編輯外部連結" : "新增外部連結";
   if (existing) {
@@ -2408,14 +2478,14 @@ function syncIssueImpactToSource() {
 
 function updateDecisionIssueContext() {
   if (captureForm.elements.kind.value !== "decision") return;
-  const issue = workspaceData[uiState.projectId]?.issues.find(item => item.id === captureIssueSelect.value);
+  const issue = workspaceData[captureFlow.projectId]?.issues.find(item => item.id === captureIssueSelect.value);
   if (!issue) {
     captureContext.hidden = true;
     captureContext.textContent = "";
     return;
   }
   captureContext.hidden = false;
-  captureContext.innerHTML = `<strong>${escapeHTML(issue.title)}</strong><span>${escapeHTML(issueContextLabel(workspaceData[uiState.projectId], issue))} · ${escapeHTML(issue.detail)}${issue.next ? ` · 下一步：${escapeHTML(issue.next)}` : ""}</span>`;
+  captureContext.innerHTML = `<strong>${escapeHTML(issue.title)}</strong><span>${escapeHTML(issueContextLabel(workspaceData[captureFlow.projectId], issue))} · ${escapeHTML(issue.detail)}${issue.next ? ` · 下一步：${escapeHTML(issue.next)}` : ""}</span>`;
 }
 
 function openCaptureDialog(kind = "task", preferredIssueId = "", preferredTaskId = "") {
@@ -2424,8 +2494,9 @@ function openCaptureDialog(kind = "task", preferredIssueId = "", preferredTaskId
     showToast("目前沒有可連結的問題，請先記錄問題");
     kind = "issue";
   }
-  captureFlow = { mode: "create", issueId: null, taskId: preferredTaskId || null };
+  captureFlow = { mode: "create", issueId: null, taskId: preferredTaskId || null, projectId: uiState.projectId };
   captureForm.reset();
+  captureForm.querySelector(".d-form-error").textContent = "";
   captureForm.elements.kind.value = kind;
   configureCaptureForm(kind);
   if (kind === "decision") populateDecisionIssues(preferredIssueId, preferredTaskId);
@@ -2441,8 +2512,9 @@ function openIssueResolutionDialog(issueId) {
   if (!issue) return;
   const linkedDecisions = data.decisions.filter(item => item.issueId === issueId).sort((a, b) => b.id.localeCompare(a.id));
   const latestDecision = linkedDecisions[0];
-  captureFlow = { mode: "resolve-issue", issueId };
+  captureFlow = { mode: "resolve-issue", issueId, projectId: uiState.projectId };
   captureForm.reset();
+  captureForm.querySelector(".d-form-error").textContent = "";
   captureForm.elements.kind.value = "issue";
   configureCaptureForm("issue");
   captureKicker.textContent = "解決問題";
@@ -2516,7 +2588,9 @@ function openScheduleDialog(scope, itemId = "") {
   const project = getProject(uiState.projectId);
   const data = workspaceData[uiState.projectId];
   if (!project || !data) return;
+  scheduleFlow = { projectId: uiState.projectId };
   scheduleForm.reset();
+  scheduleForm.querySelector(".d-form-error").textContent = "";
   scheduleForm.elements.scope.value = scope;
   scheduleForm.elements.itemId.value = itemId;
   const isProject = scope === "project";
@@ -2632,6 +2706,9 @@ function closeCommandDialog() {
 function executeCommand(item) {
   if (!item) return;
   closeCommandDialog();
+  // Going somewhere is fine with a form open (the form keeps its own case). What would wipe that form, or swap its data, waits.
+  if ((item.captureProjectId || item.action === "import") && document.querySelector('dialog[open] form [type="submit"]'))
+    return showToast("有一張表單還開著，這個動作沒有執行，你填的內容也沒有變動。請先儲存或取消那張表單。");
   if (item.action === "glossary") return window.open("./glossary.html", "_blank", "noopener");
   if (item.action === "attention") return openAttentionPanel();
   if (item.action === "export") return exportWorkspaceBackup();
@@ -2875,8 +2952,8 @@ backupInput.addEventListener("change", () => {
 
 linkForm.addEventListener("submit", event => {
   event.preventDefault();
-  const data = workspaceData[uiState.projectId];
-  if (!data) return;
+  const data = workspaceData[linkFlow.projectId];
+  if (!data) return showFormError(linkForm, caseGoneMessage);
   const formData = new FormData(linkForm);
   const title = String(formData.get("title") || "").trim();
   const url = normalizeExternalUrl(formData.get("url"));
@@ -2891,27 +2968,28 @@ linkForm.addEventListener("submit", event => {
   if (!linkFlow.evidenceId && window.documentModel) {
     try {
       documentModel.mutate(() => {
-        documentModel.source({ url, name: title, note, projectId: uiState.projectId, ...linkTarget });
+        documentModel.source({ url, name: title, note, projectId: linkFlow.projectId, ...linkTarget });
       });
-      closeLinkDialog(); showToast("來源已加入目前對象；已存的連結會直接沿用");
-    } catch (error) { showToast(userMessage(error, { what: "來源沒有加入" })); }
+      closeLinkDialog(); showToast(savedMessage("來源已加入目前對象；已存的連結會直接沿用", linkFlow.projectId));
+    } catch (error) { showFormError(linkForm, error); }
     return;
   }
   if (data.files.some(file => file.id !== linkFlow.evidenceId && file.source === "link" && normalizeExternalUrl(file.url) === url)) {
-    showToast("這個案件已有相同連結，沒有重複加入。請改用原有的連結，或換一個網址。");
+    showFormError(linkForm, "這個案件已有相同連結，沒有重複加入。請改用原有的連結，或換一個網址。");
     linkUrl.focus();
     return;
   }
+  const before = takeSnapshot();
   const existing = linkFlow.evidenceId ? data.files.find(file => file.id === linkFlow.evidenceId && file.source === "link") : null;
   const { linkedType, linkedId } = resolveEvidenceTarget(data, linkTarget);
   const evidence = existing || { id: `link-${Date.now()}`, size: "網頁連結", date: currentDateLabel(), source: "link", linkedType, linkedId };
   Object.assign(evidence, { name: title, url, note, linkedType, linkedId });
   if (!existing) data.files.push(evidence);
   data.activity.unshift({ id: `activity-link-${Date.now()}`, evidenceId: evidence.id, kind: "note", title: `${existing ? "更新" : "加入"}連結：${title}`, detail: `${evidenceContextLabel(data, evidence)} / ${note || url}`, date: currentDateLabel() });
-  if (!saveWorkspaceData()) return; // keep the form open: the change was not stored
+  if (!saveFromForm(linkForm, before)) return;
   closeLinkDialog();
   refreshProjectDataSurface();
-  showToast(existing ? "外部連結已更新" : "外部連結已保存");
+  showToast(savedMessage(existing ? "外部連結已更新" : "外部連結已保存", linkFlow.projectId));
 });
 
 linkUrl.addEventListener("input", () => linkUrl.setCustomValidity(""));
@@ -2953,18 +3031,19 @@ captureForm.addEventListener("submit", event => {
   const dueTime = String(formData.get("dueTime") || "").slice(0, 5);
   const requestedPriority = String(formData.get("priority") || "normal");
   const priority = new Set(["normal", "medium", "high"]).has(requestedPriority) ? requestedPriority : "normal";
-  const data = workspaceData[uiState.projectId];
-  if (!data) return;
+  const projectId = captureFlow.projectId, data = workspaceData[projectId];
+  if (!data) return showFormError(captureForm, caseGoneMessage);
+  const before = takeSnapshot();
 
   if (captureFlow.mode === "complete-task") {
     const task = data.tasks.find(item => item.id === captureFlow.taskId);
     if (!task || !detail) return;
     if (getTaskBlockers(data, task).length || data.issues.some(issue => issue.taskId === task.id && issue.status === "open")) {
-      showToast("任務仍有未完成前置或待解決問題，無法完成");
+      showFormError(captureForm, "這項任務還有未完成的前置任務或待解決問題，沒有完成。請先處理它們。");
       return;
     }
     if (createTask && !followup) {
-      showToast("請先填寫下一步，才能建立任務");
+      showFormError(captureForm, "請先填寫下一步，才能建立任務");
       captureForm.elements.followup.focus();
       return;
     }
@@ -2980,10 +3059,10 @@ captureForm.addEventListener("submit", event => {
       detail: `${detail}${nextTask ? ` / 已建立下一步：${nextTask.title}` : followup ? ` / 後續：${followup}` : ""}`,
       date: currentDateLabel()
     });
-    if (!saveWorkspaceData()) return; // keep the form open: the change was not stored
+    if (!saveFromForm(captureForm, before)) return;
     closeCaptureDialog();
     refreshProjectDataSurface();
-    showToast(nextTask ? "任務已完成，下一步已進入任務板" : "任務已完成，完成說明已保留");
+    showToast(savedMessage(nextTask ? "任務已完成，下一步已進入任務板" : "任務已完成，完成說明已保留", projectId));
     return;
   }
 
@@ -2991,7 +3070,7 @@ captureForm.addEventListener("submit", event => {
     const issue = data.issues.find(item => item.id === captureFlow.issueId);
     if (!issue || !detail) return;
     if (createTask && !followup) {
-      showToast("請先填寫後續事項，才能建立任務");
+      showFormError(captureForm, "請先填寫後續事項，才能建立任務");
       captureForm.elements.followup.focus();
       return;
     }
@@ -3015,16 +3094,16 @@ captureForm.addEventListener("submit", event => {
     };
     data.activity.unshift(resolutionEntry);
     data.tasks.find(task => task.id === issue.taskId)?.history?.unshift({ ...resolutionEntry });
-    if (!saveWorkspaceData()) return; // keep the form open: the change was not stored
+    if (!saveFromForm(captureForm, before)) return;
     closeCaptureDialog();
     refreshProjectDataSurface();
-    showToast(nextTask ? "問題已關閉，下一步已進入任務板" : "已保留處理結果並關閉問題");
+    showToast(savedMessage(nextTask ? "問題已關閉，下一步已進入任務板" : "已保留處理結果並關閉問題", projectId));
     return;
   }
 
   if (!title) return;
   if (kind === "decision" && createTask && !followup) {
-    showToast("請先填寫下一步，才能建立任務");
+    showFormError(captureForm, "請先填寫下一步，才能建立任務");
     captureForm.elements.followup.focus();
     return;
   }
@@ -3043,7 +3122,7 @@ captureForm.addEventListener("submit", event => {
   if (kind === "decision") {
     const linkedIssue = data.issues.find(item => item.id === issueId);
     if (!linkedIssue) {
-      showToast("請先選擇這項決策回應的問題");
+      showFormError(captureForm, "請先選擇這項決策回應的問題");
       captureIssueSelect.focus();
       return;
     }
@@ -3053,7 +3132,7 @@ captureForm.addEventListener("submit", event => {
     if (nextTask) timelineRecord.nextTaskId = nextTask.id;
   }
   if (kind === "note") timelineRecord = { id, title, detail: detail || "已新增紀錄。", next: followup, date };
-  if (timelineRecord) appendTimelineNode(uiState.projectId, timelineRecord, kind);
+  if (timelineRecord) appendTimelineNode(projectId, timelineRecord, kind);
   const linkedIssue = kind === "decision" ? data.issues.find(item => item.id === issueId) : null;
   const issueContext = kind === "issue" ? issueContextLabel(data, timelineRecord) : "";
   const activityDetail = kind === "task"
@@ -3063,10 +3142,10 @@ captureForm.addEventListener("submit", event => {
   const entry = { id: `activity-${id}`, kind, title, detail: activityDetail, date, taskId: activityTaskId };
   data.activity.unshift(entry);
   data.tasks.find(task => task.id === activityTaskId)?.history?.unshift({ ...entry });
-  if (!saveWorkspaceData()) return; // keep the form open: the change was not stored
+  if (!saveFromForm(captureForm, before)) return;
   closeCaptureDialog();
   refreshProjectDataSurface();
-  showToast(`已新增${kindLabel(kind)}`);
+  showToast(savedMessage(`已新增${kindLabel(kind)}`, projectId));
 });
 
 scheduleForm.addEventListener("submit", event => {
@@ -3076,8 +3155,9 @@ scheduleForm.addEventListener("submit", event => {
   const itemId = String(formData.get("itemId") || "");
   const dueDate = normalizeDateValue(formData.get("dueDate") || "");
   const dueTime = String(formData.get("dueTime") || "").slice(0, 5);
-  const data = workspaceData[uiState.projectId];
-  if (!data) return;
+  const projectId = scheduleFlow.projectId, data = workspaceData[projectId];
+  if (!data) return showFormError(scheduleForm, caseGoneMessage);
+  const before = takeSnapshot();
   const date = currentDateLabel();
 
   if (scope === "project") {
@@ -3085,7 +3165,7 @@ scheduleForm.addEventListener("submit", event => {
     data.deadlineDate = dueDate;
     data.deadlineTime = dueDate ? dueTime : "";
     data.deadlineLabel = label;
-    const project = getProject(uiState.projectId);
+    const project = getProject(projectId);
     const deadlineNode = project ? [...project.nodes].reverse().find(node => node.type === "milestone" && !node.yOffset) : null;
     const deadlineTask = deadlineNode ? data.tasks.find(task => task.id === `task-${deadlineNode.id}`) : null;
     if (deadlineTask && !data.deliveryModelVersion) {
@@ -3107,7 +3187,7 @@ scheduleForm.addEventListener("submit", event => {
     task.due = dueDate || "";
     task.dueTime = dueDate ? dueTime : "";
     task.priority = priority;
-    const project = getProject(uiState.projectId);
+    const project = getProject(projectId);
     const deadlineNode = project ? [...project.nodes].reverse().find(node => node.type === "milestone" && !node.yOffset) : null;
     if (!data.deliveryModelVersion && deadlineNode && task.id === `task-${deadlineNode.id}`) {
       data.deadlineDate = dueDate;
@@ -3122,10 +3202,10 @@ scheduleForm.addEventListener("submit", event => {
     });
   } else return;
 
-  if (!saveWorkspaceData()) return; // keep the form open: the change was not stored
+  if (!saveFromForm(scheduleForm, before)) return;
   closeScheduleDialog();
   refreshProjectDataSurface();
-  showToast(scope === "project" ? "案件期限已更新" : "任務期限已更新");
+  showToast(savedMessage(scope === "project" ? "案件期限已更新" : "任務期限已更新", projectId));
 });
 
 // The canvas owns its gestures; the surrounding reading/forms keep native zoom.

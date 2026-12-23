@@ -5,13 +5,13 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="color-scheme" content="dark" />
     <title>個人工作台 - 拓樸圖</title>
-    <link rel="stylesheet" href="./styles.css?v=20261222-rows-1" />
-    <link rel="stylesheet" href="./timeline.css?v=20261110-agenda" />
+    <link rel="stylesheet" href="./styles.css?v=20261223-failure-1" />
+    <link rel="stylesheet" href="./timeline.css?v=20261223-failure-1" />
     <link rel="stylesheet" href="./delivery.css?v=20261222-rows-1" />
     <link rel="stylesheet" href="./workspace.css?v=20261222-topbar-2" />
     <link rel="stylesheet" href="./documents.css?v=20261109-scale" />
     <link rel="stylesheet" href="./motion.css?v=20261109-timeline-1" />
-    <link rel="stylesheet" href="./mobile.css?v=20261222-rows-1" />
+    <link rel="stylesheet" href="./mobile.css?v=20261223-failure-1" />
     <meta name="robots" content="noindex, nofollow" />
   </head>
   <body>
@@ -181,6 +181,7 @@
           <p class="field-help">設有期限的任務會在到期前提醒。</p>
         </fieldset>
 
+        <p class="d-form-error" role="alert"></p>
         <div class="dialog-actions">
           <button type="button" data-action="close-capture">取消</button>
           <button id="capture-submit" class="primary-action" type="submit">儲存紀錄</button>
@@ -200,7 +201,7 @@
         </div>
         <label class="work-flow-field" for="review-request">確認事項<textarea id="review-request" name="reviewRequest" rows="3" maxlength="2000" placeholder="交付內容、檢查項目或需要對方決定的事項"></textarea></label>
         <label class="work-flow-field" for="review-reply">最新回覆／確認結果 <small>選填</small><textarea id="review-reply" name="reviewReply" rows="2" maxlength="2000" placeholder="收到回覆後，在這裡更新"></textarea></label>
-        <p id="work-flow-error" class="text-danger" role="alert"></p>
+        <p class="d-form-error" role="alert"></p>
         <div class="dialog-actions"><button type="button" data-action="close-work-flow">取消</button><button class="primary-action" type="submit">儲存任務流程</button></div>
       </form>
     </dialog>
@@ -243,6 +244,7 @@
 
         <p class="field-help">僅設定日期時，期限為當天結束前。</p>
 
+        <p class="d-form-error" role="alert"></p>
         <div class="dialog-actions">
           <button type="button" data-action="close-schedule">取消</button>
           <button class="primary-action" type="submit">儲存期限</button>
@@ -279,6 +281,7 @@
           <textarea id="link-note" name="note" rows="3" maxlength="360" placeholder="記下適用條文、查閱原因或需要再次確認的地方"></textarea>
         </div>
 
+        <p class="d-form-error" role="alert"></p>
         <div class="dialog-actions">
           <button type="button" data-action="close-link">取消</button>
           <button class="primary-action" type="submit">儲存連結</button>
@@ -304,14 +307,14 @@
 
     <input id="evidence-input" class="visually-hidden" type="file" multiple tabindex="-1" aria-label="選擇要加入的檔案" />
     <input id="backup-input" class="visually-hidden" type="file" accept="application/json,.json" tabindex="-1" aria-label="選擇要還原的備份檔" />
-    <div id="toast" class="toast" role="status" aria-live="polite"></div>
-    <script src="./app.js?v=20261222-rows-1"></script>
+    <div id="toast" class="toast" role="status" aria-live="polite" popover="manual"></div>
+    <script src="./app.js?v=20261223-failure-2"></script>
     <script src="./documents-model.js?v=20261110-handoffs"></script>
-    <script src="./requirement-lists.js?v=20261110-handoffs"></script>
+    <script src="./requirement-lists.js?v=20261223-failure-1"></script>
     <script src="./timeline.js?v=20261110-handoffs"></script>
-    <script src="./delivery.js?v=20261222-rows-1"></script>
-    <script src="./workspace.js?v=20261222-topbar-2"></script>
-    <script src="./documents-ui.js?v=20261110-handoffs"></script>
+    <script src="./delivery.js?v=20261223-failure-1"></script>
+    <script src="./workspace.js?v=20261223-failure-1"></script>
+    <script src="./documents-ui.js?v=20261223-failure-1"></script>
     <script src="./motion.js?v=20261110-terms"></script>
     <script src="./mobile.js?v=20261222-rows-1"></script>
   </body>

@@ -192,7 +192,7 @@
   .chron-actions button { min-height: 44px; }
 }
 @media(min-width:720px){
-  .app-frame.is-list-view:not(.is-my-work) .workspace:not(.is-project-depth) { grid-template-rows:auto minmax(0,1fr); }
+  .app-frame.is-list-view:not(.is-my-work) .workspace:not(.is-project-depth) { grid-template-rows:auto auto minmax(0,1fr); }
 }
 
 .chron-row[data-parent-work] .chron-label { position:relative; --branch-start:calc(clamp(12px, 2vw, 28px) + var(--depth) * 16px); padding-inline-start:calc(var(--branch-start) + 10px); }

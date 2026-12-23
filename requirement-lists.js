@@ -5,7 +5,7 @@ function workUsesFile(task, fileId) {
     req.rounds?.some(round => includes(round.artifacts)));
 }
 // A list belongs to one request. Its rows describe expected results, separately from filenames.
-function createRequirementLists({ form, field, select, action, uid, record, normalize, artifactFields, withArtifacts, saved, dialog }) {
+function createRequirementLists({ form, field, select, action, uid, record, normalize, artifactFields, withArtifacts, saved, flushRecords, dialog }) {
   const e = escapeHTML;
   const statuses = { missing: "待準備", checking: "待核對", revise: "待補件", ready: "已備妥" };
   const opened = new Set(), readyOpened = new Set();
@@ -108,6 +108,8 @@ function createRequirementLists({ form, field, select, action, uid, record, norm
       if(el.open) opened.add(el.dataset.requestId); else opened.delete(el.dataset.requestId);
     }
   },true);
+  // The case a form writes to is the one its task lives in, not whichever is on screen by then.
+  const caseOf = data => Object.keys(workspaceData).find(id => workspaceData[id] === data);
   function editable(req) { if (req.state === "waiting" || req.state === "accepted") req.state="preparing"; }
   function addList(data,task) {
     form("加入清單",e(task.title),fields(),"建立清單",values=>{
@@ -168,7 +170,7 @@ function createRequirementLists({ form, field, select, action, uid, record, norm
         const selecting=values.getAll("artifact").length || values.getAll("libraryDocument").length;
         if(!sourceChanged && !stepTitle && !uploading && !selecting && !url && kept.length===item.refs.length && next===state && title===item.title && note===item.note) throw Error("目前沒有變更");
         return withArtifacts(data,task,values,added=>{
-          if(url) added.push(pin(documentModel.source({url,projectId:uiState.projectId,kind:"task",id:task.id})));
+          if(url) added.push(pin(documentModel.source({url,projectId:caseOf(data),kind:"task",id:task.id})));
           const updated=uniq([...kept.filter(old=>!added.some(ref=>ref.fileId===old.fileId && ref.versionId!==old.versionId)),...added]);
           const refsChanged=JSON.stringify(updated)!==JSON.stringify(item.refs || []);
           if(refsChanged && next===state && next!=="checking") next="checking";
@@ -296,7 +298,7 @@ function createRequirementLists({ form, field, select, action, uid, record, norm
       if(url && !/^https?:\/\//i.test(url)) throw Error("請使用 http 或 https 網址");
       if(!url && !note && !values.getAll("artifact").length && !values.getAll("libraryDocument").length && !values.getAll("upload").some(f=>f.name)) throw Error("請選文件、填網址或記下結果");
       return withArtifacts(data,task,values,refs=>{
-        if(url) refs.push(pin(documentModel.source({url,projectId:uiState.projectId,kind:"task",id:task.id})));
+        if(url) refs.push(pin(documentModel.source({url,projectId:caseOf(data),kind:"task",id:task.id})));
         task.listOutput={id:uid("output"),at:new Date().toISOString(),note,refs:uniq(refs)};
         record(data,task,"交回任務結果",note || refs.map(r=>r.name).join("、"));
       },{});
@@ -328,13 +330,13 @@ function createRequirementLists({ form, field, select, action, uid, record, norm
       const targets=files.map((_,i)=>req.items.find(item=>item.id===values.get("map-"+i)));
       const keep=files.map((file,i)=>({file,item:targets[i]})).filter((_,i)=>values.get("map-"+i)!=="skip");
       if(!keep.length) throw Error("請至少選擇一個要保存的檔案");
-      return workspaceManager.storeFiles(keep.map(k=>k.file),{projectId:uiState.projectId,kind:"task",id:task.id},stored=>{
+      return workspaceManager.storeFiles(keep.map(k=>k.file),{projectId:caseOf(data),kind:"task",id:task.id},stored=>{
         stored.forEach((file,i)=>{
           const item=keep[i].item, ref=pin(file);
           if(item) { item.refs=uniq([...item.refs,ref]);item.state="checking"; }
           else req.unfiled=uniq([...(req.unfiled || []),ref]);
         });
-        editable(req);record(data,task,"批次加入清單資料",keep.length+" 份文件");
+        editable(req);record(data,task,"批次加入清單資料",keep.length+" 份文件");flushRecords();
       }).then(()=>saved);
     });
     const inputs=[...dialog.querySelectorAll('input[type="file"]')];
