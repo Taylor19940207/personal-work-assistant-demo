@@ -96,10 +96,10 @@ const taskOpen = task => task.status !== "done" && task.status !== "cancelled";
 const boardTasks = data => data.tasks.filter(task => !task.parentId && task.status !== "cancelled");
 const taskStatusLabel = status => status === "cancelled" ? "已取消" : boardColumns.find(column => column.id === status)?.label || status;
 const boardColumns = [
-  { id: "queue", label: "未開始", color: "#788b8e" },
-  { id: "doing", label: "進行中", color: "#83e8d3" },
-  { id: "review", label: "待核對", color: "#e4b45d" },
-  { id: "done", label: "已完成", color: "#78c796" }
+  { id: "queue", label: "未開始", color: "var(--text-3)" },
+  { id: "doing", label: "進行中", color: "var(--text-2)" },
+  { id: "review", label: "待核對", color: "var(--attention)" },
+  { id: "done", label: "已完成", color: "var(--done)" }
 ];
 
 function createWorkspaceSeed() {
@@ -1319,7 +1319,7 @@ function eventNode(project, node) {
   return `
     <button class="event-node ${node.current ? "is-current" : ""} ${selected ? "is-selected" : ""} ${muted ? "is-muted" : ""} ${resolved ? "is-resolved" : ""}"
       type="button" data-node-id="${escapeHTML(node.id)}" data-project-id="${project.id}" data-type="${nodeType}" ${node.clusterHasIssue ? "data-has-issue=\"true\"" : ""}
-      style="left:${pos.x - 10}px;top:${pos.y - nodeHeight / 2}px;--node-color:${project.color}"
+      style="left:${pos.x - 10}px;top:${pos.y - nodeHeight / 2}px"
       aria-label="${escapeHTML(project.name)}，${escapeHTML(nodeDate)}，${escapeHTML(node.label)}${nodeType === "cluster" ? "，開啟同日完整項目" : ""}${node.current ? "，目前位置" : ""}${resolved ? nodeType === "task" ? "，任務已完成" : "，問題已解決" : ""}">
       <span class="node-mark" aria-hidden="true"></span>
       <span class="node-label">${escapeHTML(node.label)}</span>
@@ -1338,7 +1338,7 @@ function renderTopology() {
     return `
       <button class="project-lane-label ${uiState.focusProjectId && uiState.focusProjectId !== project.id ? "is-muted" : ""}"
         type="button" data-focus-project="${project.id}"
-        style="top:${laneY - 31}px;--project-color:${project.color};--state-color:${projectTone(snapshot.tone)}">
+        style="top:${laneY - 31}px;--state-color:${projectTone(snapshot.tone)}">
         <strong>${escapeHTML(project.name)}</strong><small>${snapshot.progress}% / ${escapeHTML(snapshot.deadline.display)}</small><span class="lane-state">${escapeHTML(snapshot.state)} · ${snapshot.openIssues.length} 問題 · ${escapeHTML(snapshot.deadline.short)}</span>
       </button>`;
   }).join("");
@@ -1398,12 +1398,15 @@ function applyTransform() {
   zoomValue.textContent = zoomValue.value;
 }
 
+// The desktop may go down to what the former page zoom gave (.55 × .9). The phone never had that zoom: its map is laid out to fill the screen at .55, and smaller cards would only cut more names.
+const compactMap = matchMedia("(max-width: 719px), (pointer: coarse) and (max-width: 1100px)");
+const minMapScale = () => compactMap.matches ? .55 : .5;
 let mapCameraReady = false;
 let mapCameraSize = null;
 let mapAimPending = false;
 let portfolioScroll = { page: 0, list: 0 };
 // Pointer coordinates and DOMRects are visual pixels. Pan, scroll and CSS
-// translations are stored in layout pixels, independently of browser zoom.
+// translations are stored in layout pixels. The page has no CSS zoom of its own, so this is 1 unless one is added.
 function appLayoutScale() {
   return parseFloat(getComputedStyle(document.documentElement).zoom) || 1;
 }
@@ -1434,7 +1437,7 @@ function fitMap() {
   mapCameraSize = { width, height };
   const scaleX = (width - 30) / topologyLayout.width;
   const scaleY = (height - 20) / topologyLayout.height;
-  uiState.scale = Math.min(1, Math.max(.55, Math.min(scaleX, scaleY)));
+  uiState.scale = Math.min(1, Math.max(minMapScale(), Math.min(scaleX, scaleY)));
   uiState.x = Math.max(10, (width - topologyLayout.width * uiState.scale) / 2);
   uiState.y = Math.max(2, (height - topologyLayout.height * uiState.scale) / 2);
   applyTransform();
@@ -1464,7 +1467,7 @@ function setZoomAt(nextScale, clientX, clientY) {
   const previous = uiState.scale;
   const worldX = (pointerX - uiState.x) / previous;
   const worldY = (pointerY - uiState.y) / previous;
-  uiState.scale = Math.min(1.6, Math.max(.55, nextScale));
+  uiState.scale = Math.min(1.6, Math.max(minMapScale(), nextScale));
   uiState.x = pointerX - worldX * uiState.scale;
   uiState.y = pointerY - worldY * uiState.scale;
   applyTransform();
@@ -2074,7 +2077,7 @@ function renderProjectRoom() {
         <p>目前：${escapeHTML(snapshot.currentTask?.title || currentNode.label)} · 下一期限 ${escapeHTML(snapshot.deadline.display)}</p>
       </div>
     </div>
-    <div class="project-heading-status" style="--project-color:${project.color}">
+    <div class="project-heading-status">
       <div class="project-status-line"><span>${escapeHTML(snapshot.state)}${openIssues ? " · " + openIssues + " 個待解決問題" : ""}</span><strong class="mono">${snapshot.progress}%</strong></div>
       <div class="project-progress-track"><span style="width:${snapshot.progress}%"></span></div>
       <div class="project-deadline-control" data-state="${snapshot.deadline.state}">
@@ -3408,7 +3411,7 @@ scheduleForm.addEventListener("submit", event => {
     Object.assign(pointer, point(event));
     if (pinch && pointers.size >= 2) {
       const center = pair();
-      uiState.scale = Math.min(1.6, Math.max(.55, pinch.scale * center.distance / pinch.distance));
+      uiState.scale = Math.min(1.6, Math.max(minMapScale(), pinch.scale * center.distance / pinch.distance));
       uiState.x = center.x - pinch.worldX * uiState.scale;
       uiState.y = center.y - pinch.worldY * uiState.scale;
     } else if (pan) {

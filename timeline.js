@@ -310,9 +310,8 @@ const workTimeline = (() => {
       const parentLabel = row.parent ? '<small class="chron-parent">' + e(row.parent.title) + '的子任務</small>' : "";
       const text = parentLabel + '<strong>' + e(row.name) + '</strong>' + (row.sub ? '<small>'+e(row.sub)+'</small>' : '');
       const route=scope==="all" ? 'data-open-project="'+e(row.project.id)+'"' : row.task ? 'data-delivery-action="open" data-work="'+e(row.task.id)+'" data-project="'+e(row.project.id)+'"' : "";
-      const color=/^#[0-9a-f]{6}$/i.test(row.project.color) ? row.project.color : "#83e8d3";
       const label=route ? '<button type="button" class="chron-label" '+route+'>'+text+'</button>' : '<div class="chron-label">'+text+'</div>';
-      const hierarchy = row.parent ? ' data-parent-work="' + e(row.parent.id) + '" style="--lane-color:' + color + ';--depth:' + Math.min(row.depth,4) + '"' : ' style="--lane-color:' + color + '"';
+      const hierarchy = row.parent ? ' data-parent-work="' + e(row.parent.id) + '" style="--depth:' + Math.min(row.depth,4) + '"' : '';
       const rowClass = "chron-row" + (row.light ? " is-light" : "") + (row.task?.status === "done" ? " is-done" : "");
       return '<div class="' + rowClass + '"' + hierarchy + '>'+label+plot(line+marks+(!marks ? '<small class="chron-none">'+(row.events.length ? '本週無事件' : row.light && row.task.status === 'done' ? '已完成' : '尚無日期')+'</small>' : ''))+'</div>'+(selection?.row===index ? details(groups.get(selection.i)||[],selection.i,index) : "");
     }).join("");

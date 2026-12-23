@@ -4,14 +4,35 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="color-scheme" content="dark" />
+    <script>
+      // First thing on the page, before any style sheet, so the first paint already has the right theme. index.html and glossary.html carry the same lines.
+      (function () {
+        var root = document.documentElement, systemLight = matchMedia("(prefers-color-scheme: light)");
+        function read(key) { try { var value = JSON.parse(localStorage.getItem(key)); return value && typeof value === "object" ? value : {}; } catch (error) { return {}; } }
+        window.applyAppearance = function () {
+          var theme = read("personal-assistant-person-v1").theme; // dark (also when nothing is chosen), light, or system
+          theme = theme === "light" || theme === "system" && systemLight.matches ? "light" : "dark";
+          root.dataset.theme = theme;
+          document.querySelector('meta[name="color-scheme"]').content = theme;
+          if (read("personal-assistant-device-v1").textSize === "large") root.dataset.text = "large"; else delete root.dataset.text;
+        };
+        applyAppearance();
+        systemLight.addEventListener("change", applyAppearance);
+        addEventListener("storage", applyAppearance); // changed in another tab
+      })();
+    </script>
     <title>個人工作台 - 拓樸圖</title>
-    <link rel="stylesheet" href="./styles.css?v=20261223-failure-1" />
-    <link rel="stylesheet" href="./timeline.css?v=20261223-failure-1" />
-    <link rel="stylesheet" href="./delivery.css?v=20261223-leave-2" />
-    <link rel="stylesheet" href="./workspace.css?v=20261222-topbar-2" />
-    <link rel="stylesheet" href="./documents.css?v=20261109-scale" />
-    <link rel="stylesheet" href="./motion.css?v=20261109-timeline-1" />
-    <link rel="stylesheet" href="./mobile.css?v=20261223-leave-2" />
+    <link rel="preload" href="./fonts/barlow-400.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="./fonts/barlow-500.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="./tokens.css?v=20261223-look-1" />
+    <link rel="stylesheet" href="./tokens-legacy.css?v=20261223-look-1" />
+    <link rel="stylesheet" href="./styles.css?v=20261223-look-1" />
+    <link rel="stylesheet" href="./timeline.css?v=20261223-look-1" />
+    <link rel="stylesheet" href="./delivery.css?v=20261223-look-1" />
+    <link rel="stylesheet" href="./workspace.css?v=20261223-look-1" />
+    <link rel="stylesheet" href="./documents.css?v=20261223-look-1" />
+    <link rel="stylesheet" href="./motion.css?v=20261223-look-1" />
+    <link rel="stylesheet" href="./mobile.css?v=20261223-look-1" />
     <meta name="robots" content="noindex, nofollow" />
   </head>
   <body>
@@ -308,14 +329,15 @@
     <input id="evidence-input" class="visually-hidden" type="file" multiple tabindex="-1" aria-label="選擇要加入的檔案" />
     <input id="backup-input" class="visually-hidden" type="file" accept="application/json,.json" tabindex="-1" aria-label="選擇要還原的備份檔" />
     <div id="toast" class="toast" role="status" aria-live="polite" popover="manual"></div>
-    <script src="./app.js?v=20261223-leave-2"></script>
+    <script src="./settings.js?v=20261223-look-1"></script>
+    <script src="./app.js?v=20261223-look-1"></script>
     <script src="./documents-model.js?v=20261110-handoffs"></script>
     <script src="./requirement-lists.js?v=20261223-failure-1"></script>
-    <script src="./timeline.js?v=20261110-handoffs"></script>
-    <script src="./delivery.js?v=20261223-leave-2"></script>
+    <script src="./timeline.js?v=20261223-look-1"></script>
+    <script src="./delivery.js?v=20261223-look-1"></script>
     <script src="./workspace.js?v=20261223-leave-2"></script>
     <script src="./documents-ui.js?v=20261223-leave-2"></script>
     <script src="./motion.js?v=20261110-terms"></script>
-    <script src="./mobile.js?v=20261222-rows-1"></script>
+    <script src="./mobile.js?v=20261223-look-1"></script>
   </body>
 </html>

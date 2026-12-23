@@ -4,17 +4,36 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="robots" content="noindex,nofollow">
+  <meta name="color-scheme" content="dark">
+    <script>
+      // First thing on the page, before any style sheet, so the first paint already has the right theme. index.html and glossary.html carry the same lines.
+      (function () {
+        var root = document.documentElement, systemLight = matchMedia("(prefers-color-scheme: light)");
+        function read(key) { try { var value = JSON.parse(localStorage.getItem(key)); return value && typeof value === "object" ? value : {}; } catch (error) { return {}; } }
+        window.applyAppearance = function () {
+          var theme = read("personal-assistant-person-v1").theme; // dark (also when nothing is chosen), light, or system
+          theme = theme === "light" || theme === "system" && systemLight.matches ? "light" : "dark";
+          root.dataset.theme = theme;
+          document.querySelector('meta[name="color-scheme"]').content = theme;
+          if (read("personal-assistant-device-v1").textSize === "large") root.dataset.text = "large"; else delete root.dataset.text;
+        };
+        applyAppearance();
+        systemLight.addEventListener("change", applyAppearance);
+        addEventListener("storage", applyAppearance); // changed in another tab
+      })();
+    </script>
+  <link rel="stylesheet" href="./tokens.css?v=20261223-look-1">
   <title>任務用語辭典｜個人工作台</title>
   <style>
-    :root { color-scheme:dark; font:16px/1.65 system-ui,sans-serif; background:#0e171a; color:#e4ecea; }
+    :root { font:16px/1.65 var(--font); background:var(--bg); color:var(--text-1); }
     * { box-sizing:border-box; } body { margin:0; padding:clamp(18px,4vw,64px); }
-    header { border-bottom:1px solid #354549; padding-bottom:18px; } h1,h2,p { margin:0; } h1 { font-size:clamp(24px,3vw,38px); }
-    header p,small { color:#b1c5c5; } nav { display:flex; flex-wrap:wrap; gap:6px 20px; margin-top:12px; }
-    a { color:#91e4d3; text-underline-offset:4px; padding:4px 0; }
+    header { border-bottom:1px solid var(--rule); padding-bottom:18px; } h1,h2,p { margin:0; } h1 { font-size:clamp(24px,3vw,38px); }
+    header p,small { color:var(--text-2); } nav { display:flex; flex-wrap:wrap; gap:6px 20px; margin-top:12px; }
+    a { color:var(--accent); text-underline-offset:4px; padding:4px 0; }
     main { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr)); gap:22px clamp(24px,4vw,64px); }
     section { padding-top:20px; scroll-margin:12px; } h2 { font-size:20px; } dl { margin:8px 0; }
-    dl div { display:grid; grid-template-columns:minmax(6em,27%) minmax(0,1fr); gap:10px; padding:9px 0; border-bottom:1px solid #28383c; }
-    dt { font-weight:650; } dd { margin:0; } small { display:block; font-size:14px; } @media print { :root { background:white; color:black; } nav { display:none; } main { display:block; } dl div { break-inside:avoid; } small,header p { color:#444; } }
+    dl div { display:grid; grid-template-columns:minmax(6em,27%) minmax(0,1fr); gap:10px; padding:9px 0; border-bottom:1px solid var(--rule); }
+    dt { font-weight:650; } dd { margin:0; } small { display:block; font-size:14px; } @media print { :root[data-theme] { --bg:white; --text-1:black; --text-2:#444; } nav { display:none; } main { display:block; } dl div { break-inside:avoid; } }
   </style>
 </head>
 <body>

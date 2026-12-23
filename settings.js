@@ -1,0 +1,26 @@
+/* Choices about the tool itself, kept apart from the work data. Two records, because they travel differently:
+   person = follows the person to every device once there are accounts (theme, name); device = stays here (text size).
+   applyAppearance (in the head of the page) reads the same records before the first paint. The settings page comes in a later batch. */
+(() => {
+  const themes = ["dark", "light", "system"], sizes = ["standard", "large"];
+  const oneOf = (list, value) => list.includes(value) ? value : list[0];
+  const records = {
+    person: { key: "personal-assistant-person-v1", read: raw => ({ theme: oneOf(themes, raw.theme), name: typeof raw.name === "string" ? raw.name : "" }) },
+    device: { key: "personal-assistant-device-v1", read: raw => ({ textSize: oneOf(sizes, raw.textSize) }) }
+  };
+  const stored = key => {
+    try { const value = JSON.parse(localStorage.getItem(key)); return value && typeof value === "object" && !Array.isArray(value) ? value : {}; }
+    catch { return {}; }
+  };
+  const get = who => records[who].read(stored(records[who].key));
+  // Returns whether it was stored. Fields this version does not know are kept.
+  function set(who, changes) {
+    const { key, read } = records[who], known = read({});
+    for (const [field, value] of Object.entries(changes)) if (!(field in known) || read({ [field]: value })[field] !== value) throw new Error(`Unknown setting: ${who}.${field}`);
+    try { localStorage.setItem(key, JSON.stringify({ ...stored(key), ...changes, ...(who === "person" ? { updatedAt: new Date().toISOString() } : {}) })); }
+    catch { return false; }
+    applyAppearance();
+    return true;
+  }
+  window.appSettings = { get, set };
+})();

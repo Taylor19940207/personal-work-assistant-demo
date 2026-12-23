@@ -62,7 +62,6 @@
       if (!project || !data) continue;
       const snapshot = getProjectSnapshot(project), totals = deliveryModel.summary(data);
       const details = document.createElement('details'); details.className = 'm-case'; details.dataset.mobileCase = id;
-      details.style.setProperty('--project-color', project.color);
       details.open = openCases.has(id);
       const progress = [
         totals.direct.length && deliveryModel.progress(data).label,

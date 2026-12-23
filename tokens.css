@@ -1,0 +1,191 @@
+/* 個人工作助手 設計 token（方向 A「指揮中心」）。唯一可以寫死顏色、字級、間距的檔案；其他 CSS 只引用。
+   載入順序：最先。顏色以 "R G B" 三元組為準，淡色一律 rgb(var(--x-rgb) / a)，換主題只改三元組。
+   主題：<html data-theme="dark|light">；「跟隨系統」由 JS 換算後寫入同一個屬性。沒有屬性時是深色。
+   文字大小：<html data-text="large">；標準不寫屬性。
+   線與框的規則、每一級字的用途見 DESIGN-SYSTEM.md。 */
+
+/* ---------- 字體：Barlow（SIL OFL 1.1，授權檔 fonts/Barlow-OFL.txt 必須一起發布）。只含拉丁與數字，中文走系統字。 */
+@font-face { font-family: "Barlow"; font-style: normal; font-weight: 200; font-display: swap; src: url("./fonts/barlow-200.woff2") format("woff2"); }
+@font-face { font-family: "Barlow"; font-style: normal; font-weight: 300; font-display: swap; src: url("./fonts/barlow-300.woff2") format("woff2"); }
+@font-face { font-family: "Barlow"; font-style: normal; font-weight: 400; font-display: swap; src: url("./fonts/barlow-400.woff2") format("woff2"); }
+@font-face { font-family: "Barlow"; font-style: normal; font-weight: 500; font-display: swap; src: url("./fonts/barlow-500.woff2") format("woff2"); }
+/* 載入前（或載不到時）的替身：系統的 Arial 類字縮到和 Barlow 同寬同高，字型換上時不會多折一行、不會跳動。數值是量出來的平均。 */
+@font-face { font-family: "Barlow Fallback"; src: local("Arial"), local("Roboto"), local("Helvetica"), local("Liberation Sans"); size-adjust: 93%; ascent-override: 107.5%; descent-override: 21.5%; line-gap-override: 0%; }
+
+:root {
+  color-scheme: dark;
+
+  /* ---------- 顏色：深色 */
+  /* 面。只有三種：頁面、物件（看板卡；拓樸圖退路的節點）、浮層（選單、對話框、側面板、吐司） */
+  --bg-rgb: 7 9 13;            /* #07090D */
+  --object-rgb: 17 22 30;      /* #11161E */
+  --float-rgb: 25 32 43;       /* #19202B */
+  /* 字三階。text-3 只給說明與已退後的東西，不給要讀完才能動作的字 */
+  --text-1-rgb: 238 242 247;   /* #EEF2F7 */
+  --text-2-rgb: 169 180 194;   /* #A9B4C2 */
+  --text-3-rgb: 133 147 163;   /* #8593A3 */
+  /* 強調：只給「可以按的字」、主要按鈕、焦點、目前所在的分頁點 */
+  --accent-rgb: 156 196 255;   /* #9CC4FF */
+  --on-accent-rgb: 7 9 13;
+  /* 狀況。永遠和形狀、文字一起出現 */
+  --urgent-rgb: 255 107 92;    /* #FF6B5C ▲ 逾期、問題 */
+  --on-urgent-rgb: 7 9 13;
+  --attention-rgb: 242 185 92; /* #F2B95C ● 今天、核對、確認完成、補件 */
+  --waiting-rgb: 143 166 192;  /* #8FA6C0 ○ 等對方、跟進 */
+  --done-rgb: 111 203 154;     /* #6FCB9A 已完成、已儲存 */
+  /* 線、暗幕、陰影的底色 */
+  --line-rgb: 176 198 226;
+  --scrim-rgb: 3 5 7;
+  --shadow-rgb: 0 0 0;
+  --control-line-a: .5;        /* 欄位底線、勾選框：對頁面與浮層都 ≥3:1 */
+  --scrim-a: .72;
+  --shadow-a: .55;
+
+  /* ---------- 字 */
+  --font: "Barlow", "Barlow Fallback", "Noto Sans TC", "Noto Sans CJK TC", "PingFang TC", "Microsoft JhengHei", sans-serif;
+  --fs-hero: 4.75rem;          /* 76 主數字，每頁最多一個 */
+  --fs-number: 2.75rem;        /* 44 次要數字：最近一件交付的天數 */
+  --fs-page: 2.375rem;         /* 38 頁面標題 */
+  --fs-title: 1.75rem;         /* 28 案件標題、對話框標題 */
+  --fs-lead: 1.5rem;           /* 24 逾期頭條的標題 */
+  --fs-section: 1.25rem;       /* 20 區塊標題、頭條的天數、清單裡的數字 */
+  --fs-row: 1rem;              /* 16 列標題、內文、欄位 */
+  --fs-label: .875rem;         /* 14 狀況、動作、分頁、欄位名稱 */
+  --fs-note: .8125rem;         /* 13 說明、日期、單位 */
+  --fs-min: .75rem;            /* 12 只給快捷鍵提示與圖上的字，也是任何字的下限 */
+  --text-scale: 1;             /* 拓樸圖的字級公式用 */
+  /* 字重只有四種。200／300 只給數字；中文一律 400 或 500 */
+  --fw-hero: 200;
+  --fw-number: 300;
+  --fw-text: 400;
+  --fw-strong: 500;
+  --lh-number: .84;
+  --lh-title: 1.25;
+  --lh-row: 1.45;
+  --lh-text: 1.7;
+
+  /* ---------- 間距：八級 */
+  --s-1: 4px;  --s-2: 8px;  --s-3: 12px; --s-4: 16px;
+  --s-5: 24px; --s-6: 32px; --s-7: 48px; --s-8: 72px;
+
+  /* ---------- 版面 */
+  --gutter: 40px;              /* 全站同一條左緣 */
+  --col-gap: var(--s-8);       /* 兩欄之間；用空白分，不畫線 */
+  --bar-h: 56px;
+  --control-h: 36px;           /* 按鈕、欄位的最小高度 */
+  --touch: 32px;               /* 文字動作的最小可點高度 */
+  --row-h: 56px;
+  --lead-h: 68px;
+  --state-w: 112px;            /* 清單列的狀況欄 */
+  --measure: 40rem;            /* 長文的最大行寬，約 40 個中文字 */
+
+  /* ---------- 線、圓角、陰影 */
+  --w-line: 1px;               /* 欄位底線、時間軸的「今天」 */
+  --w-path: 1.5;               /* SVG：拓樸圖與案件樹的線 */
+  --w-late: 3px;               /* 逾期的線 */
+  --radius: 0;                 /* 圓只給圓點與單選鈕，直接寫 50% */
+  --shadow-float: 0 16px 48px rgb(var(--shadow-rgb) / var(--shadow-a)); /* 只給浮層 */
+
+  /* ---------- 動態 */
+  --t-fast: 130ms;             /* 顏色、底色 */
+  --t-enter: 200ms;            /* 浮層出現、展開 */
+  --t-exit: 120ms;             /* 浮層離開 */
+  --t-move: 240ms;             /* 拓樸圖節點與鏡頭移位 */
+  --ease: cubic-bezier(.22, .7, .24, 1);
+}
+
+/* ---------- 顏色：淺色 */
+:root[data-theme="light"] {
+  color-scheme: light;
+  --bg-rgb: 246 248 250;       /* #F6F8FA */
+  --object-rgb: 255 255 255;
+  --float-rgb: 255 255 255;
+  --text-1-rgb: 11 16 22;      /* #0B1016 */
+  --text-2-rgb: 63 74 87;      /* #3F4A57 */
+  --text-3-rgb: 90 101 114;    /* #5A6572 */
+  --accent-rgb: 11 87 194;     /* #0B57C2 */
+  --on-accent-rgb: 255 255 255;
+  --urgent-rgb: 190 40 26;     /* #BE281A */
+  --on-urgent-rgb: 255 255 255;
+  --attention-rgb: 138 82 0;   /* #8A5200 */
+  --waiting-rgb: 75 96 120;    /* #4B6078 */
+  --done-rgb: 27 113 69;       /* #1B7145 */
+  --line-rgb: 22 40 66;
+  --scrim-rgb: 11 16 22;
+  --shadow-rgb: 22 40 66;
+  --control-line-a: .52;
+  --scrim-a: .4;
+  --shadow-a: .2;
+}
+
+/* ---------- 由三元組組成的顏色；元件只用這一組 */
+:root {
+  --bg: rgb(var(--bg-rgb));
+  --object: rgb(var(--object-rgb));
+  --float: rgb(var(--float-rgb));
+  --text-1: rgb(var(--text-1-rgb));
+  --text-2: rgb(var(--text-2-rgb));
+  --text-3: rgb(var(--text-3-rgb));
+  --text-off: rgb(var(--text-3-rgb) / .62);       /* 停用 */
+  --accent: rgb(var(--accent-rgb));
+  --on-accent: rgb(var(--on-accent-rgb));
+  --urgent: rgb(var(--urgent-rgb));
+  --on-urgent: rgb(var(--on-urgent-rgb));
+  --attention: rgb(var(--attention-rgb));
+  --waiting: rgb(var(--waiting-rgb));
+  --done: rgb(var(--done-rgb));
+  --rule: rgb(var(--line-rgb) / .24);             /* 很輕的分隔，少用（不叫 --line，避免和舊變數撞名） */
+  --line-control: rgb(var(--line-rgb) / var(--control-line-a));
+  --path: rgb(var(--line-rgb) / .5);              /* 圖上的一般線 */
+  --hover: rgb(var(--line-rgb) / .06);
+  --press: rgb(var(--line-rgb) / .1);
+  --selected: rgb(var(--accent-rgb) / .12);
+  --focus: var(--accent);
+  --scrim: rgb(var(--scrim-rgb) / var(--scrim-a));
+}
+
+/* ---------- 文字大小：大。只放大要讀的字；主數字、次要數字、頁面標題本來就夠大，不動 */
+:root[data-text="large"] {
+  --fs-title: 1.875rem;        /* 30 */
+  --fs-lead: 1.6875rem;        /* 27 */
+  --fs-section: 1.375rem;      /* 22 */
+  --fs-row: 1.125rem;          /* 18 */
+  --fs-label: 1rem;            /* 16 */
+  --fs-note: .9375rem;         /* 15 */
+  --fs-min: .875rem;           /* 14 */
+  --text-scale: 1.125;
+  --row-h: 62px;
+  --lead-h: 76px;
+  --state-w: 128px;
+}
+
+/* ---------- 中寬（900–1100 為主）：只收左右與欄距 */
+@media (max-width: 1100px) {
+  :root { --gutter: 24px; --col-gap: var(--s-7); }
+}
+
+/* ---------- 手機版面。條件必須和 mobile.css、mobile.js 的 compact 完全相同 */
+@media (max-width: 719px), (pointer: coarse) and (max-width: 1100px) {
+  :root {
+    --fs-hero: 3.25rem;        /* 52 */
+    --fs-number: 2.125rem;     /* 34 */
+    --fs-page: 1.625rem;       /* 26 */
+    --fs-title: 1.375rem;      /* 22 */
+    --fs-lead: 1.375rem;       /* 22 */
+    --fs-section: 1.125rem;    /* 18 */
+    --gutter: 16px;
+    --col-gap: var(--s-6);
+    --bar-h: 52px;
+    --control-h: 48px;
+    --touch: 44px;
+  }
+  :root[data-text="large"] {
+    --fs-title: 1.5rem;        /* 24 */
+    --fs-lead: 1.5rem;
+    --fs-section: 1.25rem;     /* 20 */
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root { --t-fast: 0ms; --t-enter: 0ms; --t-exit: 0ms; --t-move: 0ms; }
+}

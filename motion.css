@@ -1,11 +1,4 @@
 /* Quiet spatial feedback. Motion never delays an action or changes its layout. */
-:root {
-  --motion-fast: 130ms;
-  --motion-enter: 200ms;
-  --motion-layout: 240ms;
-  --motion-ease: cubic-bezier(.22, .7, .24, 1);
-}
-
 :where(button, a, input, select, textarea, summary) {
   transition: color var(--motion-fast) ease, background-color var(--motion-fast) ease,
     border-color var(--motion-fast) ease, box-shadow var(--motion-fast) ease;
