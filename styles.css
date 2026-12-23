@@ -90,6 +90,7 @@ button, [role="button"] { touch-action: manipulation; }
 .flow { overflow: visible; pointer-events: none; }
 .flow path { fill: none; stroke: var(--path); stroke-width: var(--w-path); vector-effect: non-scaling-stroke; }
 .flow path.is-urgent { stroke: var(--urgent); stroke-width: var(--w-late); }
+.flow.is-late { z-index: 1; } /* red is never crossed by a grey one */
 /* On the map the stroke grows and shrinks with the picture. */
 .topology-svg.flow path { vector-effect: none; }
 .topology-svg.flow path.is-muted { stroke: var(--map-dim-line); stroke-width: var(--w-path); }
@@ -600,20 +601,21 @@ dialog::backdrop { background: var(--scrim); }
 .project-heading-copy:has(.project-goal) > .w-project-tools { grid-area: 2 / 2; margin: 0; }
 
 /* What is late comes first and is the larger; the countdown is plain unless the day itself is today or past. */
+/* Two baselines for all of it: the numbers with the other states, and under them the small words with the progress and 調整期限. */
 .project-heading-status { display: grid; justify-items: end; gap: var(--s-3); }
-.project-figures { display: flex; align-items: flex-end; gap: var(--s-7); }
+.project-figures { display: flex; align-items: flex-end; align-items: last baseline; gap: 0 var(--s-6); }
 .figure { margin: 0; color: var(--tone); font-size: var(--fs-label); line-height: var(--lh-row); white-space: nowrap; }
 .figure b { font-size: var(--fs-figure); }
 .figure > .state { margin-right: var(--s-2); }
 .figure small { display: block; margin-top: var(--s-2); color: var(--text-2); font-size: var(--fs-note); }
-.project-deadline-control { display: flex; align-items: flex-end; gap: var(--s-4); color: var(--text-2); font-size: var(--fs-note); line-height: var(--lh-row); }
+.project-deadline-control { display: flex; align-items: flex-end; align-items: last baseline; gap: var(--s-4); color: var(--text-2); font-size: var(--fs-note); line-height: var(--lh-row); }
 .project-deadline-control > span { white-space: nowrap; }
 .project-deadline-control strong { display: block; margin-bottom: var(--s-2); color: var(--text-1); font-size: var(--fs-label); font-weight: var(--fw-text); line-height: var(--lh-row); }
 .project-deadline-control strong b { font-size: var(--fs-number); }
 .project-deadline-control strong b.is-words { font-size: var(--fs-title); line-height: 1; }
 .project-deadline-control[data-state="overdue"] strong { color: var(--urgent); }
 .project-deadline-control[data-state="today"] strong { color: var(--attention); }
-.project-status-line { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: flex-end; gap: 0 var(--s-4); color: var(--text-2); font-size: var(--fs-note); line-height: var(--lh-row); }
+.project-status-line { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: flex-end; max-width: 26rem; gap: var(--s-2) var(--s-4); color: var(--text-2); font-size: var(--fs-note); line-height: var(--lh-row); }
 .project-status-line strong { font-weight: var(--fw-text); }
 .is-said { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .d-case-marks { display: inline-flex; flex-wrap: wrap; gap: 2px var(--s-4); }
@@ -771,7 +773,7 @@ dialog::backdrop { background: var(--scrim); }
 .toast {
   position: fixed;
   --toast-rest: 24px;
-  inset: auto auto calc(var(--toast-rest) + var(--toast-lift, 0px)) 50%;
+  inset: auto auto calc(var(--toast-rest) + var(--toast-lift, 0px)) calc(50% + var(--toast-x, 0px));
   margin: 0;
   z-index: 60;
   display: flex;
@@ -797,6 +799,13 @@ dialog::backdrop { background: var(--scrim); }
 #toast .toast-action { flex: none; min-height: var(--touch); margin: 0 calc(var(--s-2) * -1); padding: 0 var(--s-2); border: 0; background: transparent; color: var(--accent); font-size: var(--fs-label); font-weight: var(--fw-strong); cursor: pointer; }
 #toast .toast-action:hover { text-decoration: underline 1px; text-underline-offset: 5px; }
 
+/* No room beside the case's name for three: the states go on a line of their own under the numbers. */
+@media (max-width: 1200px) {
+  .project-figures { flex-wrap: wrap; justify-content: flex-end; row-gap: var(--s-2); }
+  .project-figures > .project-status-line { order: 3; flex: none; width: 0; min-width: 100%; max-width: none; } /* takes the width of the numbers, never adds to it: the name needs the room */
+  .project-figures > .project-status-line > .d-case-marks { flex: none; }
+}
+
 /* Too narrow for one line: 今日／問題 get their own row under the top bar, on every page alike. */
 @media (max-width: 1020px) {
   .app-frame { grid-template-rows: auto auto minmax(0, 1fr); --bar-h: 100px; }
@@ -816,7 +825,7 @@ dialog::backdrop { background: var(--scrim); }
   .map-stage { --map-scale: .65; }
   .project-room-header { grid-template-columns: 1fr; gap: 12px; }
   .project-heading-status { width: 100%; }
-  .project-heading-status { justify-items: start; } .project-status-line { justify-content: flex-start; }
+  .project-heading-status { justify-items: start; } .project-heading-status .project-status-line { justify-content: flex-start; }
   .board-shell, .records-layout, .project-overview { grid-template-columns: 1fr; }
   .project-context-rail { padding: 0; }
 }

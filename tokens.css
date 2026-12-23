@@ -45,7 +45,7 @@
   /* ---------- 字 */
   --font: "Barlow", "Barlow Fallback", "Noto Sans TC", "Noto Sans CJK TC", "PingFang TC", "Microsoft JhengHei", sans-serif;
   --fs-hero: 4.75rem;          /* 76 主數字，每頁最多一個 */
-  --fs-hero-2: 6.5rem;         /* 104 主數字，首頁程度二 */
+  --fs-hero-2: 5rem;           /* 80 主數字，首頁程度二。張力靠線，不靠再放大 */
   --fs-figure: 3.5rem;         /* 56 一頁裡最急的那個數字：案件頁首的逾期、案件列表的倒數 */
   --fs-number: 2.75rem;        /* 44 次要數字：最近一件交付的天數、案件頁首的倒數 */
   --fs-page: 2.375rem;         /* 38 頁面標題 */
@@ -178,7 +178,7 @@
 @media (max-width: 719px), (pointer: coarse) and (max-width: 1100px) {
   :root {
     --fs-hero: 3.25rem;        /* 52 */
-    --fs-hero-2: 4.5rem;       /* 72 */
+    --fs-hero-2: 3.5rem;       /* 56 */
     --fs-figure: 2.5rem;       /* 40 */
     --fs-number: 2.125rem;     /* 34 */
     --fs-page: 1.625rem;       /* 26 */

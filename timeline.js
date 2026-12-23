@@ -135,11 +135,14 @@ const workTimeline = (() => {
       if (!children.has(parent)) children.set(parent, []);
       children.get(parent).push(task);
     }
-    function add(task, depth, parent) {
+    const live = parent => (children.get(parent) || []).filter(task => task.status !== "cancelled");
+    // `rails`: for each level above, whether its line goes on past this row (and is red: something late is still to come on it).
+    function add(task, depth, parent, rails = []) {
       if (task.status === "cancelled") return;
       rows.push({name:task.title, sub:boardColumns.find(c=>c.id===task.status)?.label, mark:window.deliveryModel?.taskMark(reader, project, task), project, task,
-        depth, parent, light:Boolean(task !== root && window.deliveryModel?.isLight(data, task)), events:byLane.get(task) || []});
-      for (const child of children.get(task.id) || []) add(child, depth + 1, task);
+        depth, parent, rails, late:Boolean(window.deliveryModel?.isUrgentBranch(reader, project, task)), light:Boolean(task !== root && window.deliveryModel?.isLight(data, task)), events:byLane.get(task) || []});
+      const below = live(task.id), late = below.map(child => Boolean(window.deliveryModel?.isUrgentBranch(reader, project, child)));
+      below.forEach((child, i) => add(child, depth + 1, task, [...rails, {more:i < below.length - 1, late:late.slice(i + 1).some(Boolean)}]));
     }
     if (root) add(root, 0, null);
     else for (const task of children.get("") || []) add(task, 0, null);
@@ -315,7 +318,9 @@ const workTimeline = (() => {
         return `<button type="button" class="chron-node" style="grid-column:${i+1} / span ${room};--room:${room}" data-chron-bin="${i}" data-chron-row="${index}" aria-label="${e(name)}" aria-expanded="${selected}">${branches}${more}</button>`;
       }).join("");
       const parentLabel = row.parent ? '<small class="chron-parent">' + e(row.parent.title) + '的子任務</small>' : "";
-      const text = parentLabel + '<strong>' + e(row.name) + '</strong>' + (row.mark ? stateTag(row.mark) : row.task && row.sub ? '<span class="chron-state">'+e(row.sub)+'</span>' : row.sub ? '<small>'+e(row.sub)+'</small>' : '') + (row.marks?.length ? '<span class="d-case-marks">'+deliveryModel.caseMarksHTML(row.marks)+'</span>' : '');
+      // The same line and curve as the task tree (delivery.js), one level for each parent.
+      const branch = row.parent && row.depth <= 4 ? row.rails.map((rail, level) => rail.more ? deliveryModel.trunkLine(rail.late).replace('<svg ', '<svg style="--level:' + level + '" ') : '').join("") + deliveryModel.branchLine(row.late) : row.parent ? deliveryModel.branchLine(row.late) : "";
+      const text = branch + parentLabel + '<strong>' + e(row.name) + '</strong>' + (row.mark ? stateTag(row.mark) : row.task && row.sub ? '<span class="chron-state">'+e(row.sub)+'</span>' : row.sub ? '<small>'+e(row.sub)+'</small>' : '') + (row.marks?.length ? '<span class="d-case-marks">'+deliveryModel.caseMarksHTML(row.marks)+'</span>' : '');
       const route=scope==="all" ? 'data-open-project="'+e(row.project.id)+'"' : row.task ? 'data-delivery-action="open" data-work="'+e(row.task.id)+'" data-project="'+e(row.project.id)+'"' : "";
       const label=route ? '<button type="button" class="chron-label" '+route+'>'+text+'</button>' : '<div class="chron-label">'+text+'</div>';
       const hierarchy = row.parent ? ' data-parent-work="' + e(row.parent.id) + '" style="--depth:' + Math.min(row.depth,4) + '"' : '';

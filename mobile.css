@@ -77,7 +77,7 @@
   .m-case > summary small { font-size: var(--fs-note); line-height: var(--lh-row); color: var(--text-2); } .m-case > summary .d-case-days small { display: block; }
   .m-case > summary > :is(.d-case-marks, .m-case-quiet) { grid-column: 1; margin-top: 2px; }
   .m-case-works { padding: 0 0 var(--s-2); }
-  .m-case-works.m-case-works { padding-left: 0; } .m-case-works > .d-tree-item > .d-tree-row > .d-branch, .m-case-works > .d-tree-item > .d-tree-row::before, .m-case-works > .d-tree-item::before { display: none; }
+  .m-case-works.m-case-works { padding-left: 0; } .m-case-works > .d-tree-item > .d-tree-row > .d-branch, .m-case-works > .d-tree-item > .d-trunk { display: none; }
   .m-case-works .d-project-link { display: inline-flex; align-items: center; width: auto; min-height: 44px; font-size: var(--fs-label); color: var(--accent); }
   .d-tree-row > .d-action.d-action.d-action { flex: 0 0 44px; min-width: 44px; min-height: 44px; }
   .d-tree-row .d-work-link { min-height: 44px; display: flex; flex-direction: column; justify-content: center; }
@@ -87,16 +87,16 @@
   .d-tree-check:checked::after { width: 12px; height: 7px; }
   .d-tree-row { --row-inset: 0px; gap: var(--s-1); min-height: 60px; padding: var(--s-2) 0; margin: 0; }
   .d-trail-far, .d-trail-end { display: none !important; }
-  .d-trail, .d-trail + h1 { display: block; }
+  .d-trail, .d-trail + h1 { display: block; } .project-heading-copy > .d-mark { margin: 2px 0 var(--s-2); vertical-align: baseline; }
   .d-trail-step { display: inline-flex; align-items: center; }
   .d-trail .d-case-link { display: inline-flex; align-items: center; }
   .d-trail-link { min-height: 44px; padding: 0 4px; }
   /* At the bottom, clear of the page title, the tabs, the keyboard and whatever buttons are down there. */
-  .toast { inset: auto auto calc(100dvh - var(--m-visible-top, 0px) - var(--m-visible-height, 100dvh) + max(12px + var(--toast-lift, 0px), env(safe-area-inset-bottom))) 50%; --toast-rest: 12px; width: max-content; }
-  /* The number, why, which case is next, then the list, then what others are doing. */
+  .toast { inset: auto auto calc(100dvh - var(--m-visible-top, 0px) - var(--m-visible-height, 100dvh) + max(12px + var(--toast-lift, 0px), env(safe-area-inset-bottom))) calc(50% + var(--toast-x, 0px)); --toast-rest: 12px; width: max-content; }
+  /* The number, why, then the list: a phone is opened to see what to do. Which case is next comes after it (the 案件 tab, one tap away, is sorted by it), then what others are doing. */
   .d-home { display: flex; flex-direction: column; gap: 0; }
   .d-home-side, .d-home-side::before { display: contents; }
-  .d-now { order: 0; min-height: 0; margin-bottom: var(--s-4); } .d-next { order: 1; margin-bottom: var(--s-6); } .d-home-mine { order: 2; } .d-home-following { order: 3; margin-top: var(--s-7); }
+  .d-now { min-height: 0; margin-bottom: var(--s-4); } .d-next { margin: var(--s-7) 0 0; } .d-home-following { margin-top: var(--s-7); }
   .d-now { flex-wrap: wrap; gap: 0 var(--s-4); }
   .d-now-reasons { margin: 6px 0 0; align-self: center; gap: 0 14px; }
   .d-home-following .d-home-entry .d-home-follow.d-home-follow { min-height: 44px; }
@@ -142,12 +142,13 @@
   .m-project-facts .project-heading-status { margin-top: 14px; }
   .project-tabs { position: sticky; top: var(--m-bar-height); z-index: 8; gap: var(--s-5); padding: 0 var(--gutter); overflow-x: auto; overscroll-behavior-x: contain; touch-action: pan-x pan-y; }
   .project-tab { min-height: 44px; min-width: 44px; }
-  .project-tabs { --fade-l: 0px; --fade-r: 0px; -webkit-mask-image: linear-gradient(to right, transparent, #000 var(--fade-l), #000 calc(100% - var(--fade-r)), transparent); mask-image: linear-gradient(to right, transparent, #000 var(--fade-l), #000 calc(100% - var(--fade-r)), transparent); }
-  .project-tabs.has-more { --fade-r: 40px; }
-  .project-tabs.has-less { --fade-l: 40px; }
+  /* The fade is laid over the tabs; as a mask it let the page show through the strip while scrolling under it. */
+  .project-tabs.has-more::after, .project-tabs.has-less::before { content: ""; position: sticky; z-index: 1; flex: 0 0 40px; align-self: stretch; pointer-events: none; }
+  .project-tabs.has-more::after { right: 0; margin-left: calc(-40px - var(--s-5)); background: linear-gradient(to right, transparent, var(--bg)); }
+  .project-tabs.has-less::before { left: 0; margin-right: calc(-40px - var(--s-5)); background: linear-gradient(to left, transparent, var(--bg)); }
   .project-room-content { overflow: visible; }
   .project-surface { padding: var(--s-4) max(16px, env(safe-area-inset-right)) max(28px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); }
-  .d-brief-list > div { grid-template-columns: 76px minmax(0,1fr); min-height: 44px; }
+  .d-brief-list > div { grid-template-columns: 76px minmax(0,1fr); min-height: 44px; } .d-brief-list .d-signals { padding: var(--s-1) 0; }
   .d-work-detail section { scroll-margin-top: calc(var(--m-bar-height) + 56px); }
   .d-action, .d-state-control select, .d-card-footer select { min-height: 44px; }
   .d-detail-grid, .d-overview-grid { grid-template-columns: minmax(0,1fr); gap: var(--s-7); }

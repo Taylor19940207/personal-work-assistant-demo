@@ -34,14 +34,12 @@
 .d-section-title .d-actions { justify-content: flex-end; }
 .d-tree-item { --lead: 32px; --step: 44px; position: relative; min-width: 0; }
 .d-tree-item .d-tree-item { margin-left: var(--step); }
-/* 任務樹的線: down from the fold button of the task above, and out to each of its own along the map's curve (.d-branch, drawn in delivery.js).
+/* 任務樹的線: down from the fold button of the task above (.d-trunk), and out to each of its own along the map's curve (.d-branch), all drawn in delivery.js.
    --hang: how far to the left of the row that line comes down. Red where something late is still ahead on it. */
 .d-tree-item { --hang: calc(var(--step) - var(--lead) / 2); }
-.d-branch { position: absolute; top: 0; left: calc(var(--row-inset) - var(--hang)); width: calc(var(--hang) + 6px); height: 50%; }
-.d-tree-item:has(> .is-branch):not(:last-child)::before, .d-tree-row:has(+ .d-tree-item)::after { content: ""; position: absolute; width: var(--w-path); background: var(--path); translate: -50% 0; pointer-events: none; }
-.d-tree-item:has(> .is-branch):not(:last-child)::before { inset: 0 auto 0 calc(var(--hang) * -1); }
-.d-tree-row:has(+ .d-tree-item)::after { top: calc(50% + 14px); bottom: 0; left: calc(var(--row-inset) + var(--lead) / 2); }
-.d-tree-item.has-urgent-ahead:has(> .is-branch):not(:last-child)::before, .d-tree-row.leads-to-urgent:has(+ .d-tree-item)::after { width: var(--w-late); background: var(--urgent); }
+.d-branch, .d-trunk { position: absolute; top: 0; left: calc(var(--row-inset, var(--s-3)) - var(--hang)); width: calc(var(--hang) + 6px); height: 50%; }
+.d-trunk { left: calc(var(--hang) * -1); height: calc(100% + .5px); }
+.d-trunk.is-start { top: calc(50% + 14px); left: calc(var(--row-inset) + var(--lead) / 2); height: calc(50% - 13.5px); }
 .d-tree-row { position: relative; display: flex; align-items: center; gap: var(--s-3); min-height: 60px; margin: 0 calc(var(--s-3) * -1); padding: var(--s-3); transition: background-color var(--t-fast); }
 .d-tree-row > .d-action.d-action.d-action { flex: 0 0 32px; width: 32px; min-height: 32px; margin: 0; padding: 0; border: 0; background: transparent; justify-content: center; color: var(--text-2); }
 .d-tree-row > .d-action.d-action.d-action:hover { color: var(--text-1); background: var(--hover); text-decoration: none; }
@@ -58,6 +56,9 @@
 .d-late.d-late { display: inline-block; padding: 0 6px; border-radius: var(--radius); background: color-mix(in srgb, var(--urgent) 12%, transparent); color: var(--urgent); font-weight: var(--fw-strong); white-space: nowrap; }
 .d-late::before { content: ""; display: inline-block; width: 9px; height: 8px; margin-right: 5px; background: currentColor; clip-path: polygon(50% 0, 100% 100%, 0 100%); }
 .d-tree-row > .d-status { flex: 0 0 auto; }
+.project-heading-copy > .d-mark { margin-left: var(--s-4); vertical-align: .5em; }
+.d-context-link .state { margin-right: var(--s-2); font-size: var(--fs-note); }
+.d-below-marks { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--s-3); color: var(--text-2); } .d-below-marks .state { font-size: inherit; font-weight: var(--fw-text); }
 .d-side { min-width: 0; }
 .d-side .d-attention > h3 { display: flex; align-items: center; min-height: 32px; }
 .d-side section + section { margin-top: var(--s-7); }
@@ -105,6 +106,9 @@
 .d-column-hint { margin: 0 0 var(--s-3); color: var(--text-2); font-size: var(--fs-note); line-height: var(--lh-row); }
 .d-board-card p { color: var(--text-2); font-size: var(--fs-note); line-height: var(--lh-row); overflow-wrap: anywhere; }
 .d-board-card > small { display: block; color: var(--text-2); font-size: var(--fs-note); margin-top: var(--s-1); line-height: var(--lh-row); }
+.d-card-state { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-1) var(--s-3); margin-top: var(--s-2); }
+.d-card-kids > summary .d-case-marks { margin-left: var(--s-3); } .d-card-kids > summary .state { font-size: var(--fs-note); font-weight: var(--fw-text); }
+.d-card-kid > .d-mark { margin-top: var(--s-1); } .d-card-state + small:not(:empty), .d-card-state + small:empty + p { margin-top: var(--s-2); }
 .d-card-footer { display: flex; align-items: center; margin-top: var(--s-2); }
 .d-project-link { display: grid; grid-template-columns: 172px minmax(0, 1fr); gap: 0 var(--s-4); width: 100%; border: 0; text-align: left; padding: 0; background: transparent; color: var(--text-1); cursor: pointer; }
 .d-project-link strong, .d-project-link small, .d-case-goal { display: block; }
@@ -257,29 +261,27 @@ dialog form > .d-help:empty, .d-form-fields:empty { display: none; }
 .is-first .d-home-row:is(:hover, :focus-visible) .d-home-action { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 88%, var(--text-1)); }
 
 /* ---- 程度二. The number is larger and falls apart into its reasons along the map's lines; the list below is parted by the same reasons, each part
-   on its own line; how late is a number of its own; the nearest delivery stands as large as 今日 does in 程度一. */
-[data-focus="2"] .d-now { align-items: stretch; gap: 0; min-height: 118px; }
+   on its own line, red as far as the headlines; how late is a number of its own. The number itself is hardly larger than in 程度一. */
+[data-focus="2"] .d-now { align-items: stretch; gap: 0; min-height: 112px; }
 [data-focus="2"] .d-now-figure { align-items: center; }
 [data-focus="2"] .d-now-name { align-self: center; }
 [data-focus="2"] .d-now-number { font-size: var(--fs-hero-2); }
 [data-focus="2"] .d-now-fan { flex: none; width: 104px; margin: 0 var(--s-3) 0 var(--s-4); }
 [data-focus="2"] .d-now-reasons { flex-direction: column; flex-wrap: nowrap; align-self: stretch; margin: 0; }
+[data-focus="2"] .d-now-figure + .d-now-reasons { margin-left: var(--s-5); } /* one reason: no lines between */
 [data-focus="2"] .d-now-reason { flex: 1 1 0; align-items: center; min-height: 28px; }
-[data-focus="2"] .d-now-reasons p { margin: auto 0 auto var(--s-5); }
+[data-focus="2"] .d-now-reasons p { margin: auto 0; }
 [data-focus="2"] :is(.d-next-row) { grid-template-columns: 128px minmax(0, 1fr) auto; } [data-focus="2"] :is(.d-next-rest, .d-next-ask) { padding-left: calc(128px + var(--s-3)); }
-[data-focus="2"] .d-next-case:first-of-type .d-next-row { min-height: 72px; align-items: flex-end; }
-[data-focus="2"] .d-next-case:first-of-type .d-next-days b { font-size: var(--fs-hero); font-weight: var(--fw-hero); }
+[data-focus="2"] .d-next-case:first-of-type .d-next-row { min-height: 56px; align-items: flex-end; }
+[data-focus="2"] .d-next-case:first-of-type .d-next-days b { font-size: var(--fs-figure); }
 [data-focus="2"] .d-next-case:first-of-type .d-next-days b.is-words { font-size: var(--fs-lead); font-weight: var(--fw-number); }
-[data-focus="2"] .d-next-case:first-of-type strong { font-size: var(--fs-title); }
 .d-home-band + .d-home-band { margin-top: var(--s-3); }
 .d-home-band h3 { display: flex; align-items: center; gap: var(--s-2); min-height: 32px; margin: 0; font-size: var(--fs-label); }
 .d-home-band h3 .state { font-size: var(--fs-label); }
 .d-home-band h3 b { color: var(--tone); font-size: var(--fs-section); font-weight: var(--fw-text); }
-.d-home-stop { --hang: 27px; --stop: var(--path); --stop-w: var(--w-path); position: relative; padding-left: 32px; }
-[data-tier="urgent"] > .d-home-stop { --stop: var(--urgent); --stop-w: var(--w-late); }
-.d-home-stop > .d-branch { left: 5px; width: 24px; }
-.d-home-stop::before { content: ""; position: absolute; inset: -4px auto 0 5px; width: var(--stop-w); background: var(--stop); translate: -50% 0; }
-.d-home-stop:last-child::before { bottom: auto; height: 5px; }
+.d-home-stop { position: relative; padding-left: 32px; }
+.d-home-stop > .d-branch { top: -4px; left: 5px; width: 24px; height: calc(50% + 4px); } /* from the mark of its heading */
+.d-home-stop > .d-trunk { left: 5px; width: 24px; }
 .d-home-stop .d-home-row { grid-template-columns: minmax(0, 1fr) auto; }
 /* The part's own heading has said why; only how late a thing is still needs saying on its row. */
 .d-home-stop .d-home-row > .d-home-due[data-tier][data-tier] { display: none; }
@@ -339,7 +341,6 @@ dialog form > .d-help:empty, .d-form-fields:empty { display: none; }
 .is-my-work .workspace-summary,
 .is-my-work .w-overview-actions [data-workspace-action="manager"] { display:none; }
 .is-my-work .workspace-heading > div:first-child { width:100%; }
-.is-my-work .workspace-heading { min-height: 0; padding-bottom: 0; box-shadow: none; }
 .empty-home .m-toolbar [data-m-action="add"] { display:none; }
 .d-work-detail .d-section-title .evidence-drop { margin-right: 0; }
 
@@ -433,12 +434,12 @@ dialog form > .d-help:empty, .d-form-fields:empty { display: none; }
 .d-case-works { min-width: 0; padding-left: 64px; }
 .d-case-works > .empty { padding: var(--s-4) 0; }
 .d-case-works > .d-tree-item { --hang: 40px; }
-/* The first task is straight across from its case; the line to the others comes down from there. */
+/* The first task is straight across from its case (.d-case-line); the line to the others comes down from there. */
 /* (Its own curve is not needed: that box hides the start of the line above the first task, whose height nobody knows beforehand.) */
-.d-case-works > .d-tree-item:first-child > .d-tree-row > .d-branch { z-index: 1; left: calc(var(--row-inset) - var(--hang) - 4px); width: 8px; background: var(--bg); }
+.d-case-works > .d-tree-item:first-child > .d-tree-row > .d-branch { z-index: 2; left: calc(var(--row-inset) - var(--hang) - 4px); width: 8px; background: var(--bg); }
 .d-case-works > .d-tree-item:first-child > .d-tree-row > .d-branch path { display: none; }
-.d-case-works > .d-tree-item:first-child > .d-tree-row::before { content: ""; position: absolute; top: 50%; left: calc(var(--row-inset) - 64px); width: 70px; height: var(--w-path); background: var(--path); translate: 0 -50%; z-index: 2; }
-.d-case-works > .d-tree-item:first-child > .d-tree-row:has(> .d-branch .is-urgent)::before { height: var(--w-late); background: var(--urgent); }
+.d-case-line { position: absolute; z-index: 3; top: 50%; left: calc(var(--row-inset) - 64px); width: 70px; height: 10px; margin-top: -5px; }
+.d-case-line path { stroke-linecap: square; }
 .d-case-works > .d-tree-item:first-child > .d-tree-row { background-image: none; }
 .d-portfolio-project.is-folded > .d-case-works { display: none; }
 @media (max-width: 1100px) {
@@ -456,8 +457,8 @@ dialog form > .d-help:empty, .d-form-fields:empty { display: none; }
   .d-case-works { padding-left: 32px; }
   .d-case-works > .d-tree-item { --hang: 20px; }
   .d-case-works > .d-tree-item:first-child > .d-tree-row > .d-branch { left: calc(var(--row-inset) - var(--hang)); width: calc(var(--hang) + 6px); background: none; }
-  .d-case-works > .d-tree-item:first-child > .d-tree-row > .d-branch path { display: inline; }
-  .d-case-works > .d-tree-item:first-child > .d-tree-row::before { display: none; }
+  .d-case-works > .d-tree-item:first-child > .d-tree-row > .d-branch path { display: inline; } .d-case-works > .d-tree-item:first-child > .d-tree-row > .d-branch:not(.is-late) { z-index: auto; }
+  .d-case-line { display: none; }
 }
 
 /* 「⋯」 at the end of a task row, its menu beside the button, and the same menu as a bottom sheet on the phone layout. */

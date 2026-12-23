@@ -65,9 +65,9 @@
       const details = document.createElement('details'); details.className = 'm-case'; details.dataset.mobileCase = id;
       details.open = openCases.has(id);
       // The same words as the desktop list and the map, late first; the days stand at the right edge, so cases compare at a glance.
-      const marks = deliveryModel.caseMarks(project), { deadline, tier, note } = deliveryModel.deliveryOf(project);
+      const marks = deliveryModel.caseMarks(project), { short, tier, note } = deliveryModel.deliveryOf(project);
       const quiet = [deliveryModel.caseState(project, marks), totals.direct.length && deliveryModel.progress(data).label].filter(Boolean).join(" · ");
-      details.innerHTML = `<summary><strong>${e(project.name)}</strong><span class="d-case-days" data-tier="${tier}"><span>${deliveryModel.bigDays(deadline.short)}</span><small>${e(note)}</small></span>${marks.length ? `<span class="d-case-marks">${deliveryModel.caseMarksHTML(marks)}</span>` : ""}${quiet ? `<small class="m-case-quiet">${e(quiet)}</small>` : ""}</summary><div class="m-case-works d-case-works"></div>`;
+      details.innerHTML = `<summary><strong>${e(project.name)}</strong><span class="d-case-days" data-tier="${tier}"><span>${deliveryModel.bigDays(short)}</span><small>${e(note)}</small></span>${marks.length ? `<span class="d-case-marks">${deliveryModel.caseMarksHTML(marks)}</span>` : ""}${quiet ? `<small class="m-case-quiet">${e(quiet)}</small>` : ""}</summary><div class="m-case-works d-case-works"></div>`;
       const body = details.querySelector('.m-case-works');
       const link = section.querySelector('.d-project-link');
       if (link) { link.innerHTML = `開啟案件`; body.append(link); }

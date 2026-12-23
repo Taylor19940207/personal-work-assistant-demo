@@ -1158,13 +1158,21 @@ function placeToast() {
     if (toast.matches(":popover-open")) toast.hidePopover();
     toast.showPopover(); // last one shown is in front
   }
-  // It never lies on what can be pressed in front of it: from its place at the bottom it moves up to the first free spot. On the page itself only the
-  // phone's map controls are in its way (a list scrolls from under it). Where nothing is free it takes the place that covers least.
+  // It never lies on what can be pressed in front of it: from its place at the bottom it moves up to the first free spot. On the page itself the
+  // buttons at the end of the rows fill the whole height, so there it steps aside: middle, right or left, wherever it covers least of them. The phone's map controls are the exception, it goes above them.
   const floor = window.visualViewport ? visualViewport.offsetTop + visualViewport.height : innerHeight; // above the keyboard
   const height = toast.offsetHeight, half = toast.offsetWidth / 2, gap = 8, rest = parseFloat(getComputedStyle(toast).getPropertyValue("--toast-rest")) || 24;
   const inWay = home === document.body ? [...document.querySelectorAll(".m-map-controls :is(button, summary)")] : [...home.querySelectorAll("button, a[href], input:not([type=hidden]), select, textarea, summary")];
   const taken = inWay.filter(el => !toast.contains(el) && el.checkVisibility({ visibilityProperty: true })).map(el => ({ box: el.getBoundingClientRect(), weight: el.matches("button, a") ? 20 : 1 })) // a field can be scrolled free; a button is what one is about to press
     .filter(({ box }) => box.width && box.right > innerWidth / 2 - half - gap && box.left < innerWidth / 2 + half + gap);
+  let aside = 0;
+  if (home === document.body && !taken.length) {
+    const top = floor - rest - height, edge = innerWidth / 2 - half - 16; // px left on either side of it
+    const buttons = [...document.querySelectorAll(".workspace :is(.d-home-action, .d-home-follow, .d-action, .primary-action, select)")].filter(el => el.checkVisibility({ visibilityProperty: true })).map(el => el.getBoundingClientRect()).filter(box => box.width && box.bottom > top - gap && box.top < floor - rest + gap);
+    const over = x => buttons.reduce((sum, box) => sum + Math.max(0, Math.min(box.right, innerWidth / 2 + x + half) - Math.max(box.left, innerWidth / 2 + x - half)), 0);
+    aside = [0, edge, -edge].reduce((best, x) => over(x) < over(best) ? x : best, 0);
+  }
+  toast.style.setProperty("--toast-x", `${aside}px`);
   const covers = bottom => taken.reduce((sum, { box, weight }) => sum + weight * Math.max(0, Math.min(box.bottom + gap, bottom) - Math.max(box.top - gap, bottom - height)), 0);
   let best = floor - rest, least = covers(best);
   for (let bottom = best - 4; least && bottom - height >= gap; bottom -= 4) { const now = covers(bottom); if (now < least) { best = bottom; least = now; } }
