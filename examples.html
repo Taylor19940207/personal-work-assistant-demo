@@ -21,27 +21,26 @@
         addEventListener("storage", applyAppearance); // changed in another tab
       })();
     </script>
-    <title>清單範例｜個人工作台 - 拓樸圖</title>
+    <title>清單範例｜個人工作台</title>
     <link rel="preload" href="./fonts/barlow-400.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="preload" href="./fonts/barlow-500.woff2" as="font" type="font/woff2" crossorigin />
-    <link rel="stylesheet" href="./tokens.css?v=20261223-look-1" />
-    <link rel="stylesheet" href="./tokens-legacy.css?v=20261223-look-1" />
-    <link rel="stylesheet" href="./styles.css?v=20261223-look-1" />
-    <link rel="stylesheet" href="./timeline.css?v=20261223-look-1" />
-    <link rel="stylesheet" href="./delivery.css?v=20261223-look-1" />
-    <link rel="stylesheet" href="./workspace.css?v=20261223-look-1" />
-    <link rel="stylesheet" href="./documents.css?v=20261223-look-1" />
-    <link rel="stylesheet" href="./motion.css?v=20261223-look-1" />
-    <link rel="stylesheet" href="./mobile.css?v=20261223-look-1" />
+    <link rel="stylesheet" href="./tokens.css?v=20261223-look-2" />
+    <link rel="stylesheet" href="./tokens-legacy.css?v=20261223-look-2" />
+    <link rel="stylesheet" href="./styles.css?v=20261223-look-2" />
+    <link rel="stylesheet" href="./timeline.css?v=20261223-look-2" />
+    <link rel="stylesheet" href="./delivery.css?v=20261223-look-2" />
+    <link rel="stylesheet" href="./workspace.css?v=20261223-look-2" />
+    <link rel="stylesheet" href="./documents.css?v=20261223-look-2" />
+    <link rel="stylesheet" href="./motion.css?v=20261223-look-2" />
+    <link rel="stylesheet" href="./mobile.css?v=20261223-look-2" />
     <meta name="robots" content="noindex, nofollow" />
   </head>
   <body>
     <a class="skip-link" href="#workspace">跳到工作區</a>
 
-    <div class="app-frame">
+    <div class="app-frame is-booting">
       <header class="command-bar">
         <div class="identity">
-          <span class="identity-index mono">PA</span>
           <strong>個人工作台</strong>
           <span class="sample-flag">範例資料</span>
         </div>
@@ -49,37 +48,50 @@
         <div class="view-switch" aria-label="主要檢視">
           <button class="view-switch__button" type="button" data-view="mine">我的任務</button>
           <button class="view-switch__button" type="button" data-view="cases" aria-pressed="false">案件</button>
-          <button class="view-switch__button is-active" type="button" data-view="map" aria-pressed="true">拓樸圖</button>
+          <button class="view-switch__button" type="button" data-view="map" aria-pressed="false">拓樸圖</button>
           <button class="view-switch__button" type="button" data-view="list" aria-pressed="false">時間軸</button>
         </div>
 
         <div class="command-actions">
           <button class="command-trigger" type="button" data-action="open-command"><span>搜尋</span><kbd>⌘ K</kbd></button>
-          <button class="primary-action portfolio-only" type="button" data-action="new-event">新增紀錄</button>
+          <button class="d-action portfolio-only" type="button" data-action="new-event">新增紀錄</button>
           <div class="status-strip">
             <button id="today-count" class="count-button" type="button" data-action="open-attention" aria-expanded="false" aria-controls="node-inspector"></button>
             <button id="issue-count" class="count-button" type="button" data-action="open-issues" aria-expanded="false" aria-controls="node-inspector"></button>
             <small id="count-scope-all" class="count-scope is-all" aria-hidden="true" hidden>全部案件</small>
-            <div class="local-indicator" data-storage-state="local"><span aria-hidden="true"></span><small>本機</small></div>
+            <button class="local-indicator state" type="button" data-workspace-action="storage" data-storage-state="local" data-tier="normal" aria-live="polite" title="資料存在哪裡">僅存本機</button>
           </div>
         </div>
       </header>
 
 
       <main id="workspace" class="workspace" tabindex="-1">
+        <p id="boot-note" class="boot-note" role="status" hidden>正在讀取資料…</p>
+        <script>
+          // Until the last script has drawn the page: nothing for a moment, then a word, and after a long while what to do. mobile.js takes this away.
+          (function () {
+            var note = document.getElementById("boot-note");
+            setTimeout(function () { note.hidden = false; }, 400);
+            setTimeout(function () {
+              if (!note.isConnected) return;
+              note.textContent = "畫面沒有載入完成，資料沒有變動。請重新整理；仍不行時，檢查網路。 ";
+              var again = document.createElement("button"); again.type = "button"; again.className = "d-action"; again.textContent = "重新整理"; again.onclick = function () { location.reload(); };
+              note.append(again);
+            }, 5000);
+          })();
+        </script>
         <section class="workspace-heading" aria-labelledby="workspace-title">
           <div>
-            <p id="portfolio-period" class="workspace-path mono"></p>
-            <h1 id="workspace-title">拓樸圖</h1>
+            <h1 id="workspace-title"></h1>
             <div id="case-filter" class="case-filter" hidden>
               <select id="case-filter-select" aria-label="只看一個案件"></select>
               <button type="button" class="d-action" data-action="clear-focus" hidden>顯示全部案件</button>
             </div>
           </div>
           <div class="workspace-summary" aria-label="案件摘要">
-            <span><b id="portfolio-project-count">4</b> 個進行中</span>
-            <span><b id="portfolio-issue-count" class="text-danger">2</b> 個待解決問題</span>
-            <span><b id="portfolio-near-count" class="text-warning">0</b> 項日期提醒</span>
+            <span><b id="portfolio-project-count"></b> 個進行中</span>
+            <span><b id="portfolio-issue-count"></b> 個待解決問題</span>
+            <span><b id="portfolio-near-count"></b> 項日期提醒</span>
           </div>
         </section>
 
@@ -90,7 +102,7 @@
 
           <div class="map-tools" aria-label="地圖控制">
             <button type="button" data-action="zoom-out" aria-label="縮小">−</button>
-            <output id="zoom-value" class="mono" aria-live="polite">85%</output>
+            <output id="zoom-value" class="mono" aria-live="polite"></output>
             <button type="button" data-action="zoom-in" aria-label="放大">＋</button>
             <button type="button" data-action="fit">顯示全圖</button>
           </div>
@@ -120,7 +132,7 @@
       </main>
 
       <aside id="node-inspector" class="node-inspector" aria-label="節點詳細資料" aria-hidden="true" inert>
-        <button class="inspector-close" type="button" data-action="close-inspector">關閉</button>
+        <button class="inspector-close" type="button" data-action="close-inspector" aria-label="關閉">×</button>
         <div id="inspector-content"></div>
       </aside>
     </div>
@@ -161,7 +173,7 @@
         </fieldset>
 
         <div id="capture-title-field" class="capture-field">
-          <label id="capture-title-label" for="capture-title">標題</label>
+          <label id="capture-title-label" for="capture-title">標題（必填）</label>
           <input id="capture-title" name="title" required maxlength="80" autocomplete="off" />
         </div>
 
@@ -329,15 +341,15 @@
     <input id="evidence-input" class="visually-hidden" type="file" multiple tabindex="-1" aria-label="選擇要加入的檔案" />
     <input id="backup-input" class="visually-hidden" type="file" accept="application/json,.json" tabindex="-1" aria-label="選擇要還原的備份檔" />
     <div id="toast" class="toast" role="status" aria-live="polite" popover="manual"></div>
-    <script type="text/plain" data-example-src="./settings.js?v=20261223-look-1"></script>
-    <script type="text/plain" data-example-src="./app.js?v=20261223-look-1"></script>
-    <script type="text/plain" data-example-src="./documents-model.js?v=20261110-handoffs"></script>
-    <script type="text/plain" data-example-src="./requirement-lists.js?v=20261223-failure-1"></script>
-    <script type="text/plain" data-example-src="./timeline.js?v=20261223-look-1"></script>
-    <script type="text/plain" data-example-src="./delivery.js?v=20261223-look-1"></script>
-    <script type="text/plain" data-example-src="./workspace.js?v=20261223-leave-2"></script>
-    <script type="text/plain" data-example-src="./documents-ui.js?v=20261223-leave-2"></script>
+    <script type="text/plain" data-example-src="./settings.js?v=20261223-look-2"></script>
+    <script type="text/plain" data-example-src="./app.js?v=20261223-look-2"></script>
+    <script type="text/plain" data-example-src="./documents-model.js?v=20261223-look-2"></script>
+    <script type="text/plain" data-example-src="./requirement-lists.js?v=20261223-look-2"></script>
+    <script type="text/plain" data-example-src="./timeline.js?v=20261223-look-2"></script>
+    <script type="text/plain" data-example-src="./delivery.js?v=20261223-look-2"></script>
+    <script type="text/plain" data-example-src="./workspace.js?v=20261223-look-2"></script>
+    <script type="text/plain" data-example-src="./documents-ui.js?v=20261223-look-2"></script>
     <script type="text/plain" data-example-src="./motion.js?v=20261110-terms"></script>
-    <script type="text/plain" data-example-src="./mobile.js?v=20261223-look-1"></script>
+    <script type="text/plain" data-example-src="./mobile.js?v=20261223-look-2"></script>
   <script src="./examples.js?v=20261223-leave-1"></script></body>
 </html>

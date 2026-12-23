@@ -5,7 +5,7 @@
   let chosenView = null, viewScroll = {}, lastPresentation = null;
   const presentation = () => compact.matches ? uiState.view === 'mine' ? 'mine' : uiState.view === 'list' ? 'list' : (chosenView === 'tree' || chosenView === 'canvas' ? chosenView : null) || (innerWidth < 720 ? 'tree' : 'canvas') : null;
   const bar = document.createElement('div'); bar.className = 'm-toolbar';
-  bar.innerHTML = `<button type="button" class="m-back" data-action="leave-project">← 全局</button><select class="m-case-select" aria-label="查看案件"></select><button type="button" data-action="open-command">搜尋</button><button type="button" data-doc-action="library">文件庫</button><button type="button" data-m-action="add">＋新增</button><button type="button" data-m-action="menu">更多</button>`;
+  bar.innerHTML = `<button type="button" class="m-back" data-action="leave-project">${backIcon} 全局</button><select class="m-case-select" aria-label="查看案件"></select><button type="button" data-action="open-command">搜尋</button><button type="button" data-doc-action="library">文件庫</button><button type="button" data-m-action="add">＋新增</button><button type="button" data-m-action="menu">更多</button>`;
   document.querySelector('.command-bar').prepend(bar);
   const views = document.createElement('nav'); views.className = 'm-views'; views.setAttribute('aria-label', '全局檢視');
   views.innerHTML = ['mine:我的任務', 'tree:案件', 'canvas:拓樸圖', 'list:時間軸'].map(item => { const [id, name] = item.split(':'); return `<button type="button" data-m-view="${id}" aria-pressed="false">${name}</button>`; }).join('');
@@ -38,19 +38,21 @@
       delete back.dataset.action;
       back.dataset.deliveryAction = "work-up";
       back.dataset.work = current.id;
-      back.textContent = history.state?.fromWork?.timelineOrigin ? "← 回時間軸" : history.state?.fromWork?.listOrigin ? "← 回到清單" : "← 上一層";
+      back.innerHTML = backIcon + (history.state?.fromWork?.timelineOrigin ? " 回時間軸" : history.state?.fromWork?.listOrigin ? " 回到清單" : " 上一層");
       const parent = workspaceData[uiState.projectId].tasks.find(task => task.id === current.parentId);
       back.setAttribute("aria-label", history.state?.fromWork?.timelineOrigin ? "回時間軸" : history.state?.fromWork?.listOrigin ? projectRoomHeader.querySelector(".project-back")?.title || "回到清單項目" : parent ? "返回「" + parent.title + "」" : "返回案件任務");
     } else {
       delete back.dataset.deliveryAction; delete back.dataset.work; back.removeAttribute("aria-label");
-      back.dataset.action = "leave-project"; back.textContent = "← 全局";
+      back.dataset.action = "leave-project"; back.innerHTML = backIcon + " 全局";
     }
     const select = bar.querySelector('select');
     const selected = uiState.focusProjectId || '';
     const options = `<option value="">${selected ? '顯示全部案件' : '全部案件'}</option>` + getPortfolioProjects().map(p => `<option value="${e(p.id)}">${e(p.name)}</option>`).join('');
     if (select.innerHTML !== options) select.innerHTML = options;
     select.value = selected;
-    bar.querySelector('[data-m-action="add"]').textContent = project ? '＋新增' : '新增案件';
+    const add = bar.querySelector('[data-m-action="add"]');
+    add.textContent = project ? '＋新增' : '新增案件';
+    add.hidden = project && workspaceData[uiState.projectId]?.lifecycle === 'archived'; // read-only: nothing to add to
     views.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.mView === mode)));
     if (mobile) document.querySelectorAll('.d-board-card').forEach(card => card.draggable = false);
   }
@@ -76,7 +78,7 @@
       const link = section.querySelector('.d-project-link');
       if (link) { link.innerHTML = `開啟案件`; body.append(link); }
       for (const child of [...section.querySelectorAll(':scope > .d-tree-item')]) body.append(child);
-      if (!body.querySelector('.d-tree-item')) body.insertAdjacentHTML('beforeend', '<p class="d-help">尚未安排任務。</p>');
+      if (!body.querySelector('.d-tree-item')) body.append(...section.querySelectorAll(':scope > .empty'));
       if (data.goal.title && data.goal.title !== project.name) body.insertAdjacentHTML('afterbegin', `<p class="d-help">交付目標：${e(data.goal.title)}</p>`);
       details.addEventListener('toggle', () => { if (details.open) openCases.add(id); else openCases.delete(id); });
       section.replaceWith(details);
@@ -88,9 +90,9 @@
     if (projectRoom.classList.contains("reading-work") || !copy || header.querySelector('.m-project-info')) return;
     const details = document.createElement('details'); details.className = 'm-project-info';
     // The folded line already says how far the case is and whether anything is late, so the facts below are not a secret.
-    const data = workspaceData[uiState.projectId], required = data && deliveryModel.progress(data), late = data ? deliveryModel.summary(data).overdue.length : 0;
+    const data = workspaceData[uiState.projectId], required = data && deliveryModel.progress(data), late = data && data.lifecycle !== 'archived' ? deliveryModel.summary(data).overdue.length : 0;
     const glance = [required?.total && required.label, late && `逾期 ${late} 項`].filter(Boolean).join(' · ');
-    details.innerHTML = `<summary><span>案件資訊⌄</span>${glance ? `<small class="${late ? 'text-danger' : ''}">${e(glance)}</small>` : ''}</summary><div class="m-project-facts"></div>`;
+    details.innerHTML = `<summary><span>案件資訊</span><i class="fold-mark is-down" aria-hidden="true"></i>${glance ? `<small class="${late ? 'text-danger' : ''}">${e(glance)}</small>` : ''}</summary><div class="m-project-facts"></div>`;
     const facts = details.querySelector('div');
     copy.querySelectorAll('p:not(.project-breadcrumb), .w-project-tools').forEach(el => facts.append(el));
     const status = header.querySelector('.project-heading-status'); if (status) facts.append(status);
@@ -215,4 +217,8 @@
   visualSize(); sync(); lastPresentation = compact.matches;
   if (uiState.surface === 'project') renderProjectRoom();
   else setView(uiState.view, { persistPreference: false });
+  // The last script: with every part there, the page is drawn. If a part did not load, index.html says so instead.
+  if (window.documentUI && window.workspaceManager && window.deliveryModel && typeof workTimeline !== 'undefined') {
+    appFrame.classList.remove('is-booting'); document.querySelector('#boot-note')?.remove();
+  }
 })();

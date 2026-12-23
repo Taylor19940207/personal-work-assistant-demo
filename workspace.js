@@ -176,7 +176,7 @@
     const selected = Array.from(files), target = { ...context };
     const result = uploadQueue.then(() => storeFilesNow(selected, target, onStored));
     uploadQueue = result.catch(() => {});
-    return result;
+    return whileSaving(result);
   }
   async function storeFilesNow(files, context, onStored) {
     const selected = Array.from(files), projectId = context.projectId;
@@ -233,7 +233,7 @@
   function fileActions(file, version = documentModel.current(file)) {
     if (version?.blobId) return `<button type="button" class="d-action" data-workspace-action="open-file" data-file="${e(file.id)}" data-version="${e(version.id)}">開啟</button><button type="button" class="d-action" data-workspace-action="download-file" data-file="${e(file.id)}" data-version="${e(version.id)}">下載</button>`;
     if (safeURL(version?.url)) return `<a href="${e(safeURL(version.url))}" target="_blank" rel="noopener noreferrer">開啟來源 ↗</a>`;
-    return `<small>僅有檔名，尚無原檔</small>`;
+    return `<small>只有檔名，還沒有原檔</small>`;
   }
   let activePreview = null;
   async function accessFile(fileId, versionId, download = false, trigger = document.activeElement) {
@@ -299,7 +299,7 @@
   }
   renderEvidenceItem = (file, data) => renderFile(file, data);
   renderProjectFiles = function(data) {
-    return `<div class="project-surface w-files-surface"><div class="surface-heading"><div><h2>文件與連結</h2><p>新增的文件會存入文件庫，並連結至本案件。</p></div><div class="surface-actions"><button type="button" class="secondary-action" data-doc-action="choose">從文件庫加入</button><button type="button" class="secondary-action" data-action="open-link">新增連結</button><button type="button" class="primary-action" data-action="choose-files">加入文件</button></div></div><button type="button" class="evidence-drop w-drop-zone" data-action="choose-files"><strong>拖入檔案或選擇檔案</strong><span>檔案留在本機瀏覽器，不會上傳到網路。</span></button><div class="evidence-list w-evidence-library">${data.files.map(file => renderFile(file, data)).join("") || `<p class="d-help">尚無文件或連結。</p>`}</div></div>`;
+    return `<div class="project-surface w-files-surface"><div class="surface-heading"><div><h2>文件與連結</h2><p>新增的文件會存入文件庫，並連結至本案件。</p></div><div class="surface-actions"><button type="button" class="secondary-action" data-doc-action="choose">從文件庫加入</button><button type="button" class="secondary-action" data-action="open-link">新增連結</button><button type="button" class="primary-action" data-action="choose-files">加入文件</button></div></div><button type="button" class="evidence-drop w-drop-zone" data-action="choose-files"><strong>${matchMedia("(pointer: coarse)").matches ? "選擇檔案" : "拖入檔案或選擇檔案"}</strong><span>檔案留在本機瀏覽器，不會上傳到網路。</span></button><div class="evidence-list w-evidence-library">${data.files.map(file => renderFile(file, data)).join("") || emptyLine("還沒有文件。加入後會連結到這個案件，也存入文件庫。")}</div></div>`;
   };
 
   function bodyReferences(data, library = documentLibrary) {
@@ -502,10 +502,11 @@
   const dialog = document.createElement("dialog"); dialog.className = "w-dialog"; dialog.setAttribute("aria-labelledby", "w-title"); document.body.append(dialog);
   let handler, busy = false, previousFocus;
   const button = (label, action, extra = "") => `<button type="button" class="d-action" data-workspace-action="${action}" ${extra}>${label}</button>`;
-  const field = (label, name, value = "", type = "text", required = false) => `<label>${label}${type === "textarea" ? `<textarea name="${name}" rows="3" ${required ? "required" : ""}>${e(value)}</textarea>` : `<input name="${name}" type="${type}" value="${e(value)}" ${required ? "required" : ""}>`}</label>`;
-  function display(title, intro, content, submit = "", onSubmit = null) {
+  const field = (label, name, value = "", type = "text", required = false) => `<label>${label}${required && !/必填/.test(label) ? "（必填）" : ""}${type === "textarea" ? `<textarea name="${name}" rows="3" ${required ? "required" : ""}>${e(value)}</textarea>` : `<input name="${name}" type="${type}" value="${e(value)}" ${required ? "required" : ""}>`}</label>`;
+  function display(title, intro, content, submit = "", onSubmit = null, { danger = false, wide = false } = {}) {
     previousFocus = document.activeElement; handler = onSubmit;
-    dialog.innerHTML = `<form><header><div><h2 id="w-title">${title}</h2></div><button type="button" data-w-close aria-label="關閉">×</button></header><p class="d-help">${intro}</p><div class="d-form-fields">${content}</div><p class="d-form-error" role="alert"></p>${submit ? `<footer><button type="button" data-w-close>取消</button><button type="submit" class="primary-action">${submit}</button></footer>` : ""}</form>`;
+    dialog.classList.toggle("is-wide", wide);
+    dialog.innerHTML = `<form><header><div><h2 id="w-title">${title}</h2></div><button type="button" data-w-close aria-label="關閉">×</button></header><p class="d-help">${intro}</p><div class="d-form-fields">${content}</div><p class="d-form-error" role="alert"></p>${submit ? `<footer><button type="button" data-w-close>取消</button><button type="submit" class="primary-action${danger ? " is-danger" : ""}">${submit}</button></footer>` : ""}</form>`;
     if (!dialog.open) dialog.showModal();
     const firstField = dialog.querySelector("input:not([data-project-search]), textarea, select");
     if (firstField) firstField.focus();
@@ -537,7 +538,17 @@
     const samplePage = location.protocol === "file:" && !location.pathname.includes("/dist/") ? "./dist/examples.html" : "./examples.html";
     const projects = topologyProjects.filter(project => (workspaceData[project.id].lifecycle === "archived") === archived);
     display("案件與備份", "",
-      `<div class="w-manager-tools">${button("＋ 建立案件", "new-project")}${window.exampleWorkspace ? '<a class="d-action" href="./index.html">回我的工作區</a>' : '<a class="d-action" href="'+samplePage+'" target="_blank" rel="noopener">開啟範例案件 ↗</a>'}${button(`目前案件 ${getPortfolioProjects().length}`, "active", `aria-pressed="${!archived}"`)}${button(`已封存 ${topologyProjects.length - getPortfolioProjects().length}`, "archived", `aria-pressed="${archived}"`)}</div><label>搜尋案件<input type="search" data-project-search placeholder="案件名稱或交付目標" autocomplete="off"></label><div class="w-project-list">${projects.map(project => `<div class="w-project-row" data-search="${e(`${project.name} ${workspaceData[project.id].goal.title || ""}`.toLowerCase())}"><button type="button" class="d-work-link" data-workspace-action="open-project" data-project="${e(project.id)}"><strong>${e(project.name)}</strong><small>${e(workspaceData[project.id].goal.title || project.name)} · ${e(getProjectSnapshot(project).state)}</small></button>${button(archived ? "還原" : "管理", archived ? "restore-project" : "manage-project", `data-project="${e(project.id)}"`)}${archived ? button("管理", "manage-project", `data-project="${e(project.id)}"`) : ""}</div>`).join("") || `<p class="d-help">${archived ? "沒有已封存案件" : "目前沒有未封存案件，可建立新案或從封存區還原。"}</p>`}<p class="d-help" data-project-search-empty hidden>查無符合的案件，請更換關鍵字。</p></div><p><a class="d-action" href="./glossary.html" target="_blank" rel="noopener">任務用語辭典 ↗</a></p><section class="w-backup"><h3>完整備份</h3><p class="d-help">備份包含案件、文件庫、各版原檔和文件履歷。外部連結只備份網址。</p><div class="d-actions">${button("匯出完整備份", "export")}${button("從備份匯入", "import")}${localStorage.getItem(undoKey) ? button("復原上次還原", "undo-import") : ""}${localStorage.getItem(deliveryModel.subtaskBackupKey) ? button("還原到子任務整併前", "restore-subtasks") : ""}</div><p class="d-help">資料存放在目前裝置的這個瀏覽器。清除瀏覽器資料前，請先匯出備份。</p></section>`);
+      `<div class="w-manager-tools">${button("＋ 建立案件", "new-project")}${window.exampleWorkspace ? '<a class="d-action" href="./index.html">回我的工作區</a>' : '<a class="d-action" href="'+samplePage+'" target="_blank" rel="noopener">開啟範例案件 ↗</a>'}${button(`目前案件 ${getPortfolioProjects().length}`, "active", `aria-pressed="${!archived}"`)}${button(`已封存 ${topologyProjects.length - getPortfolioProjects().length}`, "archived", `aria-pressed="${archived}"`)}</div>${projects.length ? `<label>搜尋案件<input type="search" data-project-search placeholder="案件名稱或交付目標" autocomplete="off"></label>` : ""}<div class="w-project-list">${projects.map(project => `<div class="w-project-row" data-search="${e(`${project.name} ${workspaceData[project.id].goal.title || ""}`.toLowerCase())}"><button type="button" class="d-work-link" data-workspace-action="open-project" data-project="${e(project.id)}"><strong>${e(project.name)}</strong><small>${e(workspaceData[project.id].goal.title || project.name)} · ${e(getProjectSnapshot(project).state)}</small></button>${button(archived ? "還原" : "管理", archived ? "restore-project" : "manage-project", `data-project="${e(project.id)}"`)}${archived ? button("管理", "manage-project", `data-project="${e(project.id)}"`) : ""}</div>`).join("") || `<p class="d-help">${archived ? "沒有已封存的案件。" : "沒有進行中的案件。可以建立案件，或到「已封存」還原。"}</p>`}<p class="d-help" data-project-search-empty hidden>找不到符合的案件。換個較短的字試試。</p></div><p><a class="d-action" href="./glossary.html" target="_blank" rel="noopener">任務用語辭典 ↗</a></p><section class="w-backup"><h3>完整備份</h3><p class="d-help">備份包含案件、文件庫、各版原檔和文件履歷。外部連結只備份網址。</p><div class="d-actions">${button("匯出完整備份", "export")}${button("從備份匯入", "import")}${localStorage.getItem(undoKey) ? button("復原上次還原", "undo-import") : ""}${localStorage.getItem(deliveryModel.subtaskBackupKey) ? button("還原到子任務整併前", "restore-subtasks") : ""}</div><p class="d-help">資料存放在目前裝置的這個瀏覽器。清除瀏覽器資料前，請先匯出備份。</p></section>`, "", null, { wide: true });
+  }
+  // The end of the top bar, opened: where the data is and, when something is wrong, the ways out.
+  function storageDialog() {
+    const state = document.querySelector(".local-indicator").dataset.storageState;
+    const [title, text, actions] = {
+      failed: ["沒有儲存", "上次的變更沒有儲存，畫面已回到變更前。儲存空間可能滿了，請先匯出備份，再清出空間。", button("再試一次", "retry-save") + button("匯出完整備份", "export")],
+      otherTab: ["需要重新載入", "另一個分頁有較新的資料。重新載入前，這個分頁的新變更不會儲存。", button("重新載入", "reload")],
+      unreadable: ["資料讀不出來", "這台裝置上的資料讀不出來，已停止儲存，原始資料沒有變動。", button("匯入備份", "import") + button("下載原始資料", "download-raw")]
+    }[state] || ["資料存在哪裡", "資料只在這台裝置的這個瀏覽器。清除瀏覽器資料前，請先匯出備份。", button("匯出完整備份", "export")];
+    display(title, text, `<div class="d-actions">${actions}</div>`);
   }
   dialog.addEventListener("input", event => {
     if (!event.target.matches("[data-project-search]")) return;
@@ -549,7 +560,7 @@
   function manageProject(id) {
     const project = getProject(id), data = workspaceData[id]; if (!project || !data) return;
     display("管理案件", "修改案件名稱，或調整封存狀態。",
-      field("案件名稱", "name", project.name, "text", true) + `<div class="w-lifecycle"><p class="d-help">${data.lifecycle === "archived" ? "此案件已封存，還原後會回到封存前的狀態。" : "封存後，案件會自日常清單移至封存區。"}</p>${button(data.lifecycle === "archived" ? "還原案件" : "封存案件", data.lifecycle === "archived" ? "restore-project" : "archive-project", `data-project="${e(id)}"`)}</div>${data.lifecycle === "archived" ? `<div class="w-lifecycle w-danger"><p class="d-help">不再需要這個案件時，可以永久刪除。刪除後無法復原，請先匯出備份。</p>${button("永久刪除…", "delete-project", `data-project="${e(id)}"`)}</div>` : ""}`, "儲存名稱", values => {
+      field("案件名稱", "name", project.name, "text", true) + `<div class="w-lifecycle"><p class="d-help">${data.lifecycle === "archived" ? "此案件已封存，還原後會回到封存前的狀態。" : "封存後，案件會自日常清單移至封存區。"}</p>${button(data.lifecycle === "archived" ? "還原案件" : "封存案件", data.lifecycle === "archived" ? "restore-project" : "archive-project", `data-project="${e(id)}"`)}</div>${data.lifecycle === "archived" ? `<div class="w-lifecycle w-danger"><p class="d-help">不再需要這個案件時，可以永久刪除。刪除後無法復原，請先匯出備份。</p>${button("永久刪除…", "delete-project", `data-project="${e(id)}"`).replace('class="d-action"', 'class="d-action is-danger"')}</div>` : ""}`, "儲存名稱", values => {
         const previous = renameProject(id, value(values, "name"));
         showToast("案件名稱已更新", { label: "復原改名", run: () => { renameProject(id, previous); showToast("已復原案件名稱"); } });
       });
@@ -572,6 +583,9 @@
     const action = control.dataset.workspaceAction, id = control.dataset.project || uiState.projectId;
     try {
       if (action === "manager") return manager();
+      if (action === "storage") return storageDialog();
+      if (action === "retry-save") { dialog.close(); return trySavingAgain(); }
+      if (action === "reload") return location.reload();
       if (action === "new-project") return newProjectDialog();
       if (action === "active" || action === "archived") { managerTab = action; return manager(); }
       if (action === "manage-project") return manageProject(id);
@@ -589,7 +603,7 @@
             deleteProject(id, value(values, "confirm"));
             history.replaceState({ surface: "portfolio" }, "", "#view=map"); showPortfolioSurface();
             showToast(`已永久刪除「${project.name}」，文件庫裡的文件仍保留`);
-          });
+          }, { danger: true });
       }
       if (action === "export-keep") return exportWorkspaceBackup();
       if (action === "restore-project") { restoreProject(id); dialog.close(); openProjectRoom(id, "overview"); return showToast(`已還原「${getProject(id)?.name || "案件"}」，回到封存前的狀態`); }
@@ -603,7 +617,7 @@
         return showToast("已下載讀不出來的原始資料（原始內容仍保留在這台裝置）");
       }
       if (action === "undo-import") return display("復原上次還原", "案件會回到上次還原備份之前的狀態；還原之後新增的編輯也會被復原。", `<p class="d-help">需要保留目前編輯時，先匯出一份完整備份。</p>`, "回到還原前", () => { undoImport(); showToast("已復原上次還原"); });
-      if (action === "restore-subtasks") return display("還原到子任務整併前", "把本機資料還原成「子任務整併」之前儲存的內容；整併之後新增或修改的資料會消失。", `<p class="d-help">還原後頁面會重新載入，小事項會維持原樣，不會再自動整併；要改成子任務時，在案件頁按「整併為子任務」。需要保留目前資料時，先匯出一份完整備份。</p>`, "還原並重新載入", () => { deliveryModel.restoreBeforeSubtaskMigration(); });
+      if (action === "restore-subtasks") return display("還原到子任務整併前", "把本機資料還原成「子任務整併」之前儲存的內容；整併之後新增或修改的資料會消失。", `<p class="d-help">還原後頁面會重新載入，小事項會維持原樣，不會再自動整併；要改成子任務時，在案件頁按「整併為子任務」。需要保留目前資料時，先匯出一份完整備份。</p>`, "還原並重新載入", () => { deliveryModel.restoreBeforeSubtaskMigration(); }, { danger: true });
       if (action === "open-file" || action === "download-file") return await accessFile(control.dataset.file, control.dataset.version, action === "download-file", control);
       if (action === "upload-task") return chooseEvidenceFiles("task", control.dataset.work);
       if (action === "link-task") return openLinkDialog("task", control.dataset.work);
@@ -622,14 +636,36 @@
     } catch (error) { showToast(userMessage(error)); }
   });
 
+  // 唯讀 (an archived case, a cancelled task): what cannot be done is not there, instead of there and refused. Opening, downloading and
+  // moving about stay; a line that tells something but would open a form stays as plain text; a status list becomes the status it shows.
+  const readOnlyLine = document.createElement("div");
+  readOnlyLine.className = "read-only-line"; readOnlyLine.hidden = true; readOnlyLine.setAttribute("role", "status");
+  readOnlyLine.innerHTML = `<p><strong>已封存</strong>，只能查看。任務、文件與紀錄都保留。</p>${button("還原案件", "restore-project")}`;
+  projectRoomHeader.after(readOnlyLine);
+  const stillWorks = ["open", "expand", "work-up", "issues", "show-delivery", "restore-work", "list-visit"].map(name => `[data-delivery-action="${name}"]`)
+    .concat(["open-file", "download-file", "manage-project"].map(name => `[data-workspace-action="${name}"]`),
+      '[data-doc-action="select"]', '[data-action="leave-project"]', "[data-project-tab]", "[data-open-project-tab]", "[data-open-project]", '[class^="chron-"]:not([data-delivery-action])', "[data-chron-mode]", "[data-chron-nav]", "[data-chron-close]", "[data-chron-week]", "[data-chron-bin]").join();
+  function readOnly(root, data) {
+    for (const select of root.querySelectorAll("select[data-task-move]")) {
+      const work = data.tasks.find(task => task.id === select.dataset.taskMove), shown = document.createElement("span");
+      shown.className = "d-status"; shown.dataset.status = work.status; shown.textContent = taskStatusLabel(work.status);
+      (select.closest(".d-state-control") || select).replaceWith(shown);
+    }
+    for (const control of root.querySelectorAll("button, .d-file-more")) {
+      if (control.matches(stillWorks)) continue;
+      if (!control.matches(".d-context-link, .rl-item")) { control.remove(); continue; }
+      const line = document.createElement("div"); line.className = control.className + " is-static"; line.innerHTML = control.innerHTML; control.replaceWith(line);
+    }
+  }
   const originalRoom = renderProjectRoom;
   renderProjectRoom = function() {
     originalRoom();
     const data = workspaceData[uiState.projectId]; if (!data) return;
     projectRoom.classList.toggle("d-frozen", data.lifecycle === "archived");
     const heading = projectRoomHeader.querySelector(".project-heading-copy");
-    if (!projectRoom.classList.contains("reading-work")) heading?.insertAdjacentHTML("beforeend", `<div class="w-project-tools">${button("管理案件", "manage-project")}${uiState.projectTab === "overview" && !data.tasks.length && data.lifecycle === "active" ? '<button type="button" class="d-action" data-delivery-action="goal">設定目標</button>' : ""}${data.lifecycle === "archived" ? `<span>已封存</span>${button("還原案件", "restore-project")}` : ""}</div>`);
-    if (data.lifecycle === "archived") projectRoomContent.querySelector('[data-delivery-action="accept-goal"]')?.remove();
+    if (!projectRoom.classList.contains("reading-work")) heading?.insertAdjacentHTML("beforeend", `<div class="w-project-tools">${button("管理案件", "manage-project")}${uiState.projectTab === "overview" && !data.tasks.length && data.lifecycle === "active" ? '<button type="button" class="d-action" data-delivery-action="goal">設定目標</button>' : ""}</div>`);
+    const archived = data.lifecycle === "archived";
+    readOnlyLine.hidden = !archived;
     const work = data.tasks.find(task => task.id === uiState.focusRecordId);
     if (uiState.projectTab === "board" && work) {
       const link = projectRoomContent.querySelector('[data-delivery-action="evidence"]');
@@ -650,6 +686,8 @@
         });
       });
     }
+    if (archived) { readOnly(projectRoomHeader, data); readOnly(projectRoomContent, data); }
+    else projectRoomContent.querySelectorAll(".d-frozen").forEach(part => readOnly(part, data));
   };
   // The heading's figures follow the picked case, like the two counts in the top bar; 待解決問題 is that same count.
   updatePortfolioSummary = function() {
@@ -659,31 +697,30 @@
     portfolioIssueCount.textContent = deliveryModel.openIssueCount(uiState.focusProjectId);
     portfolioNearCount.textContent = getAttentionItems().filter(item => inScope(item.projectId) && ["逾期", "期限", "案件逾期", "案件期限", "重要日期", "行程"].includes(item.kind)).length;
   };
+  const mapEmpty = document.createElement("div"); mapEmpty.className = "map-empty"; mapEmpty.hidden = true; mapView.append(mapEmpty);
   const previousTopology = renderTopology;
   renderTopology = function() {
     syncCaseFilter();
     previousTopology();
     syncTopCounts();
-    if (workspaceUnreadable) {
-      topologyLayout = { width: 800, height: 380, projectY: new Map() };
-      mapStage.style.width = "800px"; mapStage.style.height = "380px";
-      mapStage.innerHTML = window.unreadableCard();
-    } else if (!getPortfolioProjects().length) {
-      topologyLayout = { width: 800, height: 380, projectY: new Map() };
-      mapStage.style.width = "800px"; mapStage.style.height = "380px";
-      mapStage.innerHTML = `<div class="w-empty-map"><h2>尚無進行中的案件</h2><p>建立案件，或從封存區還原既有案件。</p>${button("建立案件", "new-project")}${button("案件管理", "manager")}</div>`;
-    }
+    // Nothing to draw: the page says so beside the canvas, not on it (there it would shrink with the zoom), and the map's tools step aside.
+    const nothing = workspaceUnreadable || !getPortfolioProjects().length;
+    mapView.classList.toggle("is-empty", nothing); appFrame.classList.toggle("no-cases", nothing);
+    mapEmpty.hidden = !nothing;
+    mapEmpty.innerHTML = !nothing ? "" : workspaceUnreadable ? window.unreadableCard() : noCasesPage("還沒有案件", "建立後，這裡會畫出任務怎麼通往交付。");
+    if (nothing) { topologyLayout = { width: 800, height: 380, projectY: new Map() }; mapStage.style.width = "800px"; mapStage.style.height = "380px"; mapStage.innerHTML = ""; }
   };
   const controls = document.createElement("div"); controls.className = "w-overview-actions";
   controls.innerHTML = `<button type="button" class="primary-action" data-workspace-action="new-project">＋ 新增案件</button>${button("案件與備份", "manager")}`;
   workspaceHeading.querySelector("div")?.append(controls);
-  document.querySelector(".sample-flag").textContent = window.exampleWorkspace ? "範例工作區" : "本機工作區";
+  if (window.exampleWorkspace) document.querySelector(".sample-flag").textContent = "範例工作區"; else document.querySelector(".sample-flag").remove(); // that the data is on this device only is said at the other end of the bar
   const brand = document.querySelector(".identity strong");
-  brand.outerHTML = `<button type="button" class="w-brand" data-workspace-action="manager" aria-label="個人工作台：案件與備份">個人工作台 <span>⌄</span></button>`;
+  brand.outerHTML = `<button type="button" class="w-brand" data-workspace-action="manager" aria-label="個人工作台：案件與備份">個人工作台 <i class="fold-mark is-down" aria-hidden="true"></i></button>`;
   if (workspaceLoadError) {
+    showSaveState(workspaceUnreadable ? "unreadable" : "failed");
     const notice = document.createElement("div"); notice.className = "w-load-error"; notice.setAttribute("role", "alert");
     // In the page flow (never laid over the controls). Data that is readable but cannot be written can also be exported.
-    notice.innerHTML = `<span>${e(workspaceLoadError)}</span> ${button("匯入備份", "import")}${workspaceUnreadable ? "" : button("匯出備份", "export-keep")}`; workspace.prepend(notice);
+    notice.innerHTML = `<span class="state" data-tier="urgent">${workspaceUnreadable ? "資料讀不出來" : "沒有儲存"}</span><span>${e(workspaceLoadError)}</span> ${button("匯入備份", "import")}${workspaceUnreadable ? "" : button("匯出備份", "export-keep")}`; workspace.prepend(notice);
     toast.classList.remove("is-visible"); // the same words are in the notice, which stays
   }
   window.workspaceManager = { createProject, addProject, renameProject, archiveProject, restoreProject, deleteProject, storeFiles, fileContext, readBody, buildBackup, prepareImport, applyImport, undoImport, accessFile, snapshot, rollback, newProjectDialog };

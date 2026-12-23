@@ -201,7 +201,7 @@ const workTimeline = (() => {
   // An empty timeline says what puts something on it, with the button that does it.
   function emptyNext(meta) {
     const {scope, project} = meta, data = project && workspaceData[project.id];
-    if (scope === "all") return project ? '<p class="chron-empty">開啟案件，替任務填上期限，日期就會出現在這裡。</p>' : '<p class="chron-empty">先建立案件，再替任務填上期限。</p><button type="button" class="d-action" data-workspace-action="new-project">新增案件</button>';
+    if (scope === "all") return project ? '<p class="chron-empty">案件和任務都未排定。開啟案件，替任務填上期限，日期就會出現在這裡。</p>' : '<p class="chron-empty">案件和任務都未排定。</p>';
     if (!data || data.lifecycle !== "active") return "";
     if (!data.tasks.length) return '<p class="chron-empty">先安排任務並填上期限，日期就會出現在這裡。</p><button type="button" class="d-action" data-delivery-action="create">新增第一項任務</button>';
     return '<p class="chron-empty">任務還沒有日期。到案件現況替任務設定期限，或新增行程，就會出現在這裡。</p><button type="button" class="d-action" data-project-tab="overview">回案件現況設定期限</button>';
@@ -211,7 +211,7 @@ const workTimeline = (() => {
     const state = states.get(key) || {mode:"all",anchor:today,selected:null};
     states.set(key,state);
     const title = focus ? "任務時間軸" : scope === "all" ? "全局時間軸" : "案件時間軸";
-    if (!events.length) return '<h3>'+title+'</h3><p class="chron-empty">尚無已記錄的進度或預定日期。</p>'+emptyNext(meta);
+    if (!events.length) return '<h3>'+title+'</h3><p class="chron-empty">還沒有日期。</p>'+emptyNext(meta);
     let start = today, end = today;
     for (const ev of events) { start = Math.min(start,ev.day); end = Math.max(end,ev.day); }
     if (state.mode === "week") {start = state.anchor - (new Date(state.anchor*dayMs).getUTCDay()+6)%7; end = start+6;}

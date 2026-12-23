@@ -272,6 +272,8 @@ function saveWorkspaceData() {
     const revision = workspaceRevision + 1;
     localStorage.setItem(workspaceStorageKey, body(revision));
     workspaceRevision = revision;
+    document.querySelector(".w-conflict:not(.w-example-update)")?.remove(); // it went through: what was wrong is over
+    showSaveState("saved");
     return true;
   } catch (error) {
     storeRefused(error);
@@ -287,11 +289,46 @@ function otherTabAhead() {
   showTabConflict();
   return true;
 }
+
+// ---- 存了沒. The end of the top bar tells how it stands, and what went wrong stays there until it is over; a toast only tells what was done.
+// When devices are kept in step later, that is said here too: one more line in this table.
+const saveStates = { // state: [words, tier]
+  local: ["僅存本機", "normal"], saving: ["儲存中…", "normal"], saved: ["已儲存", "done"],
+  failed: ["沒有儲存", "urgent"], otherTab: ["需要重新載入", "attention"], unreadable: ["資料讀不出來", "urgent"]
+};
+const saveIndicator = document.querySelector(".local-indicator");
+let saveStateTimer = 0;
+function showSaveState(state) {
+  clearTimeout(saveStateTimer);
+  const [words, tier] = saveStates[state];
+  saveIndicator.dataset.storageState = state; saveIndicator.dataset.tier = tier; saveIndicator.textContent = words;
+  if (state === "saved") saveStateTimer = setTimeout(() => showSaveState("local"), 2000);
+}
+// Storing files takes a moment; only when it is long enough to wonder about is it said.
+function whileSaving(work) {
+  const timer = setTimeout(() => { if (["local", "saved"].includes(saveIndicator.dataset.storageState)) showSaveState("saving"); }, 400);
+  const done = () => { clearTimeout(timer); if (saveIndicator.dataset.storageState === "saving") showSaveState("local"); };
+  work.then(done, done);
+  return work;
+}
+// Nothing is kept of a change that was refused, so there is nothing to send again: this finds out whether storing works now.
+function trySavingAgain() {
+  const before = workspaceRevision, probe = workspaceStorageKey + "-probe";
+  try { localStorage.setItem(probe, "x".repeat(4096)); localStorage.removeItem(probe); }
+  catch (error) { console.warn(error); return showToast("還是沒有儲存。這台裝置的儲存空間可能滿了，請先匯出備份，再清出空間。"); }
+  if (!saveWorkspaceData()) return;
+  document.querySelector(".w-save-failed")?.remove();
+  if (workspaceRevision === before) showSaveState("local");
+  showToast(workspaceRevision === before ? "現在可以儲存了。請把剛才的動作再做一次。" : "已儲存。");
+}
 function storeRefused(error) {
   console.warn("Unable to save local workspace data", error);
   workspaceSaveCause = "store";
   workspaceSaveError = "瀏覽器未允許本機保存，這次變更沒有儲存。請檢查儲存空間後再試一次。";
   showToast(workspaceSaveError);
+  showSaveState("failed");
+  showNotice("w-save-failed", "urgent", "沒有儲存", "上次的變更沒有儲存，畫面已回到變更前。",
+    '<button type="button" class="d-action" data-w-retry>再試一次</button><button type="button" class="d-action" data-workspace-action="export-keep">匯出完整備份</button>');
 }
 // Several stored values that belong together: all of them, or none. `values` is [key, text] in order, text null = remove.
 function storeTogether(values) {
@@ -326,13 +363,20 @@ function saveFromForm(form, before) {
 // Tell the person right away when another tab changes the data, before they edit on an old copy.
 // A visible, lasting notice (not only a toast) with the way out: reloading takes in what the other tab saved.
 function showTabConflict() {
-  if (document.querySelector(".w-conflict:not(.w-example-update)")) return;
-  document.querySelector(".w-example-update")?.remove(); // one notice at a time, and this one matters more
+  showSaveState("otherTab");
+  showNotice("w-tab-ahead", "attention", "需要重新載入", "另一個分頁已更新了資料。重新載入前，這個分頁的新變更不會儲存。",
+    '<button type="button" class="d-action" data-w-reload>重新載入</button>');
+}
+// One line under the top bar: the mark, what happened, what to do. It pushes the page down and stays until it is dealt with.
+function showNotice(name, tier, words, text, buttons) {
+  if (document.querySelector("." + name) || document.querySelector(".w-tab-ahead")) return; // one at a time; another tab being ahead matters most
+  document.querySelector(".w-conflict")?.remove();
   const notice = document.createElement("div");
-  notice.className = "w-conflict"; notice.setAttribute("role", "alert");
-  notice.innerHTML = '<span>另一個分頁已更新了資料。請重新載入取得最新內容；在這之前，這個分頁的新變更不會儲存。</span> <button type="button" class="d-action" data-w-reload>重新載入</button>';
-  notice.querySelector("button").addEventListener("click", () => location.reload());
-  (document.querySelector(".app-frame") || document.body).prepend(notice);
+  notice.className = "w-conflict " + name; notice.setAttribute("role", "alert");
+  notice.innerHTML = `<span class="state" data-tier="${tier}">${words}</span><span>${text}</span><div class="d-actions">${buttons}</div>`;
+  notice.querySelector("[data-w-reload]")?.addEventListener("click", () => location.reload());
+  notice.querySelector("[data-w-retry]")?.addEventListener("click", trySavingAgain);
+  document.querySelector(".command-bar").after(notice);
   makeRoomForNotice(notice);
 }
 // Panels and toasts are placed from the top of the window: they start below the notice too, whichever one is there, and go back up with it.
@@ -340,7 +384,7 @@ function makeRoomForNotice(notice) {
   new ResizeObserver(() => document.documentElement.style.setProperty("--notice-height", `${document.querySelector(".w-conflict")?.offsetHeight || 0}px`)).observe(notice);
 }
 window.addEventListener("storage", event => {
-  if (event.key === workspaceStorageKey && readStoredRevision() !== workspaceRevision) { showToast("另一個分頁剛更新了資料，請重新載入頁面再繼續。"); showTabConflict(); }
+  if (event.key === workspaceStorageKey && readStoredRevision() !== workspaceRevision) { showTabConflict(); }
 });
 
 const initialPortfolioView = location.hash ? "map" : new URLSearchParams(location.search).get("view") === "timeline" ? "list" : "mine";
@@ -1035,6 +1079,18 @@ function getProjectSnapshot(project) {
   else if (!activeTasks.length) state = project.state;
   const lifecycleLabel = lifecycle === "paused" ? "暫停" : lifecycle === "completed" ? "完成" : lifecycle === "archived" ? "封存" : "進行中";
   return { completed, active: activeTasks, blockedTasks, openIssues, progress, currentTask, state, tone, deadline, hasOverdueTask, hasNearTask, lifecycle, lifecycleLabel };
+}
+
+// ---- 空白. A whole page with nothing on it: what is so, what it means, what to do. A section: one line, the button in it.
+const emptyPage = (title, text, actions = "") => `<section class="empty-page"><h2>${title}</h2><p>${text}</p>${actions ? `<div class="d-actions">${actions}</div>` : ""}</section>`;
+const emptyLine = (text, action = "") => `<p class="empty">${text}${action}</p>`;
+const newCaseButton = '<button type="button" class="primary-action" data-workspace-action="new-project">建立案件</button>';
+const archivedCasesButton = '<button type="button" class="d-action" data-workspace-action="archived">開啟已封存案件</button>';
+const exampleLink = () => window.exampleWorkspace ? "" : `<a class="d-action" href="${location.protocol === "file:" && !location.pathname.includes("/dist/") ? "./dist/examples.html" : "./examples.html"}" target="_blank" rel="noopener">開啟範例案件 ↗</a>`;
+// 案件、拓樸圖、時間軸 without a single live case: the same page, only what it is for differs.
+function noCasesPage(title, text) {
+  const archived = topologyProjects.length;
+  return archived ? emptyPage("沒有進行中的案件", `已封存 ${archived} 個，資料都還在。`, newCaseButton + archivedCasesButton) : emptyPage(title, text, newCaseButton + exampleLink());
 }
 
 function getNode(nodeId) {
@@ -1766,7 +1822,7 @@ function todayPanelHTML() {
     // Each part of a label stays on one line: 「逾期 11 天」 never breaks in the middle.
     const label = String(item.tag || item.kind).split(" · ").map((part, index) => `<span>${index ? "· " : ""}${escapeHTML(part)}</span>`).join(" ");
     return `<button class="attention-row" type="button" ${navigation}>
-        <span class="attention-kind${item.tone ? " " + item.tone : ""}">${label}</span>
+        <span class="attention-kind${item.tone ? " " + item.tone : ""}" data-tier="${item.tier || (item.late ? "urgent" : "normal")}">${label}</span>
         <strong>${escapeHTML(item.heading || item.title)}</strong>
         <small>${escapeHTML(item.note || [getProject(item.projectId)?.name, item.context].filter(Boolean).join(" · "))}</small>
       </button>`;
@@ -1774,26 +1830,25 @@ function todayPanelHTML() {
   const more = (id, title, items) => items.length ? `<section class="attention-more" data-panel-section="${id}" aria-labelledby="panel-${id}"><h3 id="panel-${id}">${title} <small>${items.length}</small></h3><div class="attention-list">${items.map(row).join("")}</div></section>` : "";
   return `
     ${panelScope()}<h2 class="inspector-title">今日要處理</h2>
-    <div class="attention-summary"><strong>${today.length}</strong><span>件需要處理</span><strong>${new Set(today.map(item => item.projectId)).size}</strong><span>個相關案件</span></div>
-    <div class="attention-list" data-panel-section="today">${today.map(row).join("") || `<div class="empty-state">今天沒有需要處理的事。</div>`}</div>
+    ${today.length ? `<div class="attention-summary"><strong>${today.length}</strong><span>件需要處理</span><strong>${new Set(today.map(item => item.projectId)).size}</strong><span>個相關案件</span></div>` : `<div class="attention-summary is-zero"><strong>0</strong></div>`}
+    <div class="attention-list" data-panel-section="today">${today.map(row).join("") || emptyLine("今天沒有需要處理的事。" + (week.length ? "下面是接下來 7 天。" : ""))}</div>
     ${more("week", "接下來 7 天", week)}${more("other", "其他提醒", other)}
-    <div class="inspector-actions"><button type="button" data-action="open-command">搜尋全部</button><button type="button" data-action="close-inspector">關閉</button></div>`;
+    <div class="inspector-actions"><button type="button" data-action="open-command">搜尋全部</button></div>`;
 }
 function openAttentionPanel(trigger) { showCountPanel(TODAY_PANEL, todayPanelHTML(), trigger); }
 
 function issuesPanelHTML() {
   const rows = deliveryModel.openIssues(uiState.focusProjectId), delivered = deliveryModel.deliveredIssues(uiState.focusProjectId);
   const row = ({ project, issue }) => `<button class="attention-row" type="button" data-open-issues-project="${escapeHTML(project.id)}">
-        <span class="attention-kind">問題</span>
+        <span class="attention-kind" data-tier="urgent">問題</span>
         <strong>${escapeHTML(issue.title || issue.name || "未命名問題")}</strong>
         <small>${escapeHTML(project.name)}</small>
       </button>`;
   return `
     ${panelScope()}<h2 class="inspector-title">待解決問題</h2>
-    <div class="attention-summary"><strong>${rows.length}</strong><span>個待解決問題</span></div>
-    <div class="attention-list" data-panel-section="issues">${rows.map(row).join("") || `<div class="empty-state">目前沒有待解決問題。</div>`}</div>
-    ${delivered.length ? `<details class="attention-more delivered-issues" data-panel-section="delivered"><summary>已交付案件另有 ${delivered.length} 個未解決的問題</summary><div class="attention-list">${delivered.map(row).join("")}</div></details>` : ""}
-    <div class="inspector-actions"><button type="button" data-action="close-inspector">關閉</button></div>`;
+    <div class="attention-summary${rows.length ? "" : " is-zero"}"><strong>${rows.length}</strong>${rows.length ? "<span>個待解決問題</span>" : ""}</div>
+    <div class="attention-list" data-panel-section="issues">${rows.map(row).join("") || emptyLine("目前沒有待解決問題。", uiState.surface === "project" && workspaceData[uiState.projectId]?.lifecycle !== "archived" ? '<button type="button" class="d-action" data-action="open-capture" data-capture-kind="issue">記錄問題</button>' : "")}</div>
+    ${delivered.length ? `<details class="attention-more delivered-issues" data-panel-section="delivered"><summary>已交付案件另有 ${delivered.length} 個未解決的問題</summary><div class="attention-list">${delivered.map(row).join("")}</div></details>` : ""}`;
 }
 function openIssuesPanel(trigger) { showCountPanel(ISSUES_PANEL, issuesPanelHTML(), trigger); }
 
@@ -1806,7 +1861,7 @@ function openCapturePicker() {
   const rows = topologyProjects.map(project => {
     const snapshot = getProjectSnapshot(project);
     return `<button class="attention-row" type="button" data-capture-project="${project.id}">
-      <span class="attention-kind">${snapshot.openIssues.length ? `${snapshot.openIssues.length} 問題` : "案件"}</span>
+      <span class="attention-kind" data-tier="${snapshot.openIssues.length ? "urgent" : "normal"}">${snapshot.openIssues.length ? `${snapshot.openIssues.length} 問題` : "案件"}</span>
       <strong>${escapeHTML(project.name)}</strong>
       <small>${escapeHTML(snapshot.state)} / ${snapshot.progress}% / ${escapeHTML(snapshot.deadline.display)}</small>
     </button>`;
@@ -1815,8 +1870,7 @@ function openCapturePicker() {
     <p class="inspector-project">案件紀錄</p>
     <h2 class="inspector-title">選擇紀錄所屬案件</h2>
     <section class="inspector-section"><p>選擇後會進入該案件，並直接開啟新增紀錄。</p></section>
-    <div class="attention-list">${rows}</div>
-    <div class="inspector-actions"><button type="button" data-action="close-inspector">取消</button></div>`;
+    <div class="attention-list">${rows}</div>`;
   inspector.classList.add("is-open");
   inspector.setAttribute("aria-hidden", "false");
   inspector.inert = false;
@@ -2051,6 +2105,10 @@ function focusProjectRecord(recordId) {
   window.setTimeout(() => target.classList.remove("is-targeted"), 1800);
 }
 
+// Drawn, not typed: ← + − ⋯ fall outside the Latin font and would come out in whatever the Chinese font makes of them.
+const icon = path => `<svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path d="${path}"/></svg>`;
+const backIcon = icon("M10 3 5 8l5 5"), openIcon = icon("m6 4 4 4-4 4"), foldIcon = icon("m4 6 4 4 4-4");
+const moreIcon = '<svg class="icon is-dots" viewBox="0 0 16 16" aria-hidden="true"><circle cx="3" cy="8" r="1.3"/><circle cx="8" cy="8" r="1.3"/><circle cx="13" cy="8" r="1.3"/></svg>';
 function renderProjectRoom() {
   const project = getProject(uiState.projectId);
   const data = workspaceData[uiState.projectId];
@@ -2070,7 +2128,7 @@ function renderProjectRoom() {
 
   projectRoomHeader.innerHTML = `
     <div class="project-heading-main">
-      <button class="project-back" type="button" data-action="leave-project" aria-label="返回案件列表">←</button>
+      <button class="project-back" type="button" data-action="leave-project" aria-label="返回案件列表">${backIcon}</button>
       <div class="project-heading-copy">
         <p class="project-breadcrumb">${uiState.view === "mine" ? "我的任務" : uiState.view === "cases" ? "案件" : uiState.view === "list" ? "時間軸" : "拓樸圖"} / 案件工作區</p>
         <h1 tabindex="-1">${escapeHTML(project.name)}</h1>
@@ -2202,7 +2260,7 @@ function renderProjectRecords(data) {
     return `<section class="issue-thread">
       ${renderRecordRow({ ...issue, kind: "issue", context: issueContextLabel(data, issue), evidenceCount: issueEvidence.length, evidenceFirstId: issueEvidence[0]?.id || "", nextTaskTitle: issue.nextTaskId ? data.tasks.find(task => task.id === issue.nextTaskId)?.title || "" : "" }, { source: "record", deletable: true })}
       <div class="issue-decisions">
-        <div class="issue-decisions-heading"><div><span>決策</span><small>${linkedDecisions.length ? `${linkedDecisions.length} 筆已連結` : "尚未記錄決策"}</small></div><button class="context-action inline-context-action" type="button" data-decision-for="${escapeHTML(issue.id)}">記錄決策</button></div>
+        <div class="issue-decisions-heading"><div><span>決策</span><small>${linkedDecisions.length ? `${linkedDecisions.length} 筆已連結` : "還沒有決策"}</small></div><button class="context-action inline-context-action" type="button" data-decision-for="${escapeHTML(issue.id)}">記錄決策</button></div>
         ${linkedDecisions.length ? linkedDecisions.map(decision => {
           const nextTask = decision.nextTaskId ? data.tasks.find(task => task.id === decision.nextTaskId) : null;
           return renderRecordRow({ ...decision, kind: "decision", nextTaskTitle: nextTask?.title || "" }, { source: "record", deletable: true, nested: true });
@@ -2212,9 +2270,9 @@ function renderProjectRecords(data) {
   }).join("");
   const legacyDecisions = data.decisions.filter(decision => !linkedDecisionIds.has(decision.id));
   return `<div class="project-surface">
-    <div class="surface-heading"><div><h2>問題與決策</h2></div><div class="surface-actions"><button class="primary-action" type="button" data-action="open-capture" data-capture-kind="issue">記錄問題</button><button class="secondary-action" type="button" data-action="open-capture" data-capture-kind="decision" ${data.issues.length ? "" : "disabled"}>記錄決策</button></div></div>
+    <div class="surface-heading"><div><h2>問題與決策</h2></div><div class="surface-actions"><button class="primary-action" type="button" data-action="open-capture" data-capture-kind="issue">記錄問題</button><button class="secondary-action" type="button" data-action="open-capture" data-capture-kind="decision" ${data.issues.length ? "" : "hidden"}>記錄決策</button></div></div>
     <div class="records-layout">
-      <div class="issue-thread-list">${issueThreads || `<div class="empty-state">尚無問題紀錄。</div>`}${legacyDecisions.length ? `<section class="legacy-decisions"><div class="legacy-decisions-heading"><span>未指定問題的決策</span><small>這些決策未記錄所屬問題。</small></div>${legacyDecisions.map(item => renderRecordRow({ ...item, kind: "decision" }, { source: "record", deletable: true })).join("")}</section>` : ""}</div>
+      <div class="issue-thread-list">${issueThreads || emptyLine("還沒有問題。遇到卡住的事先記下來，之後的決策會接在同一個問題下面。")}${legacyDecisions.length ? `<section class="legacy-decisions"><div class="legacy-decisions-heading"><span>未指定問題的決策</span><small>這些決策未記錄所屬問題。</small></div>${legacyDecisions.map(item => renderRecordRow({ ...item, kind: "decision" }, { source: "record", deletable: true })).join("")}</section>` : ""}</div>
       <aside class="project-context-rail"><section class="context-section"><h3>案件統計</h3><p>${data.issues.filter(item => item.status === "open").length} 個待解決問題<br>${data.decisions.filter(item => item.issueId).length} 筆已記錄的決策${legacyDecisions.length ? `<br>${legacyDecisions.length} 個舊決策尚未連結` : ""}</p></section></aside>
     </div>
   </div>`;
@@ -2255,7 +2313,7 @@ function renderProjectFiles(data) {
 function renderProjectActivity(data) {
   return `<div class="project-surface">
     <div class="surface-heading"><div><h2>完整紀錄</h2><p>依日期查看任務進度、問題、決策和文件。</p></div><div class="surface-actions"><button class="primary-action" type="button" data-action="open-capture" data-capture-kind="note">新增紀錄</button></div></div>
-    <div class="record-list">${data.activity.map(item => renderRecordRow(item, { source: "activity", deletable: /^activity-(issue|decision|note)-\d+$/.test(item.id) })).join("") || `<div class="empty-state">尚無任務紀錄</div>`}</div>
+    <div class="record-list">${data.activity.map(item => renderRecordRow(item, { source: "activity", deletable: /^activity-(issue|decision|note)-\d+$/.test(item.id) })).join("") || emptyLine("還沒有紀錄。新增任務、收件或做決定後，經過會依日期列在這裡。")}</div>
   </div>`;
 }
 
@@ -2831,7 +2889,7 @@ function renderCommandResults(query = "") {
   commandResults.innerHTML = visibleCommandItems.length ? visibleCommandItems.map((item, index) => `
     <button class="command-result ${index === uiState.commandSelection ? "is-selected" : ""}" type="button" data-command-index="${index}">
       <span>${escapeHTML(item.kind)}</span><strong>${escapeHTML(item.title)}</strong><small>${escapeHTML(item.detail)}</small>
-    </button>`).join("") + (hiddenCount ? `<div class="command-more" role="status">還有 ${hiddenCount} 筆符合，請縮小關鍵字。</div>` : "") : `<div class="command-empty"><strong>沒有符合的結果</strong><span>可以改用案件、任務、問題、資料名稱或網址搜尋。</span></div>`;
+    </button>`).join("") + (hiddenCount ? `<div class="command-more" role="status">還有 ${hiddenCount} 筆符合，請縮小關鍵字。</div>` : "") : `<div class="command-empty"><strong>找不到「${escapeHTML(commandInput.value.trim())}」</strong><span>已搜尋案件、任務、問題和文件。換個較短的字試試。</span><div class="d-actions"><button type="button" class="d-action" data-command-clear>清除文字</button></div></div>`;
   const selectedResult = commandResults.querySelector(".is-selected");
   if (selectedResult) {
     const containerRect = commandResults.getBoundingClientRect();
@@ -3148,6 +3206,10 @@ linkForm.addEventListener("submit", event => {
 
 linkUrl.addEventListener("input", () => linkUrl.setCustomValidity(""));
 
+commandResults.addEventListener("click", event => {
+  if (!event.target.closest("[data-command-clear]")) return;
+  commandInput.value = ""; commandInput.dispatchEvent(new Event("input")); commandInput.focus();
+});
 commandInput.addEventListener("input", () => {
   uiState.commandSelection = 0;
   renderCommandResults(commandInput.value);
@@ -3484,8 +3546,6 @@ window.addEventListener("resize", () => {
 
 window.addEventListener("popstate", routeFromLocation);
 
-const portfolioPeriod = document.querySelector("#portfolio-period");
-if (portfolioPeriod) portfolioPeriod.textContent = `${getISOWeekLabel()}`;
 // delivery.js normalizes the delivery model before the first save and render.
 
 // The two count buttons say whether their panel is open, however it was opened or closed.
