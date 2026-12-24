@@ -215,21 +215,24 @@ dialog form > .d-help:empty, .d-form-fields:empty { display: none; }
 .d-home-side { grid-area: 1 / 2 / 3 / 3; position: relative; min-width: 0; }
 .d-home h2 { font-size: var(--fs-section); line-height: var(--lh-title); margin: 0 0 var(--s-2); }
 .d-home h2 small { margin-left: var(--s-1); color: var(--text-2); font-size: inherit; font-weight: var(--fw-number); }
-.d-now { display: flex; align-items: center; gap: var(--s-5); min-height: 84px; margin-bottom: var(--s-6); }
-.d-now-figure { flex: none; white-space: nowrap; display: flex; align-items: flex-end; gap: var(--s-3); margin: 0; }
+/* The number falls apart into its reasons along the map's lines. */
+.d-now { display: flex; align-items: stretch; min-height: 112px; margin-bottom: var(--s-6); }
+.d-now-figure { flex: none; white-space: nowrap; display: flex; align-items: center; gap: var(--s-3); margin: 0; }
 .d-now-number { font-size: var(--fs-hero); font-weight: var(--fw-hero); }
 .d-now-name { font-size: var(--fs-section); font-weight: var(--fw-strong); line-height: 1.1; }
 .d-now.is-zero .d-now-number { color: var(--text-3); }
-.d-now-reasons { display: flex; flex-wrap: wrap; align-self: flex-end; gap: 0 var(--s-4); margin-bottom: 4px; }
-.d-now-reasons p { margin: 0; color: var(--text-2); font-size: var(--fs-row); }
-.d-now-reason { display: inline-flex; align-items: baseline; gap: 6px; min-height: var(--touch); padding: 0; border: 0; background: transparent; cursor: pointer; }
+.d-now-fan { flex: none; width: 104px; margin: 0 var(--s-3) 0 var(--s-4); }
+.d-now-reasons { display: flex; flex-direction: column; }
+.d-now-figure + .d-now-reasons { margin-left: var(--s-5); } /* one reason: no lines between */
+.d-now-reasons p { margin: auto 0; color: var(--text-2); font-size: var(--fs-row); }
+.d-now-reason { flex: 1 1 0; display: inline-flex; align-items: center; gap: 6px; min-height: 28px; padding: 0; border: 0; background: transparent; cursor: pointer; }
 .d-now-reason .state { font-size: var(--fs-label); }
 .d-now-reason b { font-size: var(--fs-section); font-weight: var(--fw-text); }
 .d-now-reason:hover { text-decoration: underline 1px; text-underline-offset: 5px; }
 /* 最近的交付: the nearest is as large as the list's headline, the others are lines. */
 .d-next { margin-bottom: var(--s-7); }
 .d-next h2 { margin-bottom: var(--s-3); color: var(--text-2); font-size: var(--fs-label); }
-.d-next-row, .d-next-rest { display: grid; grid-template-columns: 112px minmax(0, 1fr) auto; align-items: baseline; gap: 0 var(--s-3); width: 100%; min-height: var(--touch); padding: 2px 0; border: 0; background: transparent; color: var(--text-1); font-size: var(--fs-label); text-align: left; cursor: pointer; }
+.d-next-row, .d-next-rest { display: grid; grid-template-columns: 128px minmax(0, 1fr) auto; align-items: baseline; gap: 0 var(--s-3); width: 100%; min-height: var(--touch); padding: 2px 0; border: 0; background: transparent; color: var(--text-1); font-size: var(--fs-label); text-align: left; cursor: pointer; }
 .d-next-row strong { overflow-wrap: anywhere; font-size: var(--fs-row); }
 .d-next-days { color: var(--tone); font-size: var(--fs-note); white-space: nowrap; }
 .d-next-days[data-tier="normal"] { --tone: var(--text-2); }
@@ -237,13 +240,13 @@ dialog form > .d-help:empty, .d-form-fields:empty { display: none; }
 .d-next-days[data-tier="normal"] b { color: var(--text-1); }
 .d-next-mine { display: inline-flex; align-items: baseline; gap: var(--s-3); color: var(--text-2); font-size: var(--fs-note); white-space: nowrap; }
 .d-next-mine .state { font-size: var(--fs-note); }
-.d-next-case:first-of-type .d-next-row { margin-bottom: var(--s-2); }
+.d-next-case:first-of-type .d-next-row { align-items: flex-end; min-height: 56px; margin-bottom: var(--s-2); }
 .d-next-case:first-of-type strong { font-size: var(--fs-lead); line-height: var(--lh-title); }
-.d-next-case:first-of-type .d-next-days b { font-size: var(--fs-number); line-height: var(--lh-number); }
-.d-next-case:first-of-type .d-next-days b.is-words { font-size: var(--fs-section); }
+.d-next-case:first-of-type .d-next-days b { font-size: var(--fs-figure); line-height: var(--lh-number); }
+.d-next-case:first-of-type .d-next-days b.is-words { font-size: var(--fs-lead); font-weight: var(--fw-number); }
 :is(.d-next-row, .d-next-rest):hover :is(strong, span:first-child:not([data-tier])) { text-decoration: underline 1px; text-underline-offset: 5px; }
-.d-next-rest { grid-template-columns: minmax(0, 1fr) auto; padding-left: calc(112px + var(--s-3)); color: var(--accent); }
-.d-next-ask { display: flex; align-items: center; justify-content: space-between; gap: var(--s-4); width: 100%; min-height: 40px; margin-bottom: var(--s-2); padding: 0 0 0 calc(112px + var(--s-3)); border: 0; background: transparent; color: var(--text-1); font-size: var(--fs-label); text-align: left; cursor: pointer; }
+.d-next-rest { grid-template-columns: minmax(0, 1fr) auto; padding-left: calc(128px + var(--s-3)); color: var(--accent); }
+.d-next-ask { display: flex; align-items: center; justify-content: space-between; gap: var(--s-4); width: 100%; min-height: 40px; margin-bottom: var(--s-2); padding: 0 0 0 calc(128px + var(--s-3)); border: 0; background: transparent; color: var(--text-1); font-size: var(--fs-label); text-align: left; cursor: pointer; }
 .d-brief-jump { display: none; }
 @media (max-width: 680px) {
   .d-home-heading { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
@@ -261,26 +264,12 @@ dialog form > .d-help:empty, .d-form-fields:empty { display: none; }
 .d-home-tier-line b { font-weight: var(--fw-text); }
 /* 逾期 as the headline: the size says it, not another box. The first one carries the page's one filled button. */
 .d-home-entry.is-lead { min-height: var(--lead-h); }
-.is-lead .d-home-text strong { font-size: var(--fs-lead); line-height: 1.35; }
+.is-lead .d-home-text strong { font-size: var(--fs-title); line-height: 1.35; }
 .is-lead .d-home-due[data-tier] { min-height: 28px; font-size: var(--fs-label); }
 .is-first .d-home-action { border-color: var(--accent); background: var(--accent); color: var(--on-accent); font-weight: var(--fw-strong); }
 .is-first :is(.d-home-row:not(.is-split):is(:hover, :focus-visible) .d-home-action, .is-split > .d-home-action:hover) { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 88%, var(--text-1)); }
 
-/* ---- 程度二. The number is larger and falls apart into its reasons along the map's lines; the list below is parted by the same reasons, each part
-   on its own line, red as far as the headlines; how late is a number of its own. The number itself is hardly larger than in 程度一. */
-[data-focus="2"] .d-now { align-items: stretch; gap: 0; min-height: 112px; }
-[data-focus="2"] .d-now-figure { align-items: center; }
-[data-focus="2"] .d-now-name { align-self: center; }
-[data-focus="2"] .d-now-number { font-size: var(--fs-hero-2); }
-[data-focus="2"] .d-now-fan { flex: none; width: 104px; margin: 0 var(--s-3) 0 var(--s-4); }
-[data-focus="2"] .d-now-reasons { flex-direction: column; flex-wrap: nowrap; align-self: stretch; margin: 0; }
-[data-focus="2"] .d-now-figure + .d-now-reasons { margin-left: var(--s-5); } /* one reason: no lines between */
-[data-focus="2"] .d-now-reason { flex: 1 1 0; align-items: center; min-height: 28px; }
-[data-focus="2"] .d-now-reasons p { margin: auto 0; }
-[data-focus="2"] :is(.d-next-row) { grid-template-columns: 128px minmax(0, 1fr) auto; } [data-focus="2"] :is(.d-next-rest, .d-next-ask) { padding-left: calc(128px + var(--s-3)); }
-[data-focus="2"] .d-next-case:first-of-type .d-next-row { min-height: 56px; align-items: flex-end; }
-[data-focus="2"] .d-next-case:first-of-type .d-next-days b { font-size: var(--fs-figure); }
-[data-focus="2"] .d-next-case:first-of-type .d-next-days b.is-words { font-size: var(--fs-lead); font-weight: var(--fw-number); }
+/* The list is parted by the same reasons, each part on a line of its own, red as far as the headlines; how late is a number of its own. */
 .d-home-band + .d-home-band { margin-top: var(--s-3); }
 .d-home-band h3 { display: flex; align-items: center; gap: var(--s-2); min-height: 32px; margin: 0; font-size: var(--fs-label); }
 .d-home-band h3 .state { font-size: var(--fs-label); }
@@ -296,7 +285,6 @@ dialog form > .d-help:empty, .d-form-fields:empty { display: none; }
 .d-home-stop .d-home-row:has(.d-home-due[data-tier="urgent"]) { grid-template-columns: minmax(0, 1fr) auto auto; }
 .d-home-stop .d-home-row:has(.d-home-due[data-tier="urgent"]) .d-home-text { grid-area: 1 / 1; }
 .d-home-stop .is-lead .d-home-due b { font-size: var(--fs-number); font-weight: var(--fw-number); line-height: var(--lh-number); }
-[data-focus="2"] .is-lead .d-home-text strong { font-size: var(--fs-title); }
 .d-home-quiet .d-home-row { min-height: 40px; padding-block: 6px; }
 .d-home-quiet .d-home-text { display: flex; align-items: baseline; gap: 10px; }
 .d-home-quiet .d-home-text strong { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: var(--fw-text); color: var(--text-2); }

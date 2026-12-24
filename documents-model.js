@@ -60,7 +60,7 @@
       const targets = entry.projectId ? [{ projectId: entry.projectId, workIds: entry.taskId ? [entry.taskId] : [] }] : type === "updated" ? usages(doc.id).map(use => ({ projectId: use.projectId, workIds: use.file.workIds })) : [];
       for (const target of targets) {
         const data = workspaceData[target.projectId]; if (!data) continue;
-        const log = { id: uid("activity"), kind: "note", title: `${entry.supersedesId ? "更正：" : ""}${logNames[type]} · ${doc.name}`, detail: [entry.person, entry.channel, entry.note].filter(Boolean).join(" · "), date: entry.date, at: entry.recordedAt, documentId: doc.id, documentEventId: entry.id, versionId: entry.versionId, taskId: entry.taskId || "" };
+        const log = { id: uid("activity"), kind: "note", title: `${entry.supersedesId ? "更正：" : ""}${logNames[type]} · ${doc.name}`, actor: entry.actor, via: deliveryModel.place(), detail: [entry.person, entry.channel, entry.note].filter(Boolean).join(" · "), date: entry.date, at: entry.recordedAt, documentId: doc.id, documentEventId: entry.id, versionId: entry.versionId, taskId: entry.taskId || "" };
         data.activity.unshift(log);
         for (const id of target.workIds || []) { const task = data.tasks.find(item => item.id === id); if (task) { task.history ||= []; task.history.unshift({ ...log, taskId: id, status: task.status }); } }
       }
@@ -124,7 +124,8 @@
               if (legacy) legacy.type = "receipt_confirmed";
             }
             // Imported copies remap IDs. Match the relationship, not a constructed ID.
-            if (doc.events.some(item => item.roundId === round.id && item.versionId === ref.versionId && item.type === type)) return;
+            if (doc.events.some(item => item.roundId === round.id && item.versionId === ref.versionId && item.type === type && !item.undone)) return;
+            if (doc.events.some(item => item.id === values.id)) values.id += "-" + crypto.randomUUID().slice(0, 8); // taken back before and done again: a line of its own
             return event(doc, type, values);
           };
           if (inbound ? round.receivedDate : round.sentDate) derived(inbound ? "received" : "provided", { ...base, id: `${round.id}-${ref.versionId}-transfer`, date: inbound ? round.receivedDate : round.sentDate, note: round.note || request.title, verification: "manual" });
@@ -134,13 +135,18 @@
             response = rows.find(row => row.response?.state === "revise")?.response ||
               (rows.length && rows.every(row => row.response?.state === "accepted") && rows.map(row => row.response).sort((a,b) => b.at.localeCompare(a.at))[0]);
           }
-          if (response && ["revise", "accepted"].includes(response.state)) derived(response.state === "revise" ? inbound ? "incomplete" : "returned" : inbound ? "receipt_confirmed" : "confirmed", { ...base, id: `${round.id}-${ref.versionId}-${response.state}`, relatedEventId: doc.events.find(item => item.roundId === round.id && item.versionId === ref.versionId && item.type === (inbound ? "received" : "provided"))?.id || "", recordedAt: response.at, date: response.date || localISODate(new Date(response.at)), note: response.note || response.reply || "", verification: "manual" });
+          if (response && ["revise", "accepted"].includes(response.state)) derived(response.state === "revise" ? inbound ? "incomplete" : "returned" : inbound ? "receipt_confirmed" : "confirmed", { ...base, id: `${round.id}-${ref.versionId}-${response.state}`, relatedEventId: doc.events.find(item => item.roundId === round.id && item.versionId === ref.versionId && item.type === (inbound ? "received" : "provided") && !item.undone)?.id || "", recordedAt: response.at, date: response.date || localISODate(new Date(response.at)), note: response.note || response.reply || "", verification: "manual" });
         }
       }
     }
   }
-  function snapshot() { sync(); return { projects: projectRegistry(), workspaceData: clone(workspaceData), documentLibrary: clone(documentLibrary) }; }
+  // The round a task's record took back: what the documents' own history says of it is marked too, not removed.
+  function markUndone(roundId, which, mark) {
+    for (const doc of documentLibrary.documents) for (const item of doc.events) if (item.roundId === roundId && !item.undone && which(item)) item.undone = { ...mark };
+  }
+  function snapshot() { sync(); return { projects: projectRegistry(), workspaceData: clone(workspaceData), documentLibrary: clone(documentLibrary), deletionLog: clone(deletionLog) }; }
   function restore(state) {
+    if (state.deletionLog) deletionLog.splice(0, deletionLog.length, ...clone(state.deletionLog));
     documentLibrary.documents = clone(state.documentLibrary?.documents || []);
     for (const id of Object.keys(workspaceData)) delete workspaceData[id];
     Object.assign(workspaceData, clone(state.workspaceData)); hydrate(workspaceData);
@@ -177,5 +183,5 @@
   }
   try { validate(documentLibrary); hydrate(workspaceData); }
   catch (error) { workspaceLoadError = (console.warn(error), "文件庫讀不出來。原始資料已保留，目前停止儲存任何變更。請由備份還原。"); }
-  window.documentModel = { find, current, validate, hydrate, event, link, source, usages, sync, snapshot, restore, mutate, ingest };
+  window.documentModel = { find, current, validate, hydrate, event, link, source, usages, sync, markUndone, snapshot, restore, mutate, ingest };
 })();

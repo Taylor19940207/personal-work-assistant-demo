@@ -96,18 +96,13 @@
   /* The number, why, then the list: a phone is opened to see what to do. Which case is next comes after it (the 案件 tab, one tap away, is sorted by it), then what others are doing. */
   .d-home { display: flex; flex-direction: column; gap: 0; }
   .d-home-side, .d-home-side::before { display: contents; }
-  .d-now { min-height: 0; margin-bottom: var(--s-4); } .d-next { margin: var(--s-7) 0 0; } .d-home-following { margin-top: var(--s-7); }
-  .d-now { flex-wrap: wrap; gap: 0 var(--s-4); }
-  .d-now-reasons { margin: 6px 0 0; align-self: center; gap: 0 14px; }
+  .d-now { min-height: 0; margin-bottom: var(--s-4); } .d-now-fan { width: 64px; margin: 0 var(--s-2) 0 var(--s-3); } .d-now-reason { min-height: 44px; } .d-next { margin: var(--s-7) 0 0; } .d-home-following { margin-top: var(--s-7); }
   .d-home-following .d-home-entry .d-home-follow.d-home-follow { min-height: 44px; }
   .d-next h2 { margin-bottom: var(--s-1); }
-  .d-next-row.d-next-row { grid-template-columns: 76px minmax(0, 1fr); align-content: center; } .d-next-case .d-next-row.d-next-row { margin: 0; }
+  .d-next-row.d-next-row { grid-template-columns: 92px minmax(0, 1fr); align-content: center; } .d-next-case .d-next-row.d-next-row { min-height: 44px; margin: 0; }
   .d-next-days:has(.is-words) { white-space: normal; } .d-next-days b.is-words { font-size: var(--fs-label); }
-  .d-next-rest { padding-left: calc(76px + var(--s-3)); } .d-next-ask { flex-wrap: wrap; min-height: 44px; gap: 0 var(--s-3); padding-left: calc(76px + var(--s-3)); }
+  .d-next-rest { padding-left: calc(92px + var(--s-3)); } .d-next-ask { flex-wrap: wrap; min-height: 44px; gap: 0 var(--s-3); padding-left: calc(92px + var(--s-3)); }
   .d-next-ask .d-home-action { min-height: 44px; }
-  [data-focus="2"] .d-now { flex-wrap: nowrap; min-height: 0; } [data-focus="2"] .d-now-fan { width: 64px; margin: 0 var(--s-2) 0 var(--s-3); }
-  [data-focus="2"] .d-now-reason { min-height: 44px; }
-  [data-focus="2"] .d-next-case .d-next-row.d-next-row { grid-template-columns: 92px minmax(0, 1fr); min-height: 44px; } [data-focus="2"] :is(.d-next-rest, .d-next-ask) { padding-left: calc(92px + var(--s-3)); }
   .d-home-stop { padding-left: 24px; } .d-home-stop > .d-branch { width: 16px; }
   .d-home-stop .d-home-row.d-home-row { grid-template: "text action" auto / minmax(0, 1fr) auto; }
   .d-home-stop .d-home-row.d-home-row:has(.d-home-due[data-tier="urgent"]) { grid-template: "due due" auto "text action" auto / minmax(0, 1fr) auto; }

@@ -42,6 +42,12 @@ if (window.exampleWorkspace) topologyProjects.length = 0;
 const workspaceStorageKey = window.exampleWorkspace ? "personal-assistant-examples-v1" : "personal-assistant-workspaces-v6";
 const legacyWorkspaceStorageKey = "personal-assistant-workspaces-v5";
 const documentLibrary = { documents: [] };
+const deletionLog = []; // cases deleted for good: who, when, which. Outside every case, for the case's own records are gone with it.
+// Only whole entries are taken in, from the store or a backup; an older one has none at all.
+function readDeletions(list) {
+  return (Array.isArray(list) ? list : []).filter(item => item && ["id", "title", "detail", "at"].every(key => typeof item[key] === "string") && !isNaN(new Date(item.at)))
+    .map(({ id, title, detail, at, actor, via, date, projectId }) => ({ id, kind: "case", actor: String(actor || ""), title, detail, projectId: String(projectId || ""), date: String(date || at.slice(0, 10)), at, via: String(via || "") }));
+}
 let workspaceLoadError = "", workspaceUnreadable = false;
 function projectDefinition(source) {
   if (!source || typeof source.id !== "string" || !/^[a-zA-Z0-9_-]+$/.test(source.id) || ["__proto__", "prototype", "constructor"].includes(source.id) || typeof source.name !== "string" || !source.name.trim()) throw new Error("專案定義不完整");
@@ -214,6 +220,7 @@ function loadWorkspaceData() {
       if (!Array.isArray(payload.documentLibrary.documents)) throw new Error("文件庫格式不正確");
       documentLibrary.documents = payload.documentLibrary.documents;
     }
+    deletionLog.push(...readDeletions(payload?.deletionLog));
     if (payload != null && (!saved || typeof saved !== "object" || Array.isArray(saved))) throw Error("工作區資料格式不正確");
     if (!saved) {
       topologyProjects.length = 0;
@@ -267,7 +274,7 @@ function saveWorkspaceData() {
     // Nothing changed since what is stored: write nothing, so merely opening the page (or saving twice) never bumps the
     // revision and never makes another open tab refuse its next edit.
     const stored = localStorage.getItem(workspaceStorageKey);
-    const body = revision => JSON.stringify({ schemaVersion: workspaceSchemaVersion, revision, projects: projectRegistry(), workspaceData, documentLibrary });
+    const body = revision => JSON.stringify({ schemaVersion: workspaceSchemaVersion, revision, projects: projectRegistry(), workspaceData, documentLibrary, ...(deletionLog.length && { deletionLog }) });
     if (stored && stored === body(workspaceRevision)) return true;
     const revision = workspaceRevision + 1;
     localStorage.setItem(workspaceStorageKey, body(revision));
@@ -2298,11 +2305,11 @@ function renderProjectRecords(data) {
   </div>`;
 }
 
-function renderRecordRow(item, { source = "activity", deletable = false, nested = false } = {}) {
+function renderRecordRow(item, { source = "activity", deletable = false, nested = false, undo = "" } = {}) {
   const stateAction = source === "record" && item.kind === "issue" ? `<button class="record-state" type="button" data-toggle-issue="${escapeHTML(item.id)}">${item.status === "open" ? "完成處理" : "重新開啟"}</button>` : "";
   const evidenceAction = source === "record" && item.kind === "issue" ? `${item.evidenceCount ? `<button class="record-state" type="button" data-open-project-tab="files" data-project-id="${escapeHTML(uiState.projectId)}" data-record-id="${escapeHTML(item.evidenceFirstId)}">${item.evidenceCount} 份文件</button>` : ""}<button class="record-state" type="button" data-add-evidence-for="${escapeHTML(item.id)}" data-evidence-kind="issue">加入文件</button><button class="record-state" type="button" data-add-link-for="${escapeHTML(item.id)}" data-link-kind="issue">新增連結</button>` : "";
   const deleteAction = deletable ? `<button class="record-delete" type="button" data-delete-record="${escapeHTML(item.id)}" data-delete-kind="${escapeHTML(item.kind)}" data-delete-source="${source}" aria-label="刪除紀錄：${escapeHTML(item.title)}">刪除</button>` : "";
-  const actions = stateAction || evidenceAction || deleteAction ? `<div class="record-actions">${stateAction}${evidenceAction}${deleteAction}</div>` : "";
+  const actions = stateAction || evidenceAction || deleteAction || undo ? `<div class="record-actions">${undo}${stateAction}${evidenceAction}${deleteAction}</div>` : "";
   const resolution = item.resolution ? `<div class="record-resolution"><span>處理結果</span><p>${escapeHTML(item.resolution)}</p></div>` : "";
   const context = item.context ? `<span class="record-context">${escapeHTML(item.context)}</span>${item.taskId ? `<button type="button" class="record-state" data-open-project-tab="board" data-project-id="${escapeHTML(uiState.projectId)}" data-record-id="${escapeHTML(item.taskId)}">開啟所屬任務</button>` : ""}` : "";
   const nextTask = item.nextTaskTitle ? `<div class="record-next-task"><span>已建立下一步任務</span><p>${escapeHTML(item.nextTaskTitle)}</p></div>` : "";
@@ -2333,7 +2340,7 @@ function renderProjectFiles(data) {
 function renderProjectActivity(data) {
   return `<div class="project-surface">
     <div class="surface-heading"><div><h2>完整紀錄</h2><p>依日期查看任務進度、問題、決策和文件。</p></div><div class="surface-actions"><button class="primary-action" type="button" data-action="open-capture" data-capture-kind="note">新增紀錄</button></div></div>
-    <div class="record-list">${data.activity.map(item => renderRecordRow(item, { source: "activity", deletable: /^activity-(issue|decision|note)-\d+$/.test(item.id) })).join("") || emptyLine("還沒有紀錄。新增任務、收件或做決定後，經過會依日期列在這裡。")}</div>
+    <div class="record-list">${data.activity.map(item => renderRecordRow(item, { source: "activity", deletable: /^activity-(issue|decision|note)-\d+$/.test(item.id), undo: deliveryModel.recordUndo(data, item) })).join("") || emptyLine("還沒有紀錄。新增任務、收件或做決定後，經過會依日期列在這裡。")}</div>
   </div>`;
 }
 
@@ -2349,17 +2356,13 @@ function deleteRecord(kind, recordId, source) {
   const data = workspaceData[projectId];
   if (!data) return;
   const before = takeSnapshot();
-  const backup = {
-    tasks: data.tasks.map(task => ({ ...task })),
-    issues: [...data.issues],
-    decisions: [...data.decisions],
-    files: [...data.files],
-    activity: [...data.activity],
-    timeline: [...data.timeline]
-  };
+  // For 復原 in the message only, held in memory: what is deleted leaves its name behind, not its text.
+  const lists = ["issues", "decisions", "activity", "timeline"], was = Object.fromEntries(lists.map(key => [key, [...data[key]]]));
+  const wasTasks = data.tasks.map(({ id, history, sourceIssueId, sourceDecisionId }) => ({ id, history: [...(history || [])], sourceIssueId, sourceDecisionId }));
+  const wasFiles = data.files.map(({ id, issueIds, linkedType, linkedId, previousIssueId }) => ({ id, issueIds, linkedType, linkedId, previousIssueId }));
   let record;
   let linkedRecordId = recordId;
-  let cascadedDecisionIds = [];
+  let cascadedDecisionIds = [], cascadedNames = [];
 
   if (source === "activity") {
     record = data.activity.find(item => item.id === recordId);
@@ -2384,6 +2387,7 @@ function deleteRecord(kind, recordId, source) {
   }
 
   if (kind === "issue") {
+    cascadedNames = data.decisions.filter(item => item.issueId === linkedRecordId).map(item => item.title);
     cascadedDecisionIds = data.decisions.filter(item => item.issueId === linkedRecordId).map(item => item.id);
     const cascadedSet = new Set(cascadedDecisionIds);
     data.decisions = data.decisions.filter(item => !cascadedSet.has(item.id));
@@ -2399,23 +2403,35 @@ function deleteRecord(kind, recordId, source) {
   if (kind === "decision") data.tasks.forEach(task => { if (task.sourceDecisionId === linkedRecordId) task.sourceDecisionId = ""; });
   const removedRecordIds = new Set([linkedRecordId, ...cascadedDecisionIds]);
   data.timeline = data.timeline.filter(node => !removedRecordIds.has(node.linkedRecordId));
+  // The same records stand in the task's own list: they go from there too.
+  const left = new Set(data.activity.map(item => item.id)), gone = new Set(was.activity.filter(item => !left.has(item.id)).map(item => item.id));
+  data.tasks.forEach(task => { if (task.history?.some(item => gone.has(item.id))) task.history = task.history.filter(item => !gone.has(item.id)); });
+  const trace = deliveryModel.record(data, null, `刪除${kindLabel(kind)}：${record.title}`, cascadedNames.length ? `一併刪除決策：${cascadedNames.join("、")}` : "", { kind });
   if (!commitOrRollback(before)) return;
   refreshProjectDataSurface(projectId);
   showToast(`已刪除「${record.title}」${cascadedDecisionIds.length ? `與 ${cascadedDecisionIds.length} 筆連結決策` : ""}`, {
     label: "復原",
     run: () => {
-      const kept = { tasks: data.tasks, issues: data.issues, decisions: data.decisions, files: data.files, activity: data.activity, timeline: data.timeline };
-      data.tasks = backup.tasks;
-      data.issues = backup.issues;
-      data.decisions = backup.decisions;
-      data.files = backup.files;
-      data.activity = backup.activity;
-      data.timeline = backup.timeline;
-      if (!saveWorkspaceData()) { Object.assign(data, kept); refreshProjectDataSurface(); return; } // keep the backup intact for another try
+      const data = workspaceData[projectId], before = takeSnapshot(); if (!data) return;
+      for (const key of lists) data[key] = putBackInto(data[key], was[key]);
+      for (const old of wasTasks) { const task = data.tasks.find(item => item.id === old.id); if (task) { task.history = putBackInto(task.history || [], old.history); for (const key of ["sourceIssueId", "sourceDecisionId"]) if (old[key]) task[key] = old[key]; } }
+      for (const old of wasFiles) { const file = data.files.find(item => item.id === old.id); if (file) for (const key of ["issueIds", "linkedType", "linkedId", "previousIssueId"]) if (old[key] === undefined) delete file[key]; else file[key] = old[key]; }
+      deliveryModel.markUndone(data, trace.id);
+      if (!commitOrRollback(before)) return;
       refreshProjectDataSurface(projectId);
       showToast("已復原刪除的紀錄");
     }
   });
+}
+// What is missing goes back beside the neighbour it had; whatever came in meanwhile stays.
+function putBackInto(now, was) {
+  const list = [...now];
+  for (let i = was.length - 1; i >= 0; i--) {
+    if (list.some(item => item.id === was[i].id)) continue;
+    const next = i + 1 < was.length ? list.findIndex(item => item.id === was[i + 1].id) : -1;
+    list.splice(next < 0 ? list.length : next, 0, was[i]);
+  }
+  return list;
 }
 
 function getTaskBlockers(data, task) {
@@ -3394,10 +3410,11 @@ scheduleForm.addEventListener("submit", event => {
   const projectId = scheduleFlow.projectId, data = workspaceData[projectId];
   if (!data) return showFormError(scheduleForm, caseGoneMessage);
   const before = takeSnapshot();
-  const date = currentDateLabel();
 
   if (scope === "project") {
     const label = String(formData.get("deadlineLabel") || "").trim() || "案件期限";
+    const moved = deliveryModel.dueChange("交付日", deliveryModel.dueText(data.deadlineDate, data.deadlineTime), deliveryModel.dueText(dueDate, dueTime));
+    const renamed = label !== (data.deadlineLabel || "") ? `期限名稱「${label}」` : "";
     data.deadlineDate = dueDate;
     data.deadlineTime = dueDate ? dueTime : "";
     data.deadlineLabel = label;
@@ -3408,18 +3425,14 @@ scheduleForm.addEventListener("submit", event => {
       deadlineTask.due = dueDate || "";
       deadlineTask.dueTime = dueDate ? dueTime : "";
     }
-    data.activity.unshift({
-      id: `activity-deadline-${Date.now()}`,
-      kind: "note",
-      title: "調整案件期限",
-      detail: dueDate ? `${calendarDate(dueDate, dueTime)} · ${label}` : "已清除案件期限。",
-      date
-    });
+    deliveryModel.record(data, null, "調整交付日", [moved?.text, renamed].filter(Boolean).join(" · "), { kind: "note", ...moved?.more });
   } else if (scope === "task") {
     const task = data.tasks.find(item => item.id === itemId);
     if (!task) return;
     const requestedPriority = String(formData.get("priority") || "normal");
     const priority = new Set(["normal", "medium", "high"]).has(requestedPriority) ? requestedPriority : "normal";
+    const moved = deliveryModel.dueChange("期限", deliveryModel.dueText(task.due, task.dueTime), deliveryModel.dueText(dueDate, dueTime));
+    const ranked = priority !== (task.priority || "normal") ? `優先順序 ${priorityLabel(task.priority || "normal")} → ${priorityLabel(priority)}` : "";
     task.due = dueDate || "";
     task.dueTime = dueDate ? dueTime : "";
     task.priority = priority;
@@ -3429,13 +3442,7 @@ scheduleForm.addEventListener("submit", event => {
       data.deadlineDate = dueDate;
       data.deadlineTime = dueDate ? dueTime : "";
     }
-    data.activity.unshift({
-      id: `activity-task-time-${Date.now()}`,
-      kind: "task",
-      title: `調整任務期限：${task.title}`,
-      detail: `${calendarDate(dueDate, dueTime)} · ${priorityLabel(priority)}`,
-      date
-    });
+    deliveryModel.record(data, task, moved ? "調整任務期限" : "調整優先順序", [moved?.text, ranked].filter(Boolean).join(" · "), moved?.more);
   } else return;
 
   if (!saveFromForm(scheduleForm, before)) return;

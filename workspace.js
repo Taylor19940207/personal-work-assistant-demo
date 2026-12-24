@@ -42,6 +42,7 @@
     const target = JSON.parse(JSON.stringify(state));
     topologyProjects.splice(0, topologyProjects.length, ...target.projects.map(projectDefinition));
     documentLibrary.documents = target.documentLibrary?.documents || [];
+    if (target.deletionLog) deletionLog.splice(0, deletionLog.length, ...target.deletionLog);
     // Taken out and put back in the saved order, so what is stored next is byte for byte what it was.
     const live = { ...workspaceData };
     for (const id of Object.keys(workspaceData)) delete workspaceData[id];
@@ -96,9 +97,13 @@
     transact(() => {
       topologyProjects.splice(topologyProjects.indexOf(project), 1);
       delete workspaceData[id];
+      // Its own records go with it, so this one is kept outside: only the name, never what was in it.
+      deletionLog.unshift({ id: uid("deletion"), kind: "case", actor: appSettings.me(), title: "永久刪除案件", detail: project.name, projectId: id, date: localISODate(), at: new Date().toISOString(), via: "案件與備份" });
     });
     if (uiState.focusProjectId === id) uiState.focusProjectId = null;
   }
+  // In 案件與備份, nothing until there is one.
+  const deletionList = () => !deletionLog.length ? "" : `<details class="d-work-options"><summary>永久刪除的案件 · ${deletionLog.length}</summary><div>${deletionLog.map(item => `<div class="d-history"><time>${e(deliveryModel.whenOf(item))}</time><div><strong>${e(item.detail)}</strong>${deliveryModel.recordFacts(item)}</div></div>`).join("")}</div></details>`;
   function restoreProject(id) {
     const data = workspaceData[id]; if (!data || data.lifecycle !== "archived") return;
     transact(() => {
@@ -241,6 +246,7 @@
     const file = data?.files.find(item => item.id === fileId) || documentModel.find(fileId);
     const version = versionId ? file?.versions.find(item => item.id === versionId) : documentModel.current(file);
     if (!version) throw new Error("找不到指定版本，請從完整備份還原");
+    if (!version.blobId && safeURL(version.url)) return void window.open(safeURL(version.url), "_blank", "noopener"); // a record names links as well
     if (!version.blobId) throw new Error("這個版本只記了來源，尚未加入檔案");
     const route = location.href;
     const record = await readBody(version.blobId);
@@ -346,7 +352,8 @@
       const data = imported[project.id];
       if (new Set(data.tasks.map(task => task.id)).size !== data.tasks.length || new Set(data.files.map(item => item.id)).size !== data.files.length) throw new Error(`案件「${project.name}」有重複任務或文件識別碼`);
     }
-    if (!projects.length && !library.documents.length) throw new Error("備份內沒有可還原的案件或文件");
+    const deletions = readDeletions(parsed.deletionLog);
+    if (!projects.length && !library.documents.length && !deletions.length) throw new Error("備份內沒有可還原的案件或文件");
     const records = [], seen = new Set();
     if (parsed.attachments != null && !Array.isArray(parsed.attachments)) throw new Error("備份的文件清單格式不正確");
     for (const entry of parsed.attachments || []) {
@@ -362,7 +369,7 @@
       const record = records.find(item => item.id === id);
       if (!record || version.sha256 && record.sha256 !== version.sha256) throw new Error(`備份缺少文件「${version.name}」的正確內容，尚未還原任何案件。請改用另一份備份`);
     }
-    return { projects, workspaceData: imported, documentLibrary: library, records, fileName: file.name };
+    return { projects, workspaceData: imported, documentLibrary: library, deletionLog: deletions, records, fileName: file.name };
   }
   // The case already here that this backup case is "the same one": same id, or a copy that an earlier import made from it.
   function existingFor(project) {
@@ -439,10 +446,12 @@
         workspaceData[definition.id] = data; activity(data, "由備份還原", prepared.fileName);
         importedIds.push(definition.id);
       }
+      const newDeletions = clone(prepared.deletionLog || []).filter(item => !deletionLog.some(known => known.id === item.id));
+      deletionLog.push(...newDeletions); deletionLog.sort((a, b) => b.at.localeCompare(a.at));
       // The way back first, the data last: once the data is stored nothing is left that could still fail.
       // It says exactly what this restore touched, so undo reverses only that; existing blob records remain available to it.
       const priorDocIds = new Set(before.documentLibrary.documents.map(doc => doc.id));
-      const undo = JSON.stringify({ ...before, at: new Date().toISOString(), importedIds, addedDocIds: incoming.documentLibrary.documents.map(doc => doc.id).filter(id => !priorDocIds.has(id)) });
+      const undo = JSON.stringify({ ...before, at: new Date().toISOString(), importedIds, addedDeletionIds: newDeletions.map(item => item.id), addedDocIds: incoming.documentLibrary.documents.map(doc => doc.id).filter(id => !priorDocIds.has(id)) });
       storeTogether([...(previousError && previousRaw ? [[keptRaw, previousRaw]] : []), [undoKey, undo]]);
       undoTouched = true;
       workspaceLoadError = ""; workspaceUnreadable = false; persist();
@@ -474,6 +483,7 @@
         else { delete current.workspaceData[id]; current.projects = current.projects.filter(project => project.id !== id); }
       }
       const added = new Set(saved.addedDocIds || []);
+      current.deletionLog = current.deletionLog.filter(item => !(saved.addedDeletionIds || []).includes(item.id));
       current.documentLibrary.documents = current.documentLibrary.documents.filter(doc => !added.has(doc.id));
       for (const doc of saved.documentLibrary.documents) {
         const at = current.documentLibrary.documents.findIndex(item => item.id === doc.id);
@@ -538,7 +548,7 @@
     const samplePage = location.protocol === "file:" && !location.pathname.includes("/dist/") ? "./dist/examples.html" : "./examples.html";
     const projects = topologyProjects.filter(project => (workspaceData[project.id].lifecycle === "archived") === archived);
     display("案件與備份", "",
-      `<div class="w-manager-tools">${button("＋ 建立案件", "new-project")}${window.exampleWorkspace ? '<a class="d-action" href="./index.html">回我的工作區</a>' : '<a class="d-action" href="'+samplePage+'" target="_blank" rel="noopener">開啟範例案件 ↗</a>'}${button(`目前案件 ${getPortfolioProjects().length}`, "active", `aria-pressed="${!archived}"`)}${button(`已封存 ${topologyProjects.length - getPortfolioProjects().length}`, "archived", `aria-pressed="${archived}"`)}</div>${projects.length ? `<label>搜尋案件<input type="search" data-project-search placeholder="案件名稱或交付目標" autocomplete="off"></label>` : ""}<div class="w-project-list">${projects.map(project => `<div class="w-project-row" data-search="${e(`${project.name} ${workspaceData[project.id].goal.title || ""}`.toLowerCase())}"><button type="button" class="d-work-link" data-workspace-action="open-project" data-project="${e(project.id)}"><strong>${e(project.name)}</strong><small>${e(workspaceData[project.id].goal.title || project.name)} · ${e(getProjectSnapshot(project).state)}</small></button>${button(archived ? "還原" : "管理", archived ? "restore-project" : "manage-project", `data-project="${e(project.id)}"`)}${archived ? button("管理", "manage-project", `data-project="${e(project.id)}"`) : ""}</div>`).join("") || `<p class="d-help">${archived ? "沒有已封存的案件。" : "沒有進行中的案件。可以建立案件，或到「已封存」還原。"}</p>`}<p class="d-help" data-project-search-empty hidden>找不到符合的案件。換個較短的字試試。</p></div><label class="w-my-name">我的名字<input data-my-name type="text" maxlength="40" autocomplete="name" placeholder="沒填時寫「我」" value="${e(appSettings.get("person").displayName)}"><small>寫在之後的每一筆紀錄上，說明是誰做的。</small></label><p><a class="d-action" href="./glossary.html" target="_blank" rel="noopener">任務用語辭典 ↗</a></p><section class="w-backup"><h3>完整備份</h3><p class="d-help">備份包含案件、文件庫、各版原檔和文件履歷。外部連結只備份網址。</p><div class="d-actions">${button("匯出完整備份", "export")}${button("從備份匯入", "import")}${localStorage.getItem(undoKey) ? button("復原上次還原", "undo-import") : ""}${localStorage.getItem(deliveryModel.subtaskBackupKey) ? button("還原到子任務整併前", "restore-subtasks") : ""}</div><p class="d-help">資料存放在目前裝置的這個瀏覽器。清除瀏覽器資料前，請先匯出備份。</p></section>`, "", null, { wide: true });
+      `<div class="w-manager-tools">${button("＋ 建立案件", "new-project")}${window.exampleWorkspace ? '<a class="d-action" href="./index.html">回我的工作區</a>' : '<a class="d-action" href="'+samplePage+'" target="_blank" rel="noopener">開啟範例案件 ↗</a>'}${button(`目前案件 ${getPortfolioProjects().length}`, "active", `aria-pressed="${!archived}"`)}${button(`已封存 ${topologyProjects.length - getPortfolioProjects().length}`, "archived", `aria-pressed="${archived}"`)}</div>${projects.length ? `<label>搜尋案件<input type="search" data-project-search placeholder="案件名稱或交付目標" autocomplete="off"></label>` : ""}<div class="w-project-list">${projects.map(project => `<div class="w-project-row" data-search="${e(`${project.name} ${workspaceData[project.id].goal.title || ""}`.toLowerCase())}"><button type="button" class="d-work-link" data-workspace-action="open-project" data-project="${e(project.id)}"><strong>${e(project.name)}</strong><small>${e(workspaceData[project.id].goal.title || project.name)} · ${e(getProjectSnapshot(project).state)}</small></button>${button(archived ? "還原" : "管理", archived ? "restore-project" : "manage-project", `data-project="${e(project.id)}"`)}${archived ? button("管理", "manage-project", `data-project="${e(project.id)}"`) : ""}</div>`).join("") || `<p class="d-help">${archived ? "沒有已封存的案件。" : "沒有進行中的案件。可以建立案件，或到「已封存」還原。"}</p>`}<p class="d-help" data-project-search-empty hidden>找不到符合的案件。換個較短的字試試。</p></div>${deletionList()}<label class="w-my-name">我的名字<input data-my-name type="text" maxlength="40" autocomplete="name" placeholder="沒填時寫「我」" value="${e(appSettings.get("person").displayName)}"><small>寫在之後的每一筆紀錄上，說明是誰做的。</small></label><p><a class="d-action" href="./glossary.html" target="_blank" rel="noopener">任務用語辭典 ↗</a></p><section class="w-backup"><h3>完整備份</h3><p class="d-help">備份包含案件、文件庫、各版原檔和文件履歷。外部連結只備份網址。</p><div class="d-actions">${button("匯出完整備份", "export")}${button("從備份匯入", "import")}${localStorage.getItem(undoKey) ? button("復原上次還原", "undo-import") : ""}${localStorage.getItem(deliveryModel.subtaskBackupKey) ? button("還原到子任務整併前", "restore-subtasks") : ""}</div><p class="d-help">資料存放在目前裝置的這個瀏覽器。清除瀏覽器資料前，請先匯出備份。</p></section>`, "", null, { wide: true });
   }
   // The end of the top bar, opened: where the data is and, when something is wrong, the ways out.
   function storageDialog() {

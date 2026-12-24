@@ -167,6 +167,7 @@
     const main = saved.entries[saved.storageKey], payload = main === undefined ? null : JSON.parse(main);
     // Put back means stay put: those projects are not merged again when the page loads.
     const held = Object.entries(payload?.workspaceData || {}).filter(([, data]) => hasOldChecklist(data)).map(([id]) => id);
+    if (payload && deletionLog.length) payload.deletionLog = [...deletionLog]; // what was deleted for good stays known
     if (payload) payload.revision = Math.max(Number(payload.revision) || 0, readStoredRevision()) + 1;
     storeTogether([
       ...Object.entries(saved.entries).filter(([key]) => key !== saved.storageKey),
@@ -283,9 +284,15 @@
   function writeRecord(data, task, title, detail = "", more = {}) {
     const entry = { id: uid("activity"), kind: "task", actor: appSettings.me(), title, detail, date: localISODate(), at: now(), via: place(), taskId: task?.id || "", ...more };
     data.activity.unshift(entry);
-    if (task) task.history.unshift({ ...entry, status: task.status });
+    // What 復原 needs stays with the case's copy only: it can be long, and one is enough.
+    if (task) { const { undo, ...copy } = entry; task.history.unshift({ ...copy, status: task.status }); }
+    if (entry.undo) lastUndoable = { data, id: entry.id };
     return entry;
   }
+  let lastUndoable = null; // what the form that is being saved wrote and can take back: the message after it offers 復原
+  // A changed deadline is written as what it was and what it is now (`dueChange`), with full dates: 「明天」 would be wrong in a week.
+  const dueText = (day, time = "") => { const date = normalizeDateValue(day); return date ? [date, time].filter(Boolean).join(" ") : "未排定"; };
+  const dueChange = (name, from, to) => from === to ? null : { text: `${name} ${from} → ${to}`, more: { dueChange: { from, to } } };
   // The page one is on, in the words of its tab.
   function place() {
     if (/^今日/.test(openPanelName())) return "今日面板";
@@ -311,9 +318,12 @@
   // 任務紀錄. The latest completion that still stands can be taken back from here, long after the toast has gone.
   function historyRows(data, task) {
     const items = historyWithBelow(data, task), last = frozenCase(data) || isCancelled(task) ? null : items.find(item => item.completes && !item.undone);
-    return items.map(item => `<div class="d-history${item.undone ? " is-undone" : ""}"><time>${e(whenOf(item))}</time><div><strong>${e(titleOf(item))}</strong>${item.from ? `<small>來自子任務「${e(item.from)}」</small>` : ""}<p>${e(item.detail)}</p>${recordFacts(item)}</div>${item === last && stands(data, item) ? undoButton(data, item) : ""}</div>`).join("") || emptyLine("還沒有紀錄。");
+    const offered = item => frozenCase(data) || isCancelled(task) || item.completes && item !== last ? null : undoable(data, item.id);
+    return items.map(item => `<div class="d-history${item.undone ? " is-undone" : ""}"><time>${e(whenOf(item))}</time><div><strong>${e(titleOf(item))}</strong>${item.from ? `<small>來自子任務「${e(item.from)}」</small>` : ""}<p>${e(item.detail)}</p>${recordFacts(item)}</div>${offered(item) ? undoButton(data, item) : ""}</div>`).join("") || emptyLine("還沒有紀錄。");
   }
-  const undoButton = (data, entry, name = data.tasks.find(item => item.id === entry.completes)?.title || "") => `<button type="button" class="d-done-act" data-delivery-action="undo-done" data-project="${e(projectOf(data))}" data-item="${e(entry.id)}" aria-label="復原「${e(name)}」的完成">復原</button>`;
+  const undoButton = (data, entry, name = data.tasks.find(item => item.id === entry.completes)?.title || "", look = "d-done-act") => `<button type="button" class="${look}" data-delivery-action="undo-done" data-project="${e(projectOf(data))}" data-item="${e(entry.id)}" aria-label="復原「${e(name || entry.title)}」${name ? "的完成" : ""}">復原</button>`;
+  // In 完整紀錄: the same offer, for what was removed, checked, received, sent or withdrawn. A completion is taken back on its task's page.
+  const recordUndo = (data, entry) => !entry.completes && !frozenCase(data) && undoable(data, entry.id) ? undoButton(data, entry, "", "record-state") : "";
   const projectOf = data => Object.keys(workspaceData).find(id => workspaceData[id] === data) || "";
   // A line is written once, on the task it happened on. The parent's list also shows what was logged on the work below it
   // (a view only, nothing is copied), each marked with the sub-task it came from.
@@ -1330,7 +1340,7 @@
     const values = new FormData(event.target);
     const before = window.workspaceManager?.snapshot();
     const knownRows = new Set([...rowSurface().querySelectorAll("[data-work-row]")].map(row => row.dataset.workRow));
-    recordBatch = [];
+    recordBatch = []; lastUndoable = null;
     const settle = () => { submitting = false; dialog.querySelectorAll("button").forEach(button => { button.disabled = false; }); };
     const failure = error => { recordBatch = null; savedToast = ""; settle(); showFormError(dialog, error); };
     const finish = saved => {
@@ -1342,9 +1352,12 @@
         return failure(new Error(workspaceSaveError || "這次變更沒有儲存，你填的內容還在這個視窗。請再試一次。"));
       }
       settle(); dialog.close();
-      const told = message => showToast(formCase ? savedMessage(message, formCase) : message);
-      if (saved === alreadySaved) told("已儲存");
-      else { refreshProjectDataSurface(); told(savedToast || "已儲存，所有檢視已同步"); }
+      const wrote = lastUndoable, undo = wrote && { label: "復原", run: () => takeBack(projectOf(wrote.data), wrote.id) };
+      const told = message => showToast(formCase ? savedMessage(message, formCase) : message, undo);
+      // With 復原 beside it, the message says what it is that would be taken back.
+      const entry = wrote && wrote.data.activity.find(item => item.id === wrote.id), what = entry && (entry.completes ? `已完成「${wrote.data.tasks.find(item => item.id === entry.completes)?.title}」` : `已記錄「${entry.title}」`);
+      if (saved === alreadySaved) told(what || "已儲存");
+      else { refreshProjectDataSurface(); told(savedToast || what || "已儲存，所有檢視已同步"); }
       savedToast = "";
       afterDialogSave?.();
       revealNewRows(knownRows);
@@ -1380,10 +1393,11 @@
         documentModel.mutate(() => {
           const item = existing || {id:uid("appointment"), taskId:current.id, title:current.title, date, time:values.has("time") ? textValue(values,"time") : time, place:textValue(values,"place"), note:"", status:"scheduled"};
           if (!existing) currentData.appointments.push(item);
+          const dropped = dueChange("期限", dueText(current.due, current.dueTime), "未排定");
           current.dateAppointmentId = item.id;
           current.due = ""; current.dueTime = "";
           const scheduled = [item.date, item.time].filter(Boolean).join(" ");
-          record(currentData, current, "任務期限改列為行程", (scheduled === when ? when : when + " → " + scheduled) + " · " + item.title + (existing ? "（沿用既有行程）" : ""));
+          record(currentData, current, "任務期限改列為行程", (scheduled === when ? when : when + " → " + scheduled) + " · " + item.title + (existing ? "（沿用既有行程）" : "") + " · " + dropped.text, dropped.more);
           flushRecords();
         });
         return alreadySaved;
@@ -1552,7 +1566,7 @@
     form("記錄收件", e(request.person) + " → " + e(request.returnTo) + " · " + e(task.title),
       field("實際收件日", "receivedDate", localISODate(), "date", true) +
       select("收件結果", "result", [["checking", "收到，待核對"], ["accepted", complete ? "已核對，完成任務" : "已核對合格，繼續其他任務"]], acceptImmediately ? "accepted" : "checking") +
-      artifactFields(data, task) + field("收件說明（選填；若要直接記為已核對且沒附文件則必填）", "note", "", "textarea") + (previousFile ? '<label class="d-check"><input type="checkbox" checked name="updatePrior"><span>上傳檔案作為「' + e(previousFile.name) + '」的新版本</span></label>' : ""),
+      finishNote(task, complete) + artifactFields(data, task) + field("收件說明（選填；若要直接記為已核對且沒附文件則必填）", "note", "", "textarea") + (previousFile ? '<label class="d-check"><input type="checkbox" checked name="updatePrior"><span>上傳檔案作為「' + e(previousFile.name) + '」的新版本</span></label>' : ""),
       "記錄收件", values => {
         const receivedDate = requiredValue(values, "receivedDate", "請填實際收件日");
         if (receivedDate > localISODate()) throw Error("收件日不能在未來");
@@ -1560,7 +1574,7 @@
         const context = { date: receivedDate };
         if (previousFile && values.has("updatePrior")) Object.assign(context, { fileId: previousFile.id, baseVersionId: currentId });
         return withArtifacts(data, task, values, artifacts => {
-          const state = textValue(values, "result");
+          const undo = track(data, task, request), state = textValue(values, "result");
           const note = textValue(values, "note");
           if (state === "accepted" && !artifacts.length && !note) throw new Error("沒有附文件或連結時，請在「收件說明」寫明收到什麼，才能記為已核對合格；或選「收到，待核對」。");
           const round = { id: uid("round"), state, receivedDate, ...(note && { note }), recordedAt: now(), actor: appSettings.me(), person: request.person, artifacts };
@@ -1569,10 +1583,15 @@
           if (state === "accepted") Object.assign(round, { repliedAt: now(), replyDate: localISODate() });
           const ready = !stillNeeded(data, task, request);
           transition(data, task, ready ? state === "accepted" ? "done" : "review" : "doing", "收到" + request.person + "交回的" + task.title, false, { proof: Boolean(note || artifacts.length) });
-          record(data, task, state === "checking" ? "收到，待核對" : "已收件並核對合格", request.person + " · " + receivedDate);
+          record(data, task, state === "checking" ? "收到，待核對" : "已收件並核對合格", request.person + " · " + receivedDate, { ...undo(), ...(artifacts.length && { artifacts }) });
         }, context);
       });
+    const result = dialog.querySelector('[name="result"]');
+    result.addEventListener("change", () => showFinish(result.value === "accepted")); showFinish(result.value === "accepted");
   }
+  // Accepting what came in can finish the task with it: then the form says so, with the standard it is held to, as 確認完成 does.
+  const finishNote = (task, finishes) => finishes && task.criteria ? `<p class="d-help" data-finishes hidden>「${e(task.title)}」會一併完成。完成標準：${e(task.criteria)}</p>` : "";
+  const showFinish = on => { const note = dialog.querySelector("[data-finishes]"); if (note) note.hidden = !on; };
 
   function checkAssignment(data, task, request, roundId, initialResult = "accepted") {
     const round = request.rounds.at(-1);
@@ -1587,22 +1606,22 @@
     }).join("");
     form("核對" + e(task.title), e(round.person) + " · 收到 " + dateLabel(round.receivedDate),
       '<div class="d-actions">' + (files || "這次沒有附文件") + '</div>' +
-      select("核對結果", "result", [["accepted", "核對合格"], ["revise", "請補件"]], initialResult) +
+      select("核對結果", "result", [["accepted", "核對合格"], ["revise", "請補件"]], initialResult) + finishNote(task, !stillNeeded(data, task, request)) +
       '<div data-correction hidden>' + field("補件內容", "reason") + field("補件日（若已約定）", "due", "", "date") + field("另訂跟進日（選填）", "followOn", "", "date") + '</div>',
       "儲存核對結果", values => {
         const revise = textValue(values, "result") === "revise";
         const reason = revise ? requiredValue(values, "reason", "請說明補件內容") : "核對合格";
-        const state = revise ? "revise" : "accepted";
+        const state = revise ? "revise" : "accepted", undo = track(data, task, request);
         Object.assign(round, { state, reply: reason, replyDate: localISODate(), repliedAt: now() });
         Object.assign(request, { state, reply: reason });
         if (revise) Object.assign(request, { due: textValue(values, "due"), expectedDate: textValue(values, "due"), followOn: textValue(values, "followOn") });
         transition(data, task, revise || stillNeeded(data, task, request) ? "doing" : "done", reason, false, { proof: Boolean(round.note || round.artifacts?.length) });
-        record(data, task, revise ? "請補件" : "本輪核對合格", reason);
+        record(data, task, revise ? "請補件" : "本輪核對合格", reason, undo());
       });
     const result = dialog.querySelector('[name="result"]');
     result.addEventListener("change", () => {
       const revise = result.value === "revise";
-      dialog.querySelector("[data-correction]").hidden = !revise;
+      dialog.querySelector("[data-correction]").hidden = !revise; showFinish(!revise);
       dialog.querySelector('[name="reason"]').required = revise;
     });
     result.dispatchEvent(new Event("change"));
@@ -1998,10 +2017,10 @@
     return true;
   }
   function takeBack(projectId, entryId) {
-    const data = workspaceData[projectId]; let task;
+    const data = workspaceData[projectId], entry = data?.activity.find(item => item.id === entryId), removed = entry?.undo?.removed || entry?.undo?.file; let task;
     begin();
     try { task = undoDone(data, entryId); } catch (error) { pendingBefore = null; return showToast(userMessage(error, { what: "沒有復原", next: "請開啟任務查看最新狀態" })); }
-    if (!commit(`已復原，「${task.title}」回到${statusName(task.status)}`)) return;
+    if (!commit(entry.completes || entry.reopens ? `已復原，「${task.title}」回到${statusName(task.status)}` : `已復原「${entry.title}」${removed ? "，放回原來的位置" : ""}`)) return;
     for (const [id, state] of justDone) if (state.entryId === entryId) { clearTimeout(state.timer); justDone.delete(id); }
   }
   // The order of home and of the panel: dated rows by date, then what has no date and nobody waiting.
@@ -2142,7 +2161,7 @@
 
   // The case an extension came from: its id is stored, and the name shown is kept in step when that case is renamed.
   const originName = data => data.origin?.name || getProject(data.origin?.projectId)?.name || "";
-  // 程度二: a line ends at the middle of the title it leads to. How high that is depends on how the words wrap and on what is unfolded under them,
+  // A line of the list ends at the middle of the title it leads to. How high that is depends on how the words wrap and on what is unfolded under them,
   // so it is measured: at every drawing of the list and whenever its size changes (window, text size, a font that arrives late, the page shown again).
   const homeResize = new ResizeObserver(() => placeJoins());
   function placeJoins() {
@@ -2158,8 +2177,6 @@
     if (!getPortfolioProjects().length) {
       return noCasesPage("建立第一個案件", "輸入案件名稱，即可安排任務與交付日期。");
     }
-    const focus = appSettings.get("device").homeFocus;
-    listView.dataset.focus = focus;
     const { mine, following, todaysAgenda, contacts } = todayRows(uiState.focusProjectId);
     const { now, later, other, asks } = homeParts(mine);
     following.sort(byDay);
@@ -2171,11 +2188,11 @@
     const keptIn = (part, reason = "") => kept.filter(spot => spot.part === part && spot.reason === reason);
     const withKept = (rows, part, reason) => { const all = [...rows]; for (const spot of keptIn(part, reason)) all.splice(Math.min(spot.index, all.length), 0, spot); return all; };
     const leads = new Set(now.filter(row => homeReason(row) === "late").slice(0, 3));
-    const rowHTML = row => leads.has(row) ? row.html.replace('class="d-home-entry', `class="is-lead${row === now[0] ? " is-first" : ""} d-home-entry`).replace(/(<span class="d-home-due[^>]*>)逾期 (\d+) 天/, focus === 2 && now.length > 1 ? "$1逾期 <b>$2</b> 天" : "$&") : row.html;
+    const rowHTML = row => leads.has(row) ? row.html.replace('class="d-home-entry', `class="is-lead${row === now[0] ? " is-first" : ""} d-home-entry`).replace(/(<span class="d-home-due[^>]*>)逾期 (\d+) 天/, now.length > 1 ? "$1逾期 <b>$2</b> 天" : "$&") : row.html;
     const list = rows => rows.map(rowHTML).join("");
-    // 程度二: the list is parted by the same reasons the number falls apart into, each part on a line of its own.
+    // The list is parted by the same reasons the number falls apart into, each part on a line of its own.
     // One thing falls apart into nothing: no lines then, and its row keeps its tag. Red goes as far as the headlines; with twenty late ones it would run down the whole page.
-    const parted = focus === 2 && now.length + keptIn("today").length + kept.filter(spot => spot.reason).length > 1;
+    const parted = now.length + keptIn("today").length + kept.filter(spot => spot.reason).length > 1;
     const today = parted ? homeReasons.map(([id, name, tier]) => ({ id, name, tier, count: reasons.find(item => item.id === id)?.count || 0 })).filter(item => item.count || keptIn("today", item.id).length).map(item => {
       const rows = withKept(now.filter(row => homeReason(row) === item.id), "today", item.id), red = row => item.tier === "urgent" && leads.has(row);
       return `<div class="d-home-band" data-tier="${item.tier}" data-reason="${item.id}"><h3 id="home-${item.id}" tabindex="-1"><span class="state" data-tier="${item.tier}">${item.name}</span> <b>${item.count}</b></h3>${rows.map((row, index) => `<div class="d-home-stop">${index < rows.length - 1 ? trunkLine(rows.slice(index + 1).some(red)) : ""}${branchLine(red(row))}${rowHTML(row)}</div>`).join("")}</div>`;
@@ -2187,7 +2204,7 @@
     const back = following.length && mine.length ? jump("mine", "返回我的任務 ↑") : "";
     const heading = (id, title, n, extra) => `<header class="d-home-heading"><h2 id="brief-${id}" tabindex="-1">${title} <small>${n}</small></h2>${extra}</header>`;
     const agendaHTML = todaysAgenda.length ? `<div class="d-home-agenda"><h2>今日行程</h2>${todaysAgenda.sort((a,b)=>a.time.localeCompare(b.time)).map(row=>row.html).join("")}</div>` : "";
-    const fan = focus === 2 && reasons.length > 1 ? flowSVG(reasons.map((item, index) => [item, `<path${item.tier === "urgent" ? ' class="is-urgent"' : ""} d="${flowCurve(0, 50, 100, (index + .5) / reasons.length * 100, 50)}"/>`]).sort((a, b) => (a[0].tier === "urgent") - (b[0].tier === "urgent")).map(item => item[1]).join(""), "d-now-fan") : "";
+    const fan = reasons.length > 1 ? flowSVG(reasons.map((item, index) => [item, `<path${item.tier === "urgent" ? ' class="is-urgent"' : ""} d="${flowCurve(0, 50, 100, (index + .5) / reasons.length * 100, 50)}"/>`]).sort((a, b) => (a[0].tier === "urgent") - (b[0].tier === "urgent")).map(item => item[1]).join(""), "d-now-fan") : "";
     return `<div class="d-home">
       <div class="d-now${count.total ? "" : " is-zero"}"><p class="d-now-figure"><span class="d-now-name">今日</span> <b class="d-now-number">${count.total}</b></p>${fan}<div class="d-now-reasons">${reasons.map(item => `<button type="button" class="d-now-reason" data-delivery-action="home-reason" data-item="${item.id}"><span class="state" data-tier="${item.tier}">${item.name}</span> <b>${item.count}</b></button>`).join("") || "<p>今天沒有要處理的事。</p>"}</div></div>
       <section class="d-home-mine">${agendaHTML}${heading("mine", "輪到我", count.total, toFollow)}<div data-home-part="today">${today || (later.length || other.length ? "" : emptyLine("目前沒有要處理的事。"))}</div>${part("later", "之後到期", later)}${part("other", "其他任務（沒有期限，也沒有人在等你）", other)}</section>
@@ -2221,7 +2238,6 @@
       return `<div class="d-next-case" data-next-case="${e(project.id)}"><button type="button" class="d-next-row" data-open-project="${e(project.id)}"><span class="d-next-days" data-tier="${tier}">${bigDays(short)}</span><strong>${e(project.name)}</strong><span class="d-next-mine">${date ? `<span>${date}</span>` : ""}${mineIn([project])}</span></button>${ask ? ask.html : ""}</div>`; }).join("")}${rest.length ? `<button type="button" class="d-next-rest" data-delivery-action="all-cases"><span>另 ${rest.length} 個案件</span> <span class="d-next-mine">${mineIn(rest)}</span></button>` : ""}</div>`;
   }
   const redrawHome = () => { if (uiState.surface !== "project" && uiState.view === "mine") renderList(); };
-  addEventListener("appsettings", redrawHome);
   phoneLayout.addEventListener("change", redrawHome);
 
   // Typing 「我」 in 「誰做」 means doing it myself, which is the empty case, not an assignment to myself.
@@ -2257,7 +2273,8 @@
         let saved = task;
         const nextAssignee = editAssignment ? textValue(values, "assignee") : "";
         if (editAssignment && !nextAssignee) throw new Error("要改成自己做，請在任務頁按「撤回指派」");
-        const previousParentId = task?.parentId || "";
+        const previousParentId = task?.parentId || "", moved = task && dueChange("期限", dueText(task.due, task.dueTime), dueText(updated.due, updated.dueTime));
+        const onlyDue = moved && ["title", "parentId", "criteria", "detail", "owner", "required"].every(key => (task[key] ?? "") === updated[key]);
         if (saved) Object.assign(saved, updated);
         else { saved = { id: uid("work"), status: "queue", priority: "normal", ...updated }; data.tasks.push(saved); }
         if (values.has("itemNames")) lists.create(saved,values);
@@ -2269,7 +2286,8 @@
         if (task) {
           const name = id => data.tasks.find(work => work.id === id)?.title || "";
           // A re-parenting says where it came from and where it went; otherwise the log line could not tell the two apart.
-          record(data, saved, "編輯任務", previousParentId !== saved.parentId ? `${title}（所屬由「${name(previousParentId) || "案件最上層"}」改為「${name(saved.parentId) || "案件最上層"}」）` : title);
+          const place = previousParentId !== saved.parentId ? `${title}（所屬由「${name(previousParentId) || "案件最上層"}」改為「${name(saved.parentId) || "案件最上層"}」）` : title;
+          record(data, saved, onlyDue ? "調整任務期限" : "編輯任務", onlyDue ? moved.text : [place, moved?.text].filter(Boolean).join(" · "), moved?.more);
         }
         if (previousAssignee) record(data, saved, "改派任務", previousAssignee + " → " + nextAssignee);
         if (task) savedToast = `已更新任務「${title}」${previousAssignee ? `，負責人改為${nextAssignee}` : ""}。`;
@@ -2330,7 +2348,7 @@
     task.status = nextStatus;
     if (nextStatus === "done") { task.completedAt = now(); task.completionNote = result; }
     else if (previous === "done") { task.previousCompletionNote = task.completionNote; task.completionNote = ""; task.completedAt = ""; }
-    if (!quiet) record(data, task, `${statusName(previous)} → ${statusName(nextStatus)}`, result, nextStatus !== "done" ? {} : { completes: task.id, completedAt: task.completedAt, before, ...(task.criteria && { criteria: task.criteria }), ...(grounds.artifacts?.length && { artifacts: grounds.artifacts }), ...(grounds.undo && { undo: grounds.undo }) });
+    if (!quiet) record(data, task, `${statusName(previous)} → ${statusName(nextStatus)}`, result, nextStatus !== "done" ? { before } : { completes: task.id, completedAt: task.completedAt, before, ...(task.criteria && { criteria: task.criteria }), ...(grounds.artifacts?.length && { artifacts: grounds.artifacts }), ...(grounds.undo && { undo: grounds.undo }) });
   }
   const proofMessage = "這項任務完成時必須附依據，請寫下說明或附上文件";
   // ---- 復原 of a completion. The record is not taken away: it is marked 已復原, with who did it, when and from where. So there is still one record for one
@@ -2344,22 +2362,101 @@
     return Boolean(task && entry.undo && !entry.undone && task.status === "done" && task.completedAt === entry.completedAt);
   }
   function undoDone(data, entryId) {
-    const entry = copiesOf(data, entryId)[0], id = entry?.completes || entry?.reopens, task = data.tasks.find(item => item.id === id);
+    const entry = copiesOf(data, entryId)[0], id = entry?.completes || entry?.reopens, own = id || entry?.taskId, task = data.tasks.find(item => item.id === own);
     const latest = data.activity.find(item => id && (item.completes === id || item.reopens === id) && !item.undone);
-    if (!task || entry.undone || latest?.id !== entry.id || (entry.completes ? !stands(data, entry) : !taskOpen(task))) throw new Error("之後已有新的變更，這一筆不能再復原");
-    const mark = which => { for (const copy of copiesOf(data, which)) copy.undone = { actor: appSettings.me(), at: now(), via: place() }; };
+    if (!entry || entry.undone || (entry.reopens ? !task || !taskOpen(task) : !undoable(data, entryId)) || id && latest?.id !== entry.id) throw new Error("之後已有新的變更，這一筆不能再復原");
+    const mark = which => markUndone(data, which);
+    if (entry.undo?.removed) {
+      const { step, index } = entry.undo.removed;
+      data.tasks.splice(Math.min(index, data.tasks.length), 0, structuredClone(step)); mark(entryId); return step;
+    }
+    if (entry.undo?.file) {
+      const { file, index } = entry.undo.file, back = structuredClone(file);
+      back.workIds = (back.workIds || []).filter(work => data.tasks.some(item => item.id === work)); back.issueIds = (back.issueIds || []).filter(issue => data.issues.some(item => item.id === issue));
+      data.files.splice(Math.min(index, data.files.length), 0, back); documentModel.hydrate({ case: data }); documentModel.event(documentModel.find(back.documentId), "linked", { projectId: projectOf(data), note: "復原加入案件" }); mark(entryId); return null;
+    }
     // Only what was finished on the strength of this: a parent that was closed before, with this still open under it, stays closed.
     if (entry.completes) reopenAbove(data, data.tasks.find(item => item.id === task.parentId), entryId, entry.completedAt);
-    else for (const other of data.activity.filter(item => item.because === entryId && !item.undone)) {
+    else if (entry.reopens) for (const other of data.activity.filter(item => item.because === entryId && !item.undone)) {
       const up = data.tasks.find(item => item.id === other.reopens);
       if (up?.status === "doing") { putBack(up, other.before); mark(other.id); }
     }
-    putBack(task, entry.before);
+    if (id || entry.before.status !== task.status) putBack(task, entry.before);
+    if (entry.undo?.request) requestBack(task, entry.undo.request);
+    if (entry.undo?.output) { if (entry.undo.output.before) task.listOutput = structuredClone(entry.undo.output.before); else delete task.listOutput; }
     const round = entry.undo?.round && task.reviewRounds.find(item => item.id === entry.undo.round.id), visit = entry.undo?.visit && data.appointments.find(item => item.id === entry.undo.visit);
     if (round) { for (const key of Object.keys(round)) delete round[key]; Object.assign(round, structuredClone(entry.undo.round)); }
     if (visit?.status === "held") visit.status = "scheduled";
     mark(entryId);
     return task;
+  }
+  const undoneNow = () => ({ actor: appSettings.me(), at: now(), via: place() });
+  // The payload has done its work once the record is marked: only the record itself is kept.
+  function markUndone(data, id) { for (const copy of copiesOf(data, id)) { copy.undone = undoneNow(); delete copy.undo; } }
+  // ---- 復原 of a check, a receipt, something sent, a reply, a withdrawn assignment. `track` is taken before the change and asked after it: what it was, and what
+  // it is now. It can be taken back only while it still is as this record left it; whatever was built on it since comes first.
+  const flat = value => JSON.stringify(value, (key, item) => item && typeof item === "object" && !Array.isArray(item) ? Object.fromEntries(Object.entries(item).sort(([a], [b]) => a < b ? -1 : 1)) : item) ?? "";
+  const without = (item, ...keys) => structuredClone(Object.fromEntries(Object.entries(item).filter(([key, value]) => value !== undefined && !keys.includes(key))));
+  const requestPart = request => without(request, "rounds", "items", "unfiled"), rowPart = row => without(row, "history");
+  // A round is written once and then only answered.
+  const repliedTimes = round => [round.repliedAt, ...(round.items || []).map(row => row.response?.at)].filter(Boolean);
+  const roundPart = round => [round.state, round.receivedDate || "", ...repliedTimes(round)].join("|");
+  function track(data, task, request) {
+    const before = keep(task), was = structuredClone(request), reviews = structuredClone(task.reviewRounds || []), find = (list, id) => list?.find(item => item.id === id);
+    return () => {
+      const round = request.rounds.find(item => flat(item) !== flat(find(was.rounds, item.id))), review = reviews.find(item => flat(item) !== flat(find(task.reviewRounds, item.id)));
+      const rows = (request.items || []).filter(item => find(was.items, item.id) && flat(rowPart(item)) !== flat(rowPart(find(was.items, item.id))));
+      return { before, undo: { status: task.status, ...(review && { round: review }), request: { id: request.id, before: requestPart(was), after: requestPart(request), count: request.rounds.length,
+        ...(round && { round: { id: round.id, before: find(was.rounds, round.id) || null, after: roundPart(round) } }),
+        ...(rows.length && { rows: rows.map(item => { const old = find(was.items, item.id); return { id: item.id, before: rowPart(old), after: rowPart(item), log: (item.history || []).slice(old.history?.length || 0).map(line => line.id) }; }) }) } } };
+    };
+  }
+  // The result a task handed back, already looked at by a list elsewhere.
+  const reliedOn = (data, outputId) => data.tasks.some(task => (task.requests || []).some(request => (request.items || []).some(item => item.seenOutput === outputId)));
+  function requestStands(data, task, undo) {
+    const request = task.requests.find(item => item.id === undo.id), round = undo.round && request?.rounds.find(item => item.id === undo.round.id);
+    return Boolean(request && flat(requestPart(request)) === flat(undo.after) && request.rounds.length === undo.count && (!undo.round || round && roundPart(round) === undo.round.after)
+      && (undo.rows || []).every(row => { const item = request.items?.find(other => other.id === row.id); return item && flat(rowPart(item)) === flat(row.after); })
+      && (!request.assignment || assignmentOf(task) === request) && !(round?.receivedDate && !undo.round.before?.receivedDate && reliedOn(data, round.id)));
+  }
+  function requestBack(task, undo) {
+    const request = task.requests.find(item => item.id === undo.id), restore = (item, saved, ...kept) => { for (const key of Object.keys(item)) if (!kept.includes(key)) delete item[key]; Object.assign(item, structuredClone(saved)); };
+    restore(request, undo.before, "rounds", "items", "unfiled");
+    if (undo.round) {
+      const { id, before } = undo.round, round = request.rounds.find(item => item.id === id), old = before ? repliedTimes(before) : [], fresh = repliedTimes(round).filter(at => !old.includes(at));
+      documentModel.markUndone(id, event => !before || fresh.includes(event.recordedAt) || event.type === "received" && !before.receivedDate, undoneNow()); // 文件履歷 says the same
+      if (before) restore(round, before); else request.rounds.splice(request.rounds.indexOf(round), 1);
+    }
+    for (const row of undo.rows || []) {
+      const item = request.items.find(other => other.id === row.id); restore(item, row.before, "history");
+      for (const line of item.history || []) if (row.log.includes(line.id)) line.undone = undoneNow();
+    }
+  }
+  // Can this record still be taken back? Asked wherever 復原 is offered, and again when it is pressed.
+  function undoable(data, entryId) {
+    const at = data.activity.findIndex(item => item.id === entryId), entry = data.activity[at], undo = entry?.undo;
+    if (!undo || entry.undone) return false;
+    if (undo.file) return Boolean(documentModel.find(undo.file.file.documentId)) && !data.files.some(file => file.id === undo.file.file.id || file.documentId === undo.file.file.documentId);
+    const later = data.activity.slice(0, at).filter(item => !item.undone);
+    if (undo.removed) {
+      const step = undo.removed.step;
+      let up = data.tasks.find(item => item.id === step.parentId);
+      if (!up || data.tasks.some(item => item.id === step.id)) return false;
+      // Not back under something cancelled, nor an open one under something that was finished without it.
+      for (let guard = 0; up && guard < 64; up = data.tasks.find(item => item.id === up.parentId), guard++) if (isCancelled(up) || up.status === "done" && taskOpen(step) && String(up.completedAt || "") >= entry.at) return false;
+      return true;
+    }
+    const task = data.tasks.find(item => item.id === (entry.completes || entry.taskId));
+    if (!task || isCancelled(task)) return false;
+    if (entry.completes) { if (!stands(data, entry)) return false; }
+    else {
+      if (task.status !== undo.status) return false;
+      if (entry.before.status !== undo.status && (later.some(item => item.before && (item.completes || item.reopens || item.taskId) === task.id) || entry.before.status === "done" && progress(data, null, task).pending.length)) return false;
+    }
+    if (undo.output && (task.listOutput?.id !== undo.output.after || reliedOn(data, undo.output.after))) return false;
+    if (!undo.request) return true;
+    if (flat(undo.request.before) !== flat(undo.request.after) && later.some(item => item.undo?.request?.id === undo.request.id)) return false;
+    return requestStands(data, task, undo.request);
   }
   // Re-opening something takes every finished task above it back to open: a parent's state follows what is under it.
   function reopenAbove(data, parent, because, since = "") {
@@ -2415,19 +2512,12 @@
     record(data, task, "恢復任務", group.length > 1 ? `連同 ${group.length - 1} 項子任務一起恢復` : "");
     return group;
   }
-  // Remove a plain sub-task. Returns what undo needs: the task goes back where it was, and the two log lines written for it go.
+  // Remove a plain sub-task. It is kept in the record itself, so it can be put back where it was from there, also after a reload.
   function removeLightStep(data, parent, step) {
     if (!isRemovable(data, step)) throw new Error("這項子任務已有內容，請改用「取消這項」");
     const index = data.tasks.indexOf(step);
     data.tasks.splice(index, 1);
-    record(data, parent, "移除子任務", step.title);
-    return { step, index, activity: data.activity[0], history: parent?.history[0] };
-  }
-  function undoRemoveStep(data, parent, token) {
-    if (data.tasks.some(item => item.id === token.step.id)) return;
-    data.tasks.splice(Math.min(token.index, data.tasks.length), 0, token.step);
-    data.activity = data.activity.filter(item => item !== token.activity);
-    if (parent) parent.history = parent.history.filter(item => item !== token.history);
+    return record(data, parent, "移除子任務", step.title, { undo: { removed: { step: structuredClone(step), index } } });
   }
   // Put a restored-to-before-the-merge case through the merge, by the person's choice.
   function mergeHeldProject(id) {
@@ -2632,11 +2722,12 @@
         const note = requiredValue(values, "note", "請填寫送出內容");
         validateExecution(data, task, values);
         const finish = artifacts => {
+          const undo = track(data, task, request);
           beginExecution(data, task, values);
-          request.rounds.push({ id: uid("round"), state: "waiting", sentDate, person: request.person, recordedAt: now(), note, artifacts });
+          request.rounds.push({ id: uid("round"), state: "waiting", sentDate, person: request.person, recordedAt: now(), actor: appSettings.me(), note, artifacts });
           request.state = "waiting"; request.expectedDate = textValue(values, "expectedDate"); request.followOn = ""; request.reply = "";
           if (inbound) request.due = request.expectedDate;
-          record(data, task, `${inbound ? "提出資料要求" : "送出資料"}：${request.title}`, `${request.person} · ${sentDate} · ${note}`);
+          record(data, task, `${inbound ? "提出資料要求" : "送出資料"}：${request.title}`, `${request.person} · ${sentDate} · ${note}`, { ...undo(), ...(artifacts.length && { artifacts }) });
         };
         return inbound ? finish([]) : withArtifacts(data, task, values, finish);
       });
@@ -2659,11 +2750,12 @@
         if (!inbound && current?.sentDate && replyDate < current.sentDate) throw new Error("回覆日期不能早於本輪送出日期");
         if (!inbound && (!current || current.state !== "waiting")) throw new Error("目前沒有待回覆的交件紀錄");
         const finish = artifacts => {
+          const undo = track(data, task, request);
           if (inbound) beginExecution(data, task, values);
           let round = current;
           if (!round || round.state !== "waiting") { round = { id: uid("round"), note: "直接記錄收件", sentDate: "", artifacts: [] }; request.rounds.push(round); }
           Object.assign(round, { state, reply, replyDate, repliedAt: now() }, inbound ? { receivedDate, artifacts, person: request.person } : {}); Object.assign(request, { state, reply, followOn: "" });
-          record(data, task, `${inbound ? "收到資料" : "協作回覆"}：${request.title}`, `${request.person} · ${reply}`);
+          record(data, task, `${inbound ? "收到資料" : "協作回覆"}：${request.title}`, `${request.person} · ${reply}`, { ...undo(), ...(artifacts.length && { artifacts }) });
         };
         return inbound ? withArtifacts(data, task, values, finish) : finish([]);
       });
@@ -2914,7 +3006,10 @@
     if (name === "create") return workForm(data, null, id);
     if (name === "goal") { form("設定交付目標", "請填寫預定交付的結果與交付日期。",
       field("交付目標", "title", data.goal.title || getProject(projectId).name, "text", true) + field("完成標準", "criteria", data.goal.criteria, "textarea") + field("預計交付日期", "due", data.deadlineDate, "date"), "儲存目標", values => {
-        data.goal.title = requiredValue(values, "title", "請填寫目標"); data.goal.criteria = textValue(values, "criteria"); data.deadlineDate = textValue(values, "due"); data.deadlineLabel = "交付目標"; record(data, null, "更新交付目標", data.goal.title);
+        const title = requiredValue(values, "title", "請填寫目標"), criteria = textValue(values, "criteria"), onlyDue = title === data.goal.title && criteria === (data.goal.criteria || ""), from = dueText(data.deadlineDate, data.deadlineTime);
+        data.goal.title = title; data.goal.criteria = criteria; data.deadlineDate = textValue(values, "due"); data.deadlineLabel = "交付目標"; if (!data.deadlineDate) data.deadlineTime = "";
+        const moved = dueChange("交付日", from, dueText(data.deadlineDate, data.deadlineTime));
+        record(data, null, moved && onlyDue ? "調整交付日" : "更新交付目標", moved && onlyDue ? moved.text : [title, moved?.text].filter(Boolean).join(" · "), moved?.more);
       });
       if (data.goal.title) requireFormChange(); // saving an unchanged goal is an empty operation
       return; }
@@ -3008,12 +3103,10 @@
     if (name === "remove-step") {
       const item = data.tasks.find(step => step.id === itemId && step.parentId === task.id);
       if (!item || !isRemovable(data, item)) return showToast(hasContentMessage);
-      const token = removeLightStep(data, task, item), onItsPage = uiState.surface === "project" && uiState.focusRecordId === item.id;
+      const entry = removeLightStep(data, task, item), onItsPage = uiState.surface === "project" && uiState.focusRecordId === item.id;
       if (!commit()) return;
       if (onItsPage) openWork(projectId, task.id);
-      return showToast("已移除子任務「" + item.title + "」", { label: "復原", run() {
-        begin(); undoRemoveStep(data, task, token); commit("已復原子任務");
-      }});
+      return showToast("已移除子任務「" + item.title + "」", { label: "復原", run: () => takeBack(projectId, entry.id) });
     }
     if (name === "cancel-work") {
       const impact = cancelImpact(data, task);
@@ -3042,11 +3135,11 @@
     if (name === "cancel-request") {
       const request = task.requests.find(item => item.id === itemId);
       return form(request.assignment ? "撤回指派" : "結束這筆資料往來", request.assignment ? "不再等" + e(request.person) + "交件，保留先前的收件與理由；任務回到由你自行安排，之後可重新指派。" : "例如已改用其他資料，或這項要求不再需要。保留所有往返紀錄。", field(request.assignment ? "撤回原因" : "結束原因", "result", "", "textarea", true), request.assignment ? "撤回指派" : "結束往來", values => {
-        const result = requiredValue(values, "result", "請留下原因");
+        const result = requiredValue(values, "result", "請留下原因"), undo = track(data, task, request);
         request.state = "cancelled"; request.reply = result;
         const round = request.rounds.findLast(item => item.state === "waiting");
         if (round) Object.assign(round, { state: "cancelled", reply: result, repliedAt: now() });
-        record(data, task, request.assignment ? `撤回指派：${request.person}` : `結束資料要求：${request.title}`, result);
+        record(data, task, request.assignment ? `撤回指派：${request.person}` : `結束資料要求：${request.title}`, result, undo());
       });
     }
     if (name === "evidence") return evidenceForm(data, task);
@@ -3125,7 +3218,7 @@
   };
   window.removeEventListener("popstate", oldRoute);
   window.addEventListener("popstate", routeFromLocation);
-  const lists = createRequirementLists({form, field, select, action, uid, record, normalize, artifactFields, withArtifacts, saved:alreadySaved, flushRecords, dialog});
+  const lists = createRequirementLists({form, field, select, action, uid, record, normalize, track, artifactFields, withArtifacts, saved:alreadySaved, flushRecords, dialog});
   saveWorkspaceData(); routeFromLocation();
   // Explicit model API for regression checks; all mutations still go through the same functions.
   // Whether "record external delivery" can be completed now: the same condition the case overview uses to offer it.
@@ -3135,5 +3228,5 @@
     const s = summary(data);
     return !s.incomplete.length && !s.changed;
   }
-  window.deliveryModel = { needsProof, undoDone, place, titleOf, whenOf, recordFacts, addMenuItems, caseMarksHTML, caseState, bigDays, deliveryOf, mapStatusReader, taskMark, isUrgentBranch, branchLine, trunkLine, caseMarks, homeRows: () => { const { mine } = todayRows(uiState.focusProjectId), parts = homeParts(mine); return { mine, later: parts.later.length, other: parts.other.length }; }, todayCount, beyondToday, openIssues, openIssueCount, deliveredIssues, subtaskHoldKey, heldProjects, mergeHeldProject, progress, deriveStatus, dueInfo, isCancelled, isRemovable, cancelImpact, cancelWork, restoreWork, removeLightStep, readyToDeliver, normalize, migrateChecklists, isLight, lightChildren, openLight, toggleLight, backupBeforeSubtaskMigration, restoreBeforeSubtaskMigration, subtaskBackupKey, children, descendants, summary, blockers, transition, hasPath, record };
+  window.deliveryModel = { dueText, dueChange, takeBack, undoable, markUndone, recordUndo, needsProof, undoDone, place, titleOf, whenOf, recordFacts, addMenuItems, caseMarksHTML, caseState, bigDays, deliveryOf, mapStatusReader, taskMark, isUrgentBranch, branchLine, trunkLine, caseMarks, homeRows: () => { const { mine } = todayRows(uiState.focusProjectId), parts = homeParts(mine); return { mine, later: parts.later.length, other: parts.other.length }; }, todayCount, beyondToday, openIssues, openIssueCount, deliveredIssues, subtaskHoldKey, heldProjects, mergeHeldProject, progress, deriveStatus, dueInfo, isCancelled, isRemovable, cancelImpact, cancelWork, restoreWork, removeLightStep, readyToDeliver, normalize, migrateChecklists, isLight, lightChildren, openLight, toggleLight, backupBeforeSubtaskMigration, restoreBeforeSubtaskMigration, subtaskBackupKey, children, descendants, summary, blockers, transition, hasPath, record };
 })();

@@ -5,7 +5,7 @@ function workUsesFile(task, fileId) {
     req.rounds?.some(round => includes(round.artifacts)));
 }
 // A list belongs to one request. Its rows describe expected results, separately from filenames.
-function createRequirementLists({ form, field, select, action, uid, record, normalize, artifactFields, withArtifacts, saved, flushRecords, dialog }) {
+function createRequirementLists({ form, field, select, action, uid, record, normalize, track, artifactFields, withArtifacts, saved, flushRecords, dialog }) {
   const e = escapeHTML;
   const statuses = { missing: "待準備", checking: "待核對", revise: "待補件", ready: "已備妥" };
   const opened = new Set(), readyOpened = new Set();
@@ -132,7 +132,7 @@ function createRequirementLists({ form, field, select, action, uid, record, norm
     if (!currentId) choices.push([delegateValue, "新增任務並指派…"]);
     const activeStep = data.tasks.find(step => step.id === item.stepId && step.parentId === task.id && taskOpen(step));
     const history = item.history?.length ? '<details><summary>項目紀錄 · '+item.history.length+'</summary>'+item.history.slice().reverse().map(entry=>
-      '<p>'+e(dayLabel(entry.date))+' · '+e(statuses[entry.state])+' · '+e(entry.note)+'</p>'+entry.refs.map(ref=>refButton(data,ref)).join(" ")).join("")+'</details>' : "";
+      '<p>'+(entry.undone ? "已復原：" : "")+e(dayLabel(entry.date))+' · '+e(statuses[entry.state])+' · '+e(entry.note)+'</p>'+entry.refs.map(ref=>refButton(data,ref)).join(" ")).join("")+'</details>' : "";
     const replace = item.refs.length ? select("文件用途","replace",[["","加入另一份文件"],...item.refs.map(ref=>[ref.fileId,"更新 "+ref.name])],"") : "";
     form(e(item.title),e([task.title,req.title].join(" / ")),
       '<div data-link-preview aria-live="polite"></div>' +
@@ -170,6 +170,7 @@ function createRequirementLists({ form, field, select, action, uid, record, norm
         const selecting=values.getAll("artifact").length || values.getAll("libraryDocument").length;
         if(!sourceChanged && !stepTitle && !uploading && !selecting && !url && kept.length===item.refs.length && next===state && title===item.title && note===item.note) throw Error("目前沒有變更");
         return withArtifacts(data,task,values,added=>{
+          const undo=track(data,task,req);
           if(url) added.push(pin(documentModel.source({url,projectId:caseOf(data),kind:"task",id:task.id})));
           const updated=uniq([...kept.filter(old=>!added.some(ref=>ref.fileId===old.fileId && ref.versionId!==old.versionId)),...added]);
           const refsChanged=JSON.stringify(updated)!==JSON.stringify(item.refs || []);
@@ -198,7 +199,8 @@ function createRequirementLists({ form, field, select, action, uid, record, norm
             editable(req);
           }
           const relationship = sourceChanged ? (source?.title || "自行準備")+" → "+(delegate ? title+"（"+assignee+"）" : newSource?.title || "自行準備") : "";
-          record(data,task,item.title+" · "+statuses[next],[relationship,note,stepTitle && "子任務："+stepTitle].filter(Boolean).join(" · "));
+          record(data,task,item.title+" · "+statuses[next],[relationship,note,stepTitle && "子任務："+stepTitle].filter(Boolean).join(" · "),
+            rowChanged && !delegate && !stepTitle ? undo() : {}); // a task was made along with it: that is not undone by the way
         },context);
       }, () => focusRow(req.id,item.id));
     const editor = dialog.querySelector("form");
@@ -299,8 +301,9 @@ function createRequirementLists({ form, field, select, action, uid, record, norm
       if(!url && !note && !values.getAll("artifact").length && !values.getAll("libraryDocument").length && !values.getAll("upload").some(f=>f.name)) throw Error("請選文件、填網址或記下結果");
       return withArtifacts(data,task,values,refs=>{
         if(url) refs.push(pin(documentModel.source({url,projectId:caseOf(data),kind:"task",id:task.id})));
+        const before=task.listOutput ? structuredClone(task.listOutput) : null;
         task.listOutput={id:uid("output"),at:new Date().toISOString(),note,refs:uniq(refs)};
-        record(data,task,"交回任務結果",note || refs.map(r=>r.name).join("、"));
+        record(data,task,"交回任務結果",note || refs.map(r=>r.name).join("、"),{before:{status:task.status},undo:{status:task.status,output:{before,after:task.listOutput.id}},...(refs.length && {artifacts:uniq(refs)})});
       },{});
     });
   }
@@ -318,9 +321,10 @@ function createRequirementLists({ form, field, select, action, uid, record, norm
         return itemSnapshot(data,item);
       });
       if(!items.length) throw Error("請勾選本次實際送出的項目");
+      const undo=track(data,task,req);
       req.rounds.push({id:uid("round"),state:"waiting",sentDate:date,recordedAt:new Date().toISOString(),actor:appSettings.me(),person,items,artifacts:uniq(items.flatMap(i=>i.artifacts))});
       req.state=req.items.every(item=>rowView(data,item).state==="ready" && submitted(req,itemSnapshot(data,item))) ? "waiting" : "preparing";
-      req.person=person; record(data,task,"已送出「"+req.title+"」",date+" · "+person+" · "+items.length+" 項");
+      req.person=person; record(data,task,"已送出「"+req.title+"」",date+" · "+person+" · "+items.length+" 項", undo());
     });
   }
   function batchForm(data,task,req){
@@ -402,7 +406,7 @@ function createRequirementLists({ form, field, select, action, uid, record, norm
         if (round.state !== "waiting" || rows.some(row => row.response)) throw Error("這次送出已有回覆，請重新開啟");
         if (!date || date > localISODate() || date < round.sentDate) throw Error("請確認回覆日介於送出日與今天之間");
         if (state === "revise" && !reply) throw Error("請記下需要修改的內容");
-        const at = new Date().toISOString();
+        const at = new Date().toISOString(), undo = track(data, task, req);
         for (const row of rows) {
           const item = req.items.find(item => item.id === row.itemId);
           const current = item && submitted(req, itemSnapshot(data, item))?.round === round;
@@ -420,7 +424,7 @@ function createRequirementLists({ form, field, select, action, uid, record, norm
         const batch = rows.map(row => row.title).join("、") || req.title;
         const submittedRows = req.items.map(item => rowView(data,item).state === "ready" && submitted(req,itemSnapshot(data,item)));
         req.state = submittedRows.every(r => r?.state === "accepted") ? "accepted" : submittedRows.every(Boolean) ? "waiting" : "preparing";
-        record(data, task, state === "revise" ? "送出資料退回修改" : "對方已確認", [req.title, batch, reply].filter(Boolean).join(" · "));
+        record(data, task, state === "revise" ? "送出資料退回修改" : "對方已確認", [req.title, batch, reply].filter(Boolean).join(" · "), undo());
       });
   }
   return {create,fields,card,handle,replyToRound,stats,hasUnsent,nextItem,newRows,focusRow,resultCard};

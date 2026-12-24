@@ -121,7 +121,7 @@ const workTimeline = (() => {
       const task = data.tasks.find(row => row.id === entry.taskId);
       if (focus && !inScope.has(task?.id)) continue;
       const refs = entry.versionId ? [{documentId:entry.documentId, versionId:entry.versionId}] : [];
-      add(task, entry.date, "actual", entry.title, entry.detail, {refs,record:entry.id,tab:"activity"});
+      add(task, entry.date, "actual", (entry.undone ? "已復原：" : "") + entry.title, entry.detail, {refs,record:entry.id,tab:"activity"});
     }
     return events;
   }
