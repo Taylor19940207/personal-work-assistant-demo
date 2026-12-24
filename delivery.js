@@ -784,7 +784,7 @@
   }
   renderMobileOverview = function() { mobileOverview.innerHTML = portfolioList(); };
   renderList = function() {
-    if (uiState.view === "mine") { listView.innerHTML = myWorkHome(); return; }
+    if (uiState.view === "mine") { listView.innerHTML = myWorkHome(); joinTitles(); return; }
     if (uiState.view === "cases") { listView.innerHTML = portfolioList(); return; } // same case list the phone shows
     const projects = uiState.focusProjectId ? getPortfolioProjects().filter(project => project.id === uiState.focusProjectId) : getPortfolioProjects();
     if (!projects.length) { listView.innerHTML = workspaceUnreadable ? unreadableCard() : noCasesPage("還沒有日期", "建立案件並填上期限後，會依日期排在這裡。"); return; }
@@ -1751,17 +1751,19 @@
           const urgent = group === mine ? (!opts.plain && (opts.needsMe || soon)) || Boolean(opts.high) : tag[1] === "is-overdue" || ["overdue", "today"].includes(state.state);
           return { label, overdue: tag[1] === "is-overdue", today: tag[1] === "is-today", days: state.days, urgent, dueAt: state.dueAt === Infinity ? 0 : state.dueAt };
         };
+        // opts.names: the step the button completes. opts.fold / opts.under: a control beside the row, and what it unfolds. opts.covers: every step this row speaks for.
         const add = (group, title, day, route, cta, detail = "", extra = "", secondary = "", opts = {}) => {
           const target = `data-project="${e(project.id)}" data-work="${e(task.id)}" ${extra}`;
           let late = opts.late && opts.late < today ? opts.late : "";
           if (opts.fromRequest && !late && taskLate && !dueInfo({ due: day, status: "queue" }).overdue) { late = taskLate; detail = [detail, "任務期限 " + dayLabel(taskLate) + " 已過"].filter(Boolean).join(" · "); }
           const info = describe(group, day, opts.time, late, opts);
           const context = [opts.lead, project.name, where(title), detail].filter(Boolean).join(" · ");
-          const row = `<button type="button" class="d-home-row" data-delivery-action="${route}" ${target}>${tagHTML([info.label.text, info.label.tone, info.label.tier])}<span class="d-home-text"><strong>${e(title)}</strong><small>${e(context)}</small></span><span class="d-home-action">${e(cta)}</span></button>`;
-          const followButton = secondary ? `<button type="button" class="d-home-follow" data-delivery-action="home-follow" ${target}>${secondary}</button>` : "";
+          const row = `<button type="button" class="d-home-row" data-delivery-action="${route}" ${target}>${tagHTML([info.label.text, info.label.tone, info.label.tier])}<span class="d-home-text"><strong>${e(title)}</strong><small>${e(context)}</small></span><span class="d-home-action">${e(cta)}${opts.names ? `<span class="d-home-cut">${e(opts.names)}</span>` : ""}</span></button>`;
+          const followButton = opts.fold || (secondary ? `<button type="button" class="d-home-follow" data-delivery-action="home-follow" ${target}>${secondary}</button>` : "");
+          const entry = `<div class="d-home-entry${opts.plain ? " d-home-quiet" : ""}${opts.fold ? " has-fold" : ""}">${row}${followButton}</div>`;
           group.push({day:day || (opts.needsMe ? today : ""), plain:Boolean(opts.plain), urgent:info.urgent, overdue:info.overdue, today:info.today, days:info.days, needsMe:Boolean(opts.needsMe), check:Boolean(opts.check) || opts.kind === "待核對", key:(extra.match(/data-item="([^"]*)"/) || [])[1] || "", dueAt:info.dueAt, projectId:project.id, taskId:task.id,
-            requestId:opts.requestId || "", who:opts.who || "", step:route === "home-step", kind:opts.kind || "", label:info.label, heading:title, note:context, attTitle:opts.attTitle || title, attContext:[where(opts.attTitle || title), detail].filter(Boolean).join(" / "),
-            html:`<div class="d-home-entry${opts.plain ? " d-home-quiet" : ""}">${row}${followButton}</div>`});
+            requestId:opts.requestId || "", who:opts.who || "", step:route === "home-step", covers:opts.covers || [], whole:Boolean(opts.whole), kind:opts.kind || "", label:info.label, heading:title, note:context, attTitle:opts.attTitle || title, attContext:[where(opts.attTitle || title), detail].filter(Boolean).join(" / "),
+            html:opts.fold ? `<div class="d-home-group">${entry}${opts.under}</div>` : entry});
         };
         for (const req of requests) for (const brief of requestBriefs(data, req, today)) {
           if (brief.contact) contacts.add(brief.contact);
@@ -1772,42 +1774,46 @@
           add(brief.waiting ? following : mine, brief.title, brief.day, brief.route, brief.cta, brief.detail, target, brief.secondary,
             {late:brief.late, who:brief.contact, received:brief.route === "home-check", fromRequest:true, needsMe, requestId:req.id, attTitle:req.title, kind:needsMe && brief.check ? "待核對" : requestName(req)});
         }
+        // Something of the task's own is waiting besides its sub-tasks (a list, an assignment, a result to check or confirm): that has a row of its own.
+        const toConfirm = !finished && assignment?.state === "accepted" && !stillNeeded(data, task, assignment);
+        const sentForReview = task.status === "review" && (!assignment || assignment.state === "cancelled"); // always shown, whatever else is open on it
+        const whole = openSteps.length > 0 && !requests.length && !toConfirm && !sentForReview && !(task.listOutput && !finished);
         if (openSteps.length) {
+          // The plain sub-tasks still open are one row, never a second row beside their task (PROJECT.md 操作規則 14). It carries the task's name:
+          // 「ㄎ等 3 項」 told nobody what it was about. Only a single sub-task beside a row the task has anyway keeps its own name.
           // A plain step with no date of its own is held to its task's date, so it is tiered by that date and not dropped to 「其他任務」.
           const ordered = openSteps.map((step, index) => ({ step, index, day: normalizeDateValue(step.due) || ownDue }))
             .sort((a, b) => (a.day || "9999").localeCompare(b.day || "9999") || a.index - b.index);
-          const lead = ordered[0], first = lead.step, day = lead.day;
-          const timeOf = step => normalizeDateValue(step.due) ? step.dueTime : task.dueTime;
+          const first = ordered[0].step, firstDue = normalizeDateValue(first.due), count = openSteps.length, named = whole || count > 1;
           const dayText = step => normalizeDateValue(step.due) ? "期限 " + dayLabel(step.due) : ownDue ? "沿用任務期限 " + dayLabel(ownDue) : "";
           const reopened = finished ? "任務已完成，這項重新開啟" : "";
-          if (openSteps.length === 1) {
-            add(mine, first.title, day, "home-step", "標記完成", [dayText(first), reopened].filter(Boolean).join(" · "), 'data-item="' + e(first.id) + '"', "", {plain:!day, time:timeOf(first), kind:"期限"});
+          if (!named) {
+            add(mine, first.title, ordered[0].day, "home-step", "標記完成", [dayText(first), reopened].filter(Boolean).join(" · "), 'data-item="' + e(first.id) + '"', "", {plain:!ordered[0].day, time:firstDue ? first.dueTime : task.dueTime, kind:"期限", covers:[first.id]});
           } else {
-            // Several small items of one task share one home row; the row completes the first (the one its tag dates), the control lists each.
-            const opened = homeStepsOpen.has(task.id);
-            const info = describe(mine, day, timeOf(first), "", {plain:!day});
-            const target = `data-project="${e(project.id)}" data-work="${e(task.id)}"`;
-            const context = [project.name, where(first.title + "等"), dayText(first), reopened].filter(Boolean).join(" · ");
-            const sub = opened ? `<div class="d-home-substeps">${ordered.map(({step}) => `<button type="button" class="d-home-row d-home-sub" data-delivery-action="home-step" ${target} data-item="${e(step.id)}"><strong>${e(step.title)}</strong><small>${e(dayText(step))}</small><span class="d-home-action">標記完成</span></button>`).join("")}</div>` : "";
-            mine.push({day:day || "", plain:!day, urgent:info.urgent, overdue:info.overdue, today:info.today, days:info.days, check:false, key:first.id, dueAt:info.dueAt, projectId:project.id, taskId:task.id, requestId:"", step:true, kind:"期限", label:info.label,
-              heading:first.title + "等 " + openSteps.length + " 項", note:context, attTitle:first.title + "等 " + openSteps.length + " 項", attContext:[where(first.title + "等"), dayText(first)].filter(Boolean).join(" / "),
-              html:`<div class="d-home-group${day ? "" : " d-home-quiet"}"><div class="d-home-entry"><button type="button" class="d-home-row" data-delivery-action="home-step" ${target} data-item="${e(first.id)}">${tagHTML([info.label.text, info.label.tone, info.label.tier])}<span class="d-home-text"><strong>${e(first.title)}等 ${openSteps.length} 項</strong><small>${e(context)}</small></span><span class="d-home-action">完成第一項</span></button><button type="button" class="d-home-follow" data-delivery-action="home-steps" ${target} aria-expanded="${opened}">${opened ? "收合 ▴" : "展開 ▾"}</button></div>${sub}</div>`});
+            // The row is as urgent as the earliest of them, the task itself included.
+            const byStep = Boolean(firstDue) && (!ownDue || firstDue <= ownDue), day = byStep ? firstDue : ownDue;
+            const contact = String(task.owner || "").trim(), high = whole && !finished && task.priority === "high";
+            const detail = [count + " 項子任務未完成", ownDue && "任務期限 " + dayLabel(ownDue), firstDue && `「${first.title}」期限 ${dayLabel(firstDue)}`,
+              whole && contact && !/^(我|自己|me)$/i.test(contact) && "聯絡窗口：" + contact, reopened].filter(Boolean).join(" · ");
+            const target = `data-project="${e(project.id)}" data-work="${e(task.id)}"`, opened = homeStepsOpen.has(task.id);
+            const fold = count > 1 ? `<button type="button" class="d-home-follow" data-delivery-action="home-steps" ${target} aria-expanded="${opened}">${opened ? "收合 ▴" : "展開 ▾"}</button>` : "";
+            const under = opened ? `<div class="d-home-substeps">${ordered.map(({step}) => `<button type="button" class="d-home-row d-home-sub" data-delivery-action="home-step" ${target} data-item="${e(step.id)}"><span class="d-home-tick" aria-hidden="true"></span><strong>${e(step.title)}</strong><small>${e(dayText(step))}</small><span class="d-home-action">標記完成</span></button>`).join("")}</div>` : "";
+            add(mine, task.title, day, "home-step", count > 1 ? "完成第一項：" : "完成：", detail, `data-item="${e(first.id)}" data-names-task`, "",
+              {names:first.title, fold, under, plain:!day, time:byStep ? first.dueTime : task.dueTime, high, kind:high ? "高優先" : "期限", covers:openSteps.map(step => step.id), whole});
           }
         }
         if (finished) continue;
-        if (assignment?.state === "accepted" && !stillNeeded(data, task, assignment)) {
+        if (toConfirm) {
           add(mine, "交件已核對合格，請確認任務是否完成。", "", "home-complete", "確認完成", assignment.returnTo && "交回給" + assignment.returnTo, "", "", {needsMe:true, confirm:true, kind:"待確認"});
         }
-        // A work sent to someone for confirmation is always shown, whatever else is open on it.
-        const sentForReview = task.status === "review" && (!assignment || assignment.state === "cancelled");
         if (sentForReview) {
           const review = task.reviewRounds.findLast(round => round.state === "waiting") || task.review;
           const mineToReview = review?.person === "我";
           if (review?.person && !mineToReview) contacts.add(review.person);
           add(mineToReview ? mine : following, mineToReview ? "任務已交回，請核對結果。" : "任務已交回，" + (review?.person ? "等" + review.person + "確認。" : "確認人未指定。"), review?.expectedDate, "open", "開啟任務", review?.expectedDate && "預計回覆 " + dayLabel(review.expectedDate), "", "", {needsMe:mineToReview, who:mineToReview ? "" : review?.person, kind:"待核對"});
         }
-        // The task's own date and what it says stay on home even when it has steps or sub-tasks open under it.
-        if ((!assignment || assignment.state === "cancelled") && !requests.length && (!(openSteps.length || waitingOnChildren) || ownDue)) {
+        // The task's own date and what it says stay on home even when it has sub-tasks open under it; with plain ones left, the row above has said it.
+        if (!whole && (!assignment || assignment.state === "cancelled") && !requests.length && (!(openSteps.length || waitingOnChildren) || ownDue)) {
           if (task.status === "review") {
             // already shown above
           } else {
@@ -1897,9 +1903,11 @@
   const kindOfAction = { 核對: "check", 確認完成: "confirm", 補件: "supply" };
   const mapStatus = (kind, text, count = 1) => ({ kind, tier: mapKinds[kind][0], text, count });
   function mapStatusReader() {
-    const { mine, following } = todayRows(), rowsOf = new Map(), issuesOf = new Map(), own = new Map();
+    const { mine, following } = todayRows(), rowsOf = new Map(), issuesOf = new Map(), own = new Map(), oneThing = new Map();
     const push = (map, key, value) => (map.get(key) || map.set(key, []).get(key)).push(value);
     for (const row of mine) if (!row.caseLevel && !row.step) push(rowsOf, row.projectId + "/" + row.taskId, { ...row, mine: true });
+    // Sub-tasks that share one row of home are one thing in a sum as well, together with their task when the row speaks for that too.
+    for (const row of mine) for (const id of row.covers || []) oneThing.set(row.projectId + "/" + id, { task: row.taskId, key: row.whole ? row.taskId : row.covers[0] });
     for (const row of following) push(rowsOf, row.projectId + "/" + row.taskId, row);
     for (const { project, issue } of openIssues()) push(issuesOf, project.id, issue);
     // Everything true of this one task. A plain step has no row of its own: its date speaks for it.
@@ -1923,15 +1931,19 @@
       own.set(key, list);
       return list;
     }
-    // Added up: each task once, under its most important status; problems by their own number, so a case adds up to its 問題 N.
+    // Added up: each thing once, under its most important status; problems by their own number, so a case adds up to its 問題 N.
+    // Asked only about what is below a task (its own row is right there, with its own state), the sub-tasks are counted one by one.
     function total(project, tasks, looseIssues = 0) {
       const counts = new Map(), add = (kind, n) => n && counts.set(kind, (counts.get(kind) || 0) + n);
+      const ids = new Set(tasks.map(task => task.id)), order = Object.keys(mapKinds), things = new Map();
       for (const task of tasks) {
         const list = of(project, task);
         add("issue", list.find(item => item.kind === "issue")?.count);
-        const first = list.find(item => item.kind !== "issue");
-        if (first) add(first.kind, 1);
+        const first = list.find(item => item.kind !== "issue"), shared = oneThing.get(project.id + "/" + task.id);
+        const key = shared && ids.has(shared.task) ? shared.key : task.id, known = things.get(key);
+        if (first && (!known || order.indexOf(first.kind) < order.indexOf(known))) things.set(key, first.kind);
       }
+      for (const kind of things.values()) add(kind, 1);
       add("issue", looseIssues);
       return Object.keys(mapKinds).filter(kind => counts.has(kind)).map(kind => mapStatus(kind, mapKinds[kind][1] + " " + counts.get(kind), counts.get(kind)));
     }
@@ -1963,6 +1975,17 @@
 
   // The case an extension came from: its id is stored, and the name shown is kept in step when that case is renamed.
   const originName = data => data.origin?.name || getProject(data.origin?.projectId)?.name || "";
+  // 程度二: a line ends at the middle of the title it leads to. How high that is depends on how the words wrap and on what is unfolded under them,
+  // so it is measured: at every drawing of the list and whenever its size changes (window, text size, a font that arrives late, the page shown again).
+  const homeResize = new ResizeObserver(() => placeJoins());
+  function placeJoins() {
+    const joins = [...listView.querySelectorAll(".d-home-stop")].map(stop => { const top = stop.getBoundingClientRect(), name = stop.querySelector("strong")?.getBoundingClientRect(); return [stop, top.height && name ? (name.top + name.bottom) / 2 - top.top : 0]; });
+    for (const [stop, y] of joins) if (y) stop.style.setProperty("--join", y + "px");
+  }
+  function joinTitles() {
+    homeResize.disconnect(); placeJoins();
+    for (const stop of listView.querySelectorAll(".d-home-stop")) homeResize.observe(stop);
+  }
   function myWorkHome() {
     if (workspaceUnreadable) return unreadableCard();
     if (!getPortfolioProjects().length) {
@@ -1977,7 +2000,7 @@
     const reasons = homeReasons.map(([id, name, tier]) => ({ id, name, tier, count: now.filter(row => homeReason(row) === id).length })).filter(item => item.count);
     // The late ones are the headlines, three at most: with more than that nothing would stand out.
     const leads = new Set(now.filter(row => homeReason(row) === "late").slice(0, 3));
-    const rowHTML = row => leads.has(row) ? row.html.replace('class="d-home-', `class="is-lead${row === now[0] ? " is-first" : ""} d-home-`).replace(/(<span class="d-home-due[^>]*>)逾期 (\d+) 天/, focus === 2 && now.length > 1 ? "$1逾期 <b>$2</b> 天" : "$&") : row.html;
+    const rowHTML = row => leads.has(row) ? row.html.replace('class="d-home-entry', `class="is-lead${row === now[0] ? " is-first" : ""} d-home-entry`).replace(/(<span class="d-home-due[^>]*>)逾期 (\d+) 天/, focus === 2 && now.length > 1 ? "$1逾期 <b>$2</b> 天" : "$&") : row.html;
     const list = rows => rows.map(rowHTML).join("");
     // 程度二: the list is parted by the same reasons the number falls apart into, each part on a line of its own.
     // One thing falls apart into nothing: no lines then, and its row keeps its tag. Red goes as far as the headlines; with twenty late ones it would run down the whole page.

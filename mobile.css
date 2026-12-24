@@ -119,8 +119,12 @@
   .d-home-quiet .d-home-row { grid-template-areas: "due due" "text action"; min-height: 44px; }
   .d-home-quiet .d-home-text { display: grid; gap: 2px; }
   .d-home-quiet .d-home-text strong, .d-home-quiet .d-home-text small { white-space: normal; }
-  .d-home-substeps .d-home-row { grid-template-areas: "text action"; padding: 0; }
-  .d-home-substeps { padding-left: var(--s-5); }
+  .d-home-substeps { padding-left: 0; } .d-home-substeps > .d-home-sub.d-home-sub.d-home-sub { gap: 0 var(--s-2); min-height: 44px; padding: 0; } .d-home-sub.d-home-sub > .d-home-action { padding: 0; } .d-home-sub > .d-home-tick { width: 24px; height: 24px; }
+  /* A row that unfolds has two controls: they stand under the words, or the name would be left with half the width. */
+  .d-home-entry.has-fold { position: relative; }
+  .d-home-entry.has-fold .d-home-row.d-home-row.d-home-row { grid-template: "due" auto "text" auto "action" auto / minmax(0, 1fr); }
+  .d-home-entry.has-fold .d-home-text.d-home-text { padding-right: 0; } .d-home-entry.has-fold .d-home-row > .d-home-action { justify-self: start; }
+  .d-home-entry.has-fold > .d-home-follow { position: absolute; right: var(--s-3); bottom: var(--s-2); }
   .project-room { display: block; min-height: calc(100dvh - var(--m-bar-height)); overflow: visible; }
   .project-room-header { display: flex; min-height: 0; align-items: center; flex-wrap: wrap; gap: 0 var(--s-3); padding: var(--s-3) var(--gutter) var(--s-1); }
   .project-heading-main { flex: 1 1 100%; min-width: 0; }

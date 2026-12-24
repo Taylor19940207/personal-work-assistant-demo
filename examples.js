@@ -2,7 +2,7 @@
 (async function startExamples() {
   const store = "personal-assistant-examples-v1";
   // Bump when the examples change. Someone who opened the examples before keeps what they have, and is told a newer set exists.
-  const exampleVersion = "2026-12-22.2", versionKey = store + "-version";
+  const exampleVersion = "2026-12-24.1", versionKey = store + "-version";
   window.exampleWorkspace = true;
   try {
     if (!localStorage.getItem(store)) {
@@ -68,6 +68,9 @@
       const title=row("名稱確認");title.sourceId=admin.id;
       list(setup,"送審前準備","承辦窗口",[title,form,row("聯絡窗口","ready","行政已核對")]);
       const sendSigned={...work("寄出簽署頁給客戶"),status:"queue",parentId:setup.id,due:"",dueTime:"",detail:"",owner:"",criteria:""};company.tasks.push(sendSigned);
+      // One task, several plain sub-tasks, and it is late: on home this is one row that unfolds.
+      const basics=work("整理公司基本資料");company.tasks.push(basics);
+      for(const title of ["確認營業地址","核對負責人姓名","列出股東名單"]) company.tasks.push({...work(title),status:"queue",parentId:basics.id,due:"",dueTime:"",detail:"",owner:"",criteria:""});
       const seal=work("取得印鑑證明");company.tasks.push(seal);
       seal.requests.push({id:id(),assignment:true,title:"取得印鑑證明",person:"行政書士",returnTo:"我",direction:"inbound",state:"checking",due:"",expectedDate:"",rounds:[{id:id(),state:"checking",receivedDate:"",recordedAt:new Date().toISOString(),actor:"範例",person:"行政書士",artifacts:[await document(company,seal,"印鑑證明.txt","行政書士交回的印鑑證明示例")]}]});
       seal.status="review";
@@ -103,6 +106,7 @@
       // Situations the home, case pages, map, timeline and 優先 need to show; every date is relative to the day the examples are opened.
       call.due=relativeDay(-11);   // overdue 10+ days: the call to confirm the signer was never made
       admin.due=relativeDay(-4);   // overdue 3+ days
+      basics.due=relativeDay(-6);   // overdue, with three plain sub-tasks still open
       photo.due=relativeDay(1);    // waiting on the photographer, who promised tomorrow
       photo.requests[0].due=relativeDay(1);photo.requests[0].expectedDate=relativeDay(1);
       sendSigned.due=relativeDay(0); // due today
