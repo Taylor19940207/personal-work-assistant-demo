@@ -5,7 +5,7 @@ function workUsesFile(task, fileId) {
     req.rounds?.some(round => includes(round.artifacts)));
 }
 // A list belongs to one request. Its rows describe expected results, separately from filenames.
-function createRequirementLists({ form, field, select, action, uid, record, normalize, track, artifactFields, withArtifacts, saved, flushRecords, dialog }) {
+function createRequirementLists({ form, field, select, action, uid, record, normalize, track, artifactFields, withArtifacts, saved, flushRecords, dialog, dueText, dueChange }) {
   const e = escapeHTML;
   const statuses = { missing: "待準備", checking: "待核對", revise: "待補件", ready: "已備妥" };
   const opened = new Set(), readyOpened = new Set();
@@ -94,7 +94,7 @@ function createRequirementLists({ form, field, select, action, uid, record, norm
         'data-item="' + e(req.id) + '" data-round="' + e(round.id) + '"')] : []);
     const rows=dueRows.join("")+(readyRows.length ? `<details class="rl-ready" data-ready-list="${e(req.id)}" ${readyOpened.has(req.id) ? "open" : ""}><summary>開啟已備妥項目 · ${readyRows.length}</summary>${readyRows.join("")}</details>` : "");
     const history = req.rounds.map((round,i)=>`<details><summary>第 ${i+1} 次送出 · ${e(dayLabel(round.sentDate))} · ${e(round.person)}</summary>${round.items ? "" : e(round.note || "")+" "+(round.artifacts || []).map(ref=>refButton(data,ref)).join(" ")}${(round.items || []).map(s=>`<p><strong>${e(s.title)}</strong> ${e(s.note)} ${s.response ? e([s.response.date && dayLabel(s.response.date), s.response.state === "revise" ? "已退回" : "已確認", s.response.reply].filter(Boolean).join(" · ")) : ""} ${s.artifacts.map(ref=>refButton(data,ref)).join(" ")}</p>`).join("")}</details>`).join("");
-    return `<details class="rl-list" data-request-id="${e(req.id)}" data-list-disclosure ${opened.has(req.id) ? "open" : ""}><summary><strong>${e(req.title)}</strong><span>${count}/${req.items.length} 項已備妥</span></summary><p class="d-help">${e([req.person && "送出對象：" + req.person, req.due && "清單期限 " + dayLabel(req.due),req.state==="waiting"?"上次送出待確認":req.state==="accepted"?"已確認":""].filter(Boolean).join(" · "))}</p>${rows}
+    return `<details class="rl-list" data-request-id="${e(req.id)}" data-list-disclosure ${opened.has(req.id) ? "open" : ""}><summary><strong>${e(req.title)}</strong><span>${count}/${req.items.length} 項已備妥</span></summary><p class="d-help">${e([req.person && "送出對象：" + req.person, req.due && "清單期限 " + dayLabel(req.due),req.state==="waiting"?"已送出，"+waitText(req.person)+"確認":req.state==="accepted"?"已確認":""].filter(Boolean).join(" · "))}</p>${rows}
       ${req.unfiled?.length ? button("整理未分類的文件 · "+req.unfiled.length,"unfiled") : ""}<div class="d-actions">${button("加入項目","append")}${button("加入多份文件","batch")}${button("清單設定","settings")}
       ${sendable ? button("記錄送出","submit") : ""}${pendingReplies.join("")}</div>${history}</details>`;
   }
@@ -214,7 +214,7 @@ function createRequirementLists({ form, field, select, action, uid, record, norm
       const result = workResult(work);
       const retained = item.refs.filter((_,i)=>editor.querySelector('[name="keep"][value="'+i+'"]')?.checked);
       const attachments = uniq([...retained,...(result?.refs || [])]);
-      const message = delegate ? "" : work ? (result ? "交回結果" : "等待這項任務交回結果") :
+      const message = delegate ? "" : work ? (result ? "交回結果" : "等這項任務交回結果") :
         currentId ? "儲存後將改為自行準備" : candidates.length ? "" : "這個案件還沒有其他任務可選";
       editor.querySelector("[data-link-preview]").innerHTML =
         (message ? "<p>"+e(message)+(result?.note ? " · "+e(result.note) : "")+"</p>" : "")+
@@ -384,7 +384,12 @@ function createRequirementLists({ form, field, select, action, uid, record, norm
       });
     if(name==="list-batch") return batchForm(data,task,req);
     if(name==="list-settings") return form("清單設定",e(task.title),field("清單名稱","title",req.title,"text",true)+field("送出對象","person",req.person)+field("清單期限","due",req.due,"date"),"儲存",v=>{
-      Object.assign(req,{title:v.get("title").trim(),person:v.get("person").trim(),due:v.get("due")});
+      const was={title:req.title,person:req.person || "",due:req.due}, next={title:v.get("title").trim(),person:v.get("person").trim(),due:v.get("due")};
+      if (!next.title) throw Error("請填清單名稱");
+      const moved=dueChange("清單期限",dueText(was.due),dueText(next.due));
+      const changed=[was.title!==next.title && `清單名稱 ${was.title} → ${next.title}`, was.person!==next.person && `送出對象 ${was.person || "未填"} → ${next.person || "未填"}`, moved?.text].filter(Boolean);
+      Object.assign(req,next);
+      if (changed.length) record(data,task,"更新清單設定",[was.title===next.title && next.title,...changed].filter(Boolean).join(" · "),moved?.more);
     });
     if(name==="list-append") return form("加入清單項目",e(req.title),field("每行一項","names","","textarea",true),"加入",v=>{
       const rows=newRows(v.get("names")); if(!rows.length) throw Error("請至少填一項");

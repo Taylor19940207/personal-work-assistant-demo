@@ -42,11 +42,14 @@ if (window.exampleWorkspace) topologyProjects.length = 0;
 const workspaceStorageKey = window.exampleWorkspace ? "personal-assistant-examples-v1" : "personal-assistant-workspaces-v6";
 const legacyWorkspaceStorageKey = "personal-assistant-workspaces-v5";
 const documentLibrary = { documents: [] };
-const deletionLog = []; // cases deleted for good: who, when, which. Outside every case, for the case's own records are gone with it.
+// What no case can hold, for its own records go with it: cases deleted for good (kind case), and backups restored (kind restore; taken back again, the same
+// record is marked `undone`, with the names of the cases that went). Who, when, which.
+const deletionLog = [];
 // Only whole entries are taken in, from the store or a backup; an older one has none at all.
 function readDeletions(list) {
   return (Array.isArray(list) ? list : []).filter(item => item && ["id", "title", "detail", "at"].every(key => typeof item[key] === "string") && !isNaN(new Date(item.at)))
-    .map(({ id, title, detail, at, actor, via, date, projectId }) => ({ id, kind: "case", actor: String(actor || ""), title, detail, projectId: String(projectId || ""), date: String(date || at.slice(0, 10)), at, via: String(via || "") }));
+    .map(({ id, kind, title, detail, at, actor, via, date, projectId, undone }) => ({ id, kind: kind === "restore" ? kind : "case", actor: String(actor || ""), title, detail, projectId: String(projectId || ""), date: String(date || at.slice(0, 10)), at, via: String(via || ""),
+      ...(kind === "restore" && undone && typeof undone.detail === "string" && typeof undone.at === "string" && !isNaN(new Date(undone.at)) && { undone: { actor: String(undone.actor || ""), at: undone.at, via: String(undone.via || ""), detail: undone.detail } }) }));
 }
 let workspaceLoadError = "", workspaceUnreadable = false;
 function projectDefinition(source) {
@@ -55,6 +58,8 @@ function projectDefinition(source) {
   return { id: source.id, name: source.name.trim(), color: /^#[0-9a-f]{6}$/i.test(source.color || "") ? source.color : "#83e8d3", state: "進行中", tone: "success", pattern: "solid", y: 170, progress: 0, deadline: "尚未排定", nodes: original?.nodes || [], isSample: source.isSample === true };
 }
 function projectRegistry() { return topologyProjects.map(({ id, name, color, isSample }) => ({ id, name, color, isSample: isSample !== false })); }
+// 等〈對象〉: the one way to say that something is in someone else's hands (用語表). Nobody named: 等對方. Here, for the time line is drawn before delivery.js has run.
+const waitText = (...names) => "等" + ([...new Set(names.filter(Boolean))].join("、") || "對方");
 function emptyWorkspaceData() { return { lifecycle: "active", deadlineDate: "", deadlineTime: "", deadlineLabel: "交付目標", appointments: [], tasks: [], issues: [], decisions: [], files: [], activity: [], timeline: [] }; }
 function getPortfolioProjects() { return topologyProjects.filter(project => workspaceData[project.id]?.lifecycle !== "archived"); }
 function validateWorkspaceStructure(data) {
@@ -2264,7 +2269,7 @@ function renderTaskCard(task, data) {
     ${relation ? `<div class="task-relation">${relation}</div>` : ""}
     ${completion}
     ${dependencies.length ? `<div class="task-relation"><strong>${blockers.length ? `等待 ${blockers.length} 項前置任務` : "前置任務已完成"}</strong>${dependencies.map(item => `<button type="button" data-open-project-tab="board" data-project-id="${escapeHTML(uiState.projectId)}" data-record-id="${escapeHTML(item.id)}">${item.status === "done" ? "已完成" : "等待"} · ${escapeHTML(item.title)}</button>`).join("")}</div>` : ""}
-    ${task.review?.person || task.review?.request ? `<div class="task-completion"><span>${task.status === "review" ? "等待確認" : "確認資訊"} · ${escapeHTML(task.review.person || "尚未指定")}</span><p>${escapeHTML(task.review.request || "尚未填寫確認內容")}</p>${task.review.expectedDate ? `<p>預計回覆 ${escapeHTML(getDueMeta(task.review.expectedDate, "", task.status === "done").both)}</p>` : ""}${task.review.reply ? `<p>最新回覆：${escapeHTML(task.review.reply)}</p>` : ""}</div>` : ""}
+    ${task.review?.person || task.review?.request ? `<div class="task-completion"><span>${task.status === "review" ? escapeHTML(waitText(task.review.person)) + "確認" : `確認資訊 · ${escapeHTML(task.review.person || "尚未指定")}`}</span><p>${escapeHTML(task.review.request || "尚未填寫確認內容")}</p>${task.review.expectedDate ? `<p>預計回覆 ${escapeHTML(getDueMeta(task.review.expectedDate, "", task.status === "done").both)}</p>` : ""}${task.review.reply ? `<p>最新回覆：${escapeHTML(task.review.reply)}</p>` : ""}</div>` : ""}
     <button class="task-schedule" type="button" data-edit-work-flow="${escapeHTML(task.id)}">${task.status === "review" ? "更新確認／回覆" : "前置任務與確認設定"}</button>
     <div class="task-due" data-state="${due.state}"><time>期限</time><strong>${escapeHTML(due.both)}</strong></div>
     <div class="task-linked-state"><button type="button" ${openIssueCount ? `data-open-project-tab="records" data-project-id="${escapeHTML(uiState.projectId)}" data-record-id="${escapeHTML(openTaskIssues[0].id)}"` : `data-report-task-issue="${escapeHTML(task.id)}"`}>${openIssueCount ? `${openIssueCount} 個待解決問題` : "回報問題"}</button>${evidenceCount ? `<button type="button" data-open-project-tab="files" data-project-id="${escapeHTML(uiState.projectId)}" data-record-id="${escapeHTML(taskEvidence[0].id)}">${evidenceCount} 份文件</button>` : ""}<button type="button" data-add-evidence-for="${escapeHTML(task.id)}" data-evidence-kind="task">加入文件</button><button type="button" data-add-link-for="${escapeHTML(task.id)}" data-link-kind="task">新增連結</button></div>
@@ -2610,7 +2615,7 @@ function toggleIssue(issueId) {
   if (issue.status === "open") return openIssueResolutionDialog(issueId);
   const before = takeSnapshot();
   issue.status = "open";
-  data.activity.unshift({ id: `activity-${Date.now()}`, kind: "issue", title: `重新開啟：${issue.title}`, detail: issue.resolution || issue.detail, date: currentDateLabel() });
+  deliveryModel.record(data, data.tasks.find(task => task.id === issue.taskId), `重新開啟：${issue.title}`, issue.resolution || issue.detail, { kind: "issue" });
   if (!commitOrRollback(before)) return;
   refreshProjectDataSurface();
   showToast("問題已重新開啟");
@@ -3336,16 +3341,9 @@ captureForm.addEventListener("submit", event => {
       linkedNode.decision = detail;
       linkedNode.next = followup || "處理完成，保留紀錄供後續回顧。";
     }
-    const resolutionEntry = {
-      id: `activity-resolve-${Date.now()}`,
-      kind: "issue",
-      taskId: issue.taskId || "",
-      title: `解決問題：${issue.title}`,
-      detail: `${detail}${followup ? ` / 後續：${followup}` : ""}${nextTask ? " / 已建立下一步任務" : ""}`,
-      date: currentDateLabel()
-    };
-    data.activity.unshift(resolutionEntry);
-    data.tasks.find(task => task.id === issue.taskId)?.history?.unshift({ ...resolutionEntry });
+    // The time line finds it by this id.
+    deliveryModel.record(data, data.tasks.find(task => task.id === issue.taskId), `解決問題：${issue.title}`,
+      `${detail}${followup ? ` / 後續：${followup}` : ""}${nextTask ? " / 已建立下一步任務" : ""}`, { id: `activity-resolve-${Date.now()}`, kind: "issue" });
     if (!saveFromForm(captureForm, before)) return;
     closeCaptureDialog();
     refreshProjectDataSurface();
@@ -3391,9 +3389,8 @@ captureForm.addEventListener("submit", event => {
     ? `${detail || "尚未補充說明"} / ${calendarDate(dueDate, dueTime)} / ${priorityLabel(priority)}`
     : `${linkedIssue ? `回應問題：${linkedIssue.title} / ` : issueContext ? `${issueContext} / ` : ""}${detail || "已新增紀錄。"}${followup ? ` / 下一步：${followup}` : ""}${kind === "decision" && timelineRecord?.nextTaskId ? " / 已建立下一步任務" : ""}`;
   const activityTaskId = kind === "issue" ? timelineRecord.taskId : linkedIssue?.taskId || "";
-  const entry = { id: `activity-${id}`, kind, title, detail: activityDetail, date, taskId: activityTaskId };
-  data.activity.unshift(entry);
-  data.tasks.find(task => task.id === activityTaskId)?.history?.unshift({ ...entry });
+  // Its id is that of the problem, decision or note: deleting one finds the other by it.
+  deliveryModel.record(data, data.tasks.find(task => task.id === activityTaskId), title, activityDetail, { id: `activity-${id}`, kind });
   if (!saveFromForm(captureForm, before)) return;
   closeCaptureDialog();
   refreshProjectDataSurface();

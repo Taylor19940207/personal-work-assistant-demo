@@ -266,6 +266,7 @@ dialog form > .d-help:empty, .d-form-fields:empty { display: none; }
 .d-home-entry.is-lead { min-height: var(--lead-h); }
 .is-lead .d-home-text strong { font-size: var(--fs-title); line-height: 1.35; }
 .is-lead .d-home-due[data-tier] { min-height: 28px; font-size: var(--fs-label); }
+.d-home-due[data-tier="waiting"][data-tier] { max-width: calc(100% - var(--s-3)); white-space: normal; overflow-wrap: anywhere; } /* 等〈對象〉: a long name wraps in its own column */
 .is-first .d-home-action { border-color: var(--accent); background: var(--accent); color: var(--on-accent); font-weight: var(--fw-strong); }
 .is-first :is(.d-home-row:not(.is-split):is(:hover, :focus-visible) .d-home-action, .is-split > .d-home-action:hover) { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 88%, var(--text-1)); }
 

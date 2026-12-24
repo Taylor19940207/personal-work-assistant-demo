@@ -103,7 +103,11 @@
     if (uiState.focusProjectId === id) uiState.focusProjectId = null;
   }
   // In 案件與備份, nothing until there is one.
-  const deletionList = () => !deletionLog.length ? "" : `<details class="d-work-options"><summary>永久刪除的案件 · ${deletionLog.length}</summary><div>${deletionLog.map(item => `<div class="d-history"><time>${e(deliveryModel.whenOf(item))}</time><div><strong>${e(item.detail)}</strong>${deliveryModel.recordFacts(item)}</div></div>`).join("")}</div></details>`;
+  const logList = (kind, name, row) => { const list = deletionLog.filter(item => item.kind === kind); return !list.length ? "" : `<details class="d-work-options"><summary>${name} · ${list.length}</summary><div>${list.map(item => `<div class="d-history${item.undone ? " is-undone" : ""}"><time>${e(deliveryModel.whenOf(item))}</time><div>${row(item)}${deliveryModel.recordFacts(item)}</div></div>`).join("")}</div></details>`; };
+  const deletionList = () => logList("case", "永久刪除的案件", item => `<strong>${e(item.detail)}</strong>`)
+    + logList("restore", "還原備份的紀錄", item => `<strong>${e(deliveryModel.titleOf(item))}</strong><p>${e(item.detail)}</p>${item.undone ? `<p>${e(item.undone.detail)}</p>` : ""}`);
+  const named = (label, names) => names.length ? label + names.join("、") : "";
+  const restoreRecord = (more, detail) => ({ id: uid("restore"), kind: "restore", actor: appSettings.me(), title: "還原備份", detail, projectId: "", date: localISODate(), at: new Date().toISOString(), via: "案件與備份", ...more });
   function restoreProject(id) {
     const data = workspaceData[id]; if (!data || data.lifecycle !== "archived") return;
     transact(() => {
@@ -410,7 +414,7 @@
     const before = snapshot(), previousError = workspaceLoadError, previousUnreadable = workspaceUnreadable;
     const previousRaw = localStorage.getItem(workspaceStorageKey);
     const previousUndo = localStorage.getItem(undoKey), keptRaw = `${workspaceStorageKey}-unreadable-${Date.now()}`;
-    const importedIds = [];
+    const importedIds = [], cameIn = [], replaced = [];
     let undoTouched = false;
     try {
       let incoming = clone({ projects: prepared.projects, workspaceData: prepared.workspaceData, documentLibrary: prepared.documentLibrary });
@@ -442,16 +446,20 @@
         if (mode === "copy" && matches.some(Boolean)) data.importedFrom = { projectId: originalIds[index], at: now2() };
         else if (existing && workspaceData[source.id]?.importedFrom) data.importedFrom = workspaceData[source.id].importedFrom;
         documentModel.hydrate({ [source.id]: data });
+        (existing ? replaced : cameIn).push(definition.name);
         if (existing) Object.assign(existing, definition); else topologyProjects.push(definition);
         workspaceData[definition.id] = data; activity(data, "由備份還原", prepared.fileName);
         importedIds.push(definition.id);
       }
       const newDeletions = clone(prepared.deletionLog || []).filter(item => !deletionLog.some(known => known.id === item.id));
       deletionLog.push(...newDeletions); deletionLog.sort((a, b) => b.at.localeCompare(a.at));
+      // Outside the cases: 復原上次還原 takes their own 「由備份還原」 away with them.
+      const entry = restoreRecord({}, [prepared.fileName, named("新增案件：", cameIn), named("覆蓋案件：", replaced), !importedIds.length && "只有文件"].filter(Boolean).join("；"));
+      deletionLog.unshift(entry);
       // The way back first, the data last: once the data is stored nothing is left that could still fail.
       // It says exactly what this restore touched, so undo reverses only that; existing blob records remain available to it.
       const priorDocIds = new Set(before.documentLibrary.documents.map(doc => doc.id));
-      const undo = JSON.stringify({ ...before, at: new Date().toISOString(), importedIds, addedDeletionIds: newDeletions.map(item => item.id), addedDocIds: incoming.documentLibrary.documents.map(doc => doc.id).filter(id => !priorDocIds.has(id)) });
+      const undo = JSON.stringify({ ...before, at: new Date().toISOString(), importedIds, restoreId: entry.id, addedDeletionIds: newDeletions.map(item => item.id), addedDocIds: incoming.documentLibrary.documents.map(doc => doc.id).filter(id => !priorDocIds.has(id)) });
       storeTogether([...(previousError && previousRaw ? [[keptRaw, previousRaw]] : []), [undoKey, undo]]);
       undoTouched = true;
       workspaceLoadError = ""; workspaceUnreadable = false; persist();
@@ -476,19 +484,24 @@
     try {
       // Reverse only what the restore touched; anything created or changed afterwards stays.
       const current = clone(before);
-      const touched = new Set(saved.importedIds || saved.projects.map(project => project.id));
+      const touched = new Set(saved.importedIds || saved.projects.map(project => project.id)), wentOut = [], wentBack = [];
       for (const id of touched) {
-        const prior = saved.projects.find(project => project.id === id);
+        const prior = saved.projects.find(project => project.id === id), name = getProject(id)?.name;
+        if (name) (prior ? wentBack : wentOut).push(name);
         if (prior) { current.workspaceData[id] = saved.workspaceData[id]; current.projects = current.projects.map(project => project.id === id ? prior : project); }
         else { delete current.workspaceData[id]; current.projects = current.projects.filter(project => project.id !== id); }
       }
-      const added = new Set(saved.addedDocIds || []);
+      const added = new Set(saved.addedDocIds || []), files = current.documentLibrary.documents.filter(doc => added.has(doc.id)).length;
       current.deletionLog = current.deletionLog.filter(item => !(saved.addedDeletionIds || []).includes(item.id));
       current.documentLibrary.documents = current.documentLibrary.documents.filter(doc => !added.has(doc.id));
       for (const doc of saved.documentLibrary.documents) {
         const at = current.documentLibrary.documents.findIndex(item => item.id === doc.id);
         if (at >= 0) current.documentLibrary.documents[at] = doc; else current.documentLibrary.documents.push(doc);
       }
+      // On the record of that restore, as every 復原. One from before restores were written down gets its record now; who did it is not known.
+      let entry = current.deletionLog.find(item => item.id === saved.restoreId);
+      if (!entry) { const at = new Date(saved.at || Date.now()); current.deletionLog.push(entry = restoreRecord({ actor: "", via: "", at: at.toISOString(), date: localISODate(at) }, "還原當時沒有留下紀錄")); current.deletionLog.sort((a, b) => b.at.localeCompare(a.at)); }
+      entry.undone = { actor: appSettings.me(), at: new Date().toISOString(), via: "案件與備份", detail: [named("拿掉案件：", wentOut), named("回到還原前的內容：", wentBack), files && `拿掉 ${files} 份文件`].filter(Boolean).join("；") || "沒有拿掉案件" };
       install(current); persist(); localStorage.removeItem(undoKey);
     } catch (error) { rollback(before); refreshProjectDataSurface(); throw error; }
     uiState.focusProjectId = null;

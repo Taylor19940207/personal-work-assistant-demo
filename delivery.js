@@ -5,9 +5,10 @@
   const uid = prefix => `${prefix}-${crypto.randomUUID()}`;
   const now = () => new Date().toISOString();
   const statusName = value => value === "cancelled" ? "已取消" : boardColumns.find(column => column.id === value)?.label || "未開始";
-  const requestNames = { preparing: "準備中", waiting: "等待回覆", revise: "需要修改", accepted: "已確認", cancelled: "已結束" };
-  const inboundNames = { checking: "待核對", preparing: "待索取資料", waiting: "等待資料", revise: "待對方補件", accepted: "資料已收齊", cancelled: "已結束" };
-  const requestName = (request, state = request.state) => (request.direction === "inbound" ? inboundNames : requestNames)[state] || state;
+  const requestNames = { preparing: "準備中", revise: "需要修改", accepted: "已確認", cancelled: "已結束" };
+  const inboundNames = { checking: "待核對", preparing: "待索取資料", accepted: "資料已收齊", cancelled: "已結束" };
+  const requestName = (request, state = request.state, person = request.person) => state === "waiting" ? waitText(person) : state === "revise" && request.direction === "inbound" ? waitText(person) + "補件"
+    : (request.direction === "inbound" ? inboundNames : requestNames)[state] || state;
   const phaseNames = { start: "開始任務", submit: "送交確認", deliver: "完成交付" };
   const expanded = new Set(); // map branches (collapsed by default)
   const collapsedRows = new Set(); // list rows are open by default; only the ones the user folds are remembered here, never saved
@@ -907,7 +908,7 @@
   // The state of one exchange beside the task list, in the words of its row on home.
   function briefMark(request, brief, today) {
     const due = brief.check ? "" : brief.waiting ? brief.late : brief.day, [text, tone] = homeTag(due, today);
-    const mark = tone === "is-overdue" ? ["urgent", text] : brief.waiting ? ["waiting", "等" + (brief.contact || "對方")] : tone === "is-today" ? ["attention", text] : requestWaitsOnMe(request, brief) ? ["attention", brief.check ? "核對" : "補件"] : null;
+    const mark = tone === "is-overdue" ? ["urgent", text] : brief.waiting ? ["waiting", waitText(brief.contact)] : tone === "is-today" ? ["attention", text] : requestWaitsOnMe(request, brief) ? ["attention", brief.check ? "核對" : "補件"] : null;
     return mark ? `<span class="state" data-tier="${mark[0]}">${e(mark[1])}</span> ` : "";
   }
   function overview(project, data) {
@@ -1089,7 +1090,7 @@
           ${part("問題", "卡住、需要處理或需要決定的事。", action("記錄問題", "issue", task.id), issueRows + subIssues)}
           <section class="d-part"><div class="d-section-title"><div><h4>紀錄</h4><p class="d-help">自己補一筆這件事的經過。</p></div>${action("新增紀錄", "note", task.id)}</div>
           <details class="d-work-history"><summary>任務紀錄 · ${historyWithBelow(data, task).length}</summary><div class="d-history-list">${historyRows(data, task)}</div>
-          ${task.reviewRounds.length ? `<details><summary>任務確認紀錄 · ${task.reviewRounds.length} 輪</summary>${task.reviewRounds.map(round => `<p>${e(round.person)} · ${dateLabel(round.sentAt?.slice(0, 10))}<br>${e(round.request)}<br>${e(round.reply || "還沒有回覆")} · ${e(requestNames[round.state] || "舊版紀錄")}</p>`).join("")}</details>` : ""}</details></section>
+          ${task.reviewRounds.length ? `<details><summary>任務確認紀錄 · ${task.reviewRounds.length} 輪</summary>${task.reviewRounds.map(round => `<p>${e(round.person)} · ${dateLabel(round.sentAt?.slice(0, 10))}<br>${e(round.request)}<br>${e(round.reply || "還沒有回覆")} · ${e(round.state === "waiting" ? waitText(round.person) : requestNames[round.state] || "舊版紀錄")}</p>`).join("")}</details>` : ""}</details></section>
         </details>
       </div><aside class="d-side">
         <section><div class="d-section-title"><h3>文件與連結</h3>${action("加入文件或連結", "evidence", task.id)}</div>${files.map(file => `<div class="d-evidence"><strong>${e(file.name)}</strong><small>${file.versions.length} 個版本${file.workIds.length > 1 ? ` · ${file.workIds.length} 個任務共用` : ""}</small>${file.url ? `<a href="${e(safeURL(file.url))}" target="_blank" rel="noopener noreferrer">開啟來源 ↗</a>` : `<small>只記了檔名，尚未加入檔案</small>`}<div>${action("新增版本", "version", task.id, `data-item="${e(file.id)}"`)}${action("從任務移除", "unlink", task.id, `data-item="${e(file.id)}"`)}</div></div>`).join("") || `<p>可加入檔案、網址，或從文件庫選取。</p>`}</section>
@@ -1112,9 +1113,9 @@
         const label = `${e(version?.name || ref.name || "保留的資料紀錄")} (${e(ref.versionLabel)})`;
         return version?.url && safeURL(version.url) ? `<a href="${e(safeURL(version.url))}" target="_blank" rel="noopener noreferrer">${label} ↗</a>` : label;
       }).join("、") || "未附資料";
-      return `<div class="d-round"><strong>第 ${index + 1} 輪 · ${inbound ? round.receivedDate ? `收到 ${dateLabel(round.receivedDate)}` : `提出 ${dateLabel(round.sentDate)}` : `送出 ${dateLabel(round.sentDate)}`}</strong><p>${e(round.person || request.person)} · ${e(round.note || "")}</p><p>${artifacts}</p><small>${e(requestName(request, round.state))}${!inbound && round.repliedAt ? ` · ${dateLabel(round.replyDate || localISODate(new Date(round.repliedAt)))}` : ""}</small>${round.reply ? `<p>${e(round.reply)}</p>` : ""}</div>`;
+      return `<div class="d-round"><strong>第 ${index + 1} 輪 · ${inbound ? round.receivedDate ? `收到 ${dateLabel(round.receivedDate)}` : `提出 ${dateLabel(round.sentDate)}` : `送出 ${dateLabel(round.sentDate)}`}</strong><p>${e(round.person || request.person)} · ${e(round.note || "")}</p><p>${artifacts}</p><small>${e(requestName(request, round.state, round.person || request.person))}${!inbound && round.repliedAt ? ` · ${dateLabel(round.replyDate || localISODate(new Date(round.repliedAt)))}` : ""}</small>${round.reply ? `<p>${e(round.reply)}</p>` : ""}</div>`;
     }).join("");
-    return `<article class="d-request" data-request-id="${e(request.id)}"><div class="d-section-title"><div><small>${inbound ? "向對方索取" : "送出給對方"} · ${e(requestName(request))} · ${e(request.person)}</small><h4>${e(request.title)}</h4></div><div class="d-actions">${primary}</div></div>
+    return `<article class="d-request" data-request-id="${e(request.id)}"><div class="d-section-title"><div><small>${inbound ? "向對方索取" : "送出給對方"} · ${e([requestName(request), !(request.state === "waiting" || inbound && request.state === "revise") && request.person].filter(Boolean).join(" · "))}</small><h4>${e(request.title)}</h4></div><div class="d-actions">${primary}</div></div>
       <p>${e(request.criteria || "")}</p><div class="d-request-dates">${request.due ? `<span>${inbound ? "交件日" : "送出期限"} ${dateLabel(request.due)}</span>` : ""}${!inbound && request.expectedDate ? `<span>預計回覆 ${dateLabel(request.expectedDate)}</span>` : ""}${request.assignment ? e([request.returnTo && "交回給" + request.returnTo, !closedRequest(request) && !reviewable(request) && (request.followOn || request.due) && "跟進日 " + dayLabel(request.followOn || request.due)].filter(Boolean).join(" · ")) : action("調整", "edit-request", task.id, itemAttr)}${cancel}</div>
       ${request.reply ? `<p class="d-result">最新回覆：${e(request.reply)}</p>` : ""}${rounds.length ? `<details><summary>往返紀錄 · ${rounds.length} 輪</summary>${history}</details>` : ""}</article>`;
   }
@@ -1752,16 +1753,16 @@
     return [dayLabel(day), ""];
   }
   // ---- The one rule for the label on a home row and in 「今日要處理」 (用語表 GLOSSARY-UI.md「首頁標籤」):
-  // a deadline that is late or today comes first (逾期 N 天／今天), otherwise what I have to do (核對／補件／確認完成／跟進),
+  // a deadline that is late or today comes first (逾期 N 天／今天), otherwise what I have to do (核對／補件／確認完成) or whom I wait for (等小林),
   // otherwise simply when it is due. The action is always handed back too, so a row that shows a date can still say it elsewhere.
-  function rowLabel(dateTag, { following = false, check = false, confirm = false, needsMe = false } = {}) {
-    const action = following ? "跟進" : check ? "核對" : confirm ? "確認完成" : needsMe ? "補件" : "";
+  function rowLabel(dateTag, { following = false, who = "", check = false, confirm = false, needsMe = false } = {}) {
+    const action = following ? waitText(who) : check ? "核對" : confirm ? "確認完成" : needsMe ? "補件" : "";
     const [text, tone] = dateTag[1] || !action ? dateTag : [action, ""];
-    return { text, tone, action, tier: labelTier(tone, action) };
+    return { text, tone, action, tier: labelTier(tone, action, following) };
   }
   // The same word has the same colour everywhere (用語表「拓樸圖節點的狀況」): late, mine to handle, waiting on someone, or just a date.
-  const labelTier = (tone, action = "") => tone === "is-overdue" ? "urgent" : tone === "is-today" ? "attention" : action === "跟進" ? "waiting" : action ? "attention" : "normal";
-  const tagHTML = ([text, tone, tier = labelTier(tone)]) => `<span class="d-home-due${tone ? " " + tone : ""}" data-tier="${tier}">${text}</span>`;
+  const labelTier = (tone, action = "", waiting = false) => tone === "is-overdue" ? "urgent" : tone === "is-today" ? "attention" : waiting ? "waiting" : action ? "attention" : "normal";
+  const tagHTML = ([text, tone, tier = labelTier(tone)]) => `<span class="d-home-due${tone ? " " + tone : ""}" data-tier="${tier}">${e(text)}</span>`;
   // Decided by state only (something to check, something sent back to me), never by words a person typed into a title.
   const requestWaitsOnMe = (req, brief) => !brief.waiting && Boolean(brief.check || brief.supply || req.state === "revise");
 
@@ -1783,7 +1784,7 @@
         const label = first ? "請安排這個案件的第一項任務。" : "必要任務已完成，實際交付後請登記。";
         const cta = first ? "安排任務" : "記錄交付";
         // Case-level prompts are not task work; the panel already has the case deadline for the same case.
-        mine.push({day:data.deadlineDate, caseLevel:true, urgent:false, projectId:project.id, html:`<button type="button" class="d-next-ask" data-delivery-action="${first ? "home-first" : "home-deliver"}" data-project="${e(project.id)}"><span>${label}</span><span class="d-home-action">${cta}</span></button>`});
+        mine.push({day:data.deadlineDate, caseLevel:true, urgent:false, projectId:project.id, html:`<div class="d-next-ask is-split" data-project="${e(project.id)}"><button type="button" class="d-home-open" data-open-project="${e(project.id)}" aria-label="開啟案件「${e(project.name)}」"></button><span>${label}</span><button type="button" class="d-home-action" data-delivery-action="${first ? "home-first" : "home-deliver"}" data-project="${e(project.id)}">${cta}</button></div>`});
       }
       for (const task of data.tasks) {
         if (isCancelled(task)) continue; // cancelled work asks nothing of anyone
@@ -1803,7 +1804,7 @@
           const tag = late ? homeTag(late, today, true) : homeTag(day, today, group === mine, time);
           // The day something was handed back is not a deadline: only the task's own late date may label such a row.
           const dateTag = !opts.received || late ? tag : taskLate ? homeTag(taskLate, today) : ["未排定", ""];
-          const label = rowLabel(dateTag, { following: group === following, check: opts.check || opts.kind === "待核對", confirm: opts.confirm, needsMe: opts.needsMe });
+          const label = rowLabel(dateTag, { following: group === following, who: opts.who, check: opts.check || opts.kind === "待核對", confirm: opts.confirm, needsMe: opts.needsMe });
           const state = dueInfo({ due: late || day, dueTime: late ? "" : time, status: "queue" });
           const soon = ["overdue", "today", "soon"].includes(state.state);
           const urgent = group === mine ? (!opts.plain && (opts.needsMe || soon)) || Boolean(opts.high) : tag[1] === "is-overdue" || ["overdue", "today"].includes(state.state);
@@ -1817,9 +1818,9 @@
           const info = describe(group, day, opts.time, late, opts);
           const context = [opts.lead, project.name, where(title), detail].filter(Boolean).join(" · ");
           const said = `${tagHTML([info.label.text, info.label.tone, info.label.tier])}<span class="d-home-text"><strong>${e(title)}</strong><small>${e(context)}</small></span>`, does = `${e(cta)}${opts.names ? `<span class="d-home-cut">${e(opts.names)}</span>` : ""}`;
-          // Finishing something is only ever its own button (PROJECT.md 完成只能由勾選框或按鈕觸發): the rest of such a row opens the task.
-          const row = ["home-step", "home-complete"].includes(route)
-            ? `<div class="d-home-row is-split" data-route="${route}" ${target}>${openArea(project.id, opts.opens || task)}${said}<button type="button" class="d-home-action" data-delivery-action="${route}" ${target}>${does}</button></div>`
+          // What a row does (finish, check, receive, send, reply …) is only ever done by its own button; the rest of the row opens the task (PROJECT.md 首頁的列).
+          const row = route !== "open"
+            ? `<div class="d-home-row is-split" data-route="${route}" ${target}>${openArea(project.id, opts.opens || task)}${said}<button type="button" class="d-home-action" data-delivery-action="${route}" ${target}${opts.names ? "" : ` aria-label="${e(cta)}：${e(title)}"`}>${does}</button></div>`
             : `<button type="button" class="d-home-row" data-delivery-action="${route}" ${target}>${said}<span class="d-home-action">${does}</span></button>`;
           const followButton = opts.fold || (secondary ? `<button type="button" class="d-home-follow" data-delivery-action="home-follow" ${target}>${secondary}</button>` : "");
           const entry = `<div class="d-home-entry${opts.plain ? " d-home-quiet" : ""}${opts.fold ? " has-fold" : ""}">${row}${followButton}</div>`;
@@ -2112,7 +2113,7 @@
         const asked = new Set(rows.filter(row => row.mine).map(row => kindOfAction[row.label.action]));
         for (const kind of ["check", "confirm", "supply"]) if (asked.has(kind)) list.push(mapStatus(kind, mapKinds[kind][1]));
         const waits = rows.filter(row => !row.mine);
-        if (waits.length) list.push(mapStatus("waiting", "等" + ([...new Set(waits.map(row => row.who).filter(Boolean))].join("、") || "對方")));
+        if (waits.length) list.push(mapStatus("waiting", waitText(...waits.map(row => row.who))));
       }
       own.set(key, list);
       return list;
@@ -2564,7 +2565,7 @@
       const optionalSteps = descendants(data, task.id).filter(item => taskOpen(item)).length;
             const waitingReview = mode === "complete" ? task.reviewRounds.findLast(item => item.state === "waiting") : null;
       const waitingWho = waitingReview ? (waitingReview.person || "對方") : "";
-      const parts = [s.issues.length && `${s.issues.length} 個問題`, unfinishedRequests && `${unfinishedRequests} 項未結協作`, waitingReview && `${waitingWho}尚未回覆確認`].filter(Boolean);
+      const parts = [s.issues.length && `${s.issues.length} 個問題`, unfinishedRequests && `${unfinishedRequests} 項未結協作`, waitingReview && `還在${waitText(waitingReview.person)}確認`].filter(Boolean);
       const reminder = parts.length ? `仍有 ${parts.join("、")}。請先收尾；若不影響本次交付，請在下方說明原因。` : "";
       // Optional sub-tasks never hold a completion back: said once, with the way to take them out of the way, and no reason demanded.
       const optionalNote = optionalSteps ? `另有 ${optionalSteps} 個非必要子任務未完成，不影響完成；完成後它們仍保留。` : "";
@@ -3218,7 +3219,7 @@
   };
   window.removeEventListener("popstate", oldRoute);
   window.addEventListener("popstate", routeFromLocation);
-  const lists = createRequirementLists({form, field, select, action, uid, record, normalize, track, artifactFields, withArtifacts, saved:alreadySaved, flushRecords, dialog});
+  const lists = createRequirementLists({form, field, select, action, uid, record, normalize, track, artifactFields, withArtifacts, saved:alreadySaved, flushRecords, dialog, dueText, dueChange});
   saveWorkspaceData(); routeFromLocation();
   // Explicit model API for regression checks; all mutations still go through the same functions.
   // Whether "record external delivery" can be completed now: the same condition the case overview uses to offer it.

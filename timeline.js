@@ -49,7 +49,7 @@ const workTimeline = (() => {
       else put(task.completedAt, "actual", "任務已完成", task.completionNote);
       if (data.lifecycle !== "completed" && data.lifecycle !== "archived" && ["doing","review"].includes(task.status)) {
         const waiting = task.requests.filter(r => ["waiting","revise","checking"].includes(r.state));
-        const detail = waiting.map(r => (r.state === "checking" ? "待核對" : r.state === "revise" && r.direction !== "inbound" ? "需修改" : "等候") + " · " + [r.person, r.title].filter(Boolean).join(" · "));
+        const detail = waiting.map(r => r.state === "checking" || r.state === "revise" && r.direction !== "inbound" ? [r.state === "checking" ? "待核對" : "需修改", r.person, r.title].filter(Boolean).join(" · ") : [waitText(r.person), r.title].filter(Boolean).join(" · "));
         const status=data.lifecycle==="paused" ? "案件暫緩" : task.status === "review" ? "待核對" : "進行中";
         put(iso(today), "current", status, detail.join("／") || task.detail);
       }
