@@ -50,7 +50,7 @@
   }
   function event(doc, type, values = {}) {
     if (values.id && doc.events.some(item => item.id === values.id)) return;
-    const entry = { id: uid("doc-event"), type, date: localISODate(), recordedAt: new Date().toISOString(), actor: "本機使用者", versionId: current(doc)?.id, ...values };
+    const entry = { id: uid("doc-event"), type, date: localISODate(), recordedAt: new Date().toISOString(), actor: appSettings.me(), versionId: current(doc)?.id, ...values };
     if (entry.date && (!parseDueValue(entry.date) || entry.date > localISODate())) throw new Error("實際發生日期需為有效日期，且不能在未來");
     if (entry.versionId && !doc.versions.some(v => v.id === entry.versionId)) throw new Error("所選版本不存在");
     doc.events.push(entry);

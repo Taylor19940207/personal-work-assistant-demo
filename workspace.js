@@ -7,7 +7,7 @@
   const undoKey = window.exampleWorkspace ? "personal-assistant-examples-before-restore" : "personal-assistant-before-restore-v6";
   const snapshot = () => documentModel.snapshot();
   const activity = (data, title, detail = "", taskId = "") => {
-    const entry = { id: uid("activity"), kind: "note", title, detail, taskId, date: localISODate(), at: new Date().toISOString() };
+    const entry = { id: uid("activity"), kind: "note", title, detail, taskId, date: localISODate(), at: new Date().toISOString(), actor: appSettings.me(), via: deliveryModel.place() };
     data.activity.unshift(entry);
     const task = data.tasks.find(item => item.id === taskId);
     if (task) { task.history ||= []; task.history.unshift({ ...entry }); }
@@ -508,7 +508,7 @@
     dialog.classList.toggle("is-wide", wide);
     dialog.innerHTML = `<form><header><div><h2 id="w-title">${title}</h2></div><button type="button" data-w-close aria-label="關閉">×</button></header><p class="d-help">${intro}</p><div class="d-form-fields">${content}</div><p class="d-form-error" role="alert"></p>${submit ? `<footer><button type="button" data-w-close>取消</button><button type="submit" class="primary-action${danger ? " is-danger" : ""}">${submit}</button></footer>` : ""}</form>`;
     if (!dialog.open) dialog.showModal();
-    const firstField = dialog.querySelector("input:not([data-project-search]), textarea, select");
+    const firstField = dialog.querySelector("input:not([data-project-search], [data-my-name]), textarea, select");
     if (firstField) firstField.focus();
     else { const heading = dialog.querySelector("h2"); heading.setAttribute("tabindex", "-1"); heading.focus(); }
   }
@@ -538,7 +538,7 @@
     const samplePage = location.protocol === "file:" && !location.pathname.includes("/dist/") ? "./dist/examples.html" : "./examples.html";
     const projects = topologyProjects.filter(project => (workspaceData[project.id].lifecycle === "archived") === archived);
     display("案件與備份", "",
-      `<div class="w-manager-tools">${button("＋ 建立案件", "new-project")}${window.exampleWorkspace ? '<a class="d-action" href="./index.html">回我的工作區</a>' : '<a class="d-action" href="'+samplePage+'" target="_blank" rel="noopener">開啟範例案件 ↗</a>'}${button(`目前案件 ${getPortfolioProjects().length}`, "active", `aria-pressed="${!archived}"`)}${button(`已封存 ${topologyProjects.length - getPortfolioProjects().length}`, "archived", `aria-pressed="${archived}"`)}</div>${projects.length ? `<label>搜尋案件<input type="search" data-project-search placeholder="案件名稱或交付目標" autocomplete="off"></label>` : ""}<div class="w-project-list">${projects.map(project => `<div class="w-project-row" data-search="${e(`${project.name} ${workspaceData[project.id].goal.title || ""}`.toLowerCase())}"><button type="button" class="d-work-link" data-workspace-action="open-project" data-project="${e(project.id)}"><strong>${e(project.name)}</strong><small>${e(workspaceData[project.id].goal.title || project.name)} · ${e(getProjectSnapshot(project).state)}</small></button>${button(archived ? "還原" : "管理", archived ? "restore-project" : "manage-project", `data-project="${e(project.id)}"`)}${archived ? button("管理", "manage-project", `data-project="${e(project.id)}"`) : ""}</div>`).join("") || `<p class="d-help">${archived ? "沒有已封存的案件。" : "沒有進行中的案件。可以建立案件，或到「已封存」還原。"}</p>`}<p class="d-help" data-project-search-empty hidden>找不到符合的案件。換個較短的字試試。</p></div><p><a class="d-action" href="./glossary.html" target="_blank" rel="noopener">任務用語辭典 ↗</a></p><section class="w-backup"><h3>完整備份</h3><p class="d-help">備份包含案件、文件庫、各版原檔和文件履歷。外部連結只備份網址。</p><div class="d-actions">${button("匯出完整備份", "export")}${button("從備份匯入", "import")}${localStorage.getItem(undoKey) ? button("復原上次還原", "undo-import") : ""}${localStorage.getItem(deliveryModel.subtaskBackupKey) ? button("還原到子任務整併前", "restore-subtasks") : ""}</div><p class="d-help">資料存放在目前裝置的這個瀏覽器。清除瀏覽器資料前，請先匯出備份。</p></section>`, "", null, { wide: true });
+      `<div class="w-manager-tools">${button("＋ 建立案件", "new-project")}${window.exampleWorkspace ? '<a class="d-action" href="./index.html">回我的工作區</a>' : '<a class="d-action" href="'+samplePage+'" target="_blank" rel="noopener">開啟範例案件 ↗</a>'}${button(`目前案件 ${getPortfolioProjects().length}`, "active", `aria-pressed="${!archived}"`)}${button(`已封存 ${topologyProjects.length - getPortfolioProjects().length}`, "archived", `aria-pressed="${archived}"`)}</div>${projects.length ? `<label>搜尋案件<input type="search" data-project-search placeholder="案件名稱或交付目標" autocomplete="off"></label>` : ""}<div class="w-project-list">${projects.map(project => `<div class="w-project-row" data-search="${e(`${project.name} ${workspaceData[project.id].goal.title || ""}`.toLowerCase())}"><button type="button" class="d-work-link" data-workspace-action="open-project" data-project="${e(project.id)}"><strong>${e(project.name)}</strong><small>${e(workspaceData[project.id].goal.title || project.name)} · ${e(getProjectSnapshot(project).state)}</small></button>${button(archived ? "還原" : "管理", archived ? "restore-project" : "manage-project", `data-project="${e(project.id)}"`)}${archived ? button("管理", "manage-project", `data-project="${e(project.id)}"`) : ""}</div>`).join("") || `<p class="d-help">${archived ? "沒有已封存的案件。" : "沒有進行中的案件。可以建立案件，或到「已封存」還原。"}</p>`}<p class="d-help" data-project-search-empty hidden>找不到符合的案件。換個較短的字試試。</p></div><label class="w-my-name">我的名字<input data-my-name type="text" maxlength="40" autocomplete="name" placeholder="沒填時寫「我」" value="${e(appSettings.get("person").displayName)}"><small>寫在之後的每一筆紀錄上，說明是誰做的。</small></label><p><a class="d-action" href="./glossary.html" target="_blank" rel="noopener">任務用語辭典 ↗</a></p><section class="w-backup"><h3>完整備份</h3><p class="d-help">備份包含案件、文件庫、各版原檔和文件履歷。外部連結只備份網址。</p><div class="d-actions">${button("匯出完整備份", "export")}${button("從備份匯入", "import")}${localStorage.getItem(undoKey) ? button("復原上次還原", "undo-import") : ""}${localStorage.getItem(deliveryModel.subtaskBackupKey) ? button("還原到子任務整併前", "restore-subtasks") : ""}</div><p class="d-help">資料存放在目前裝置的這個瀏覽器。清除瀏覽器資料前，請先匯出備份。</p></section>`, "", null, { wide: true });
   }
   // The end of the top bar, opened: where the data is and, when something is wrong, the ways out.
   function storageDialog() {
@@ -557,6 +557,13 @@
     rows.forEach(row => { row.hidden = !row.dataset.search.includes(term); });
     dialog.querySelector("[data-project-search-empty]").hidden = !term || rows.some(row => !row.hidden);
   });
+  // 我的名字 is stored by itself, as soon as it is typed; it is not part of any form.
+  dialog.addEventListener("change", event => {
+    if (!event.target.matches("[data-my-name]")) return;
+    const displayName = event.target.value = event.target.value.trim();
+    showToast(!appSettings.set("person", { displayName }) ? "名字沒有儲存，儲存空間可能滿了。紀錄仍照原本的名字寫。" : displayName ? `之後的紀錄會寫「${displayName}」` : "之後的紀錄會寫「我」");
+  });
+  dialog.addEventListener("keydown", event => { if (event.key === "Enter" && !event.isComposing && event.target.matches("[data-my-name]")) { event.preventDefault(); event.target.blur(); } });
   function manageProject(id) {
     const project = getProject(id), data = workspaceData[id]; if (!project || !data) return;
     display("管理案件", "修改案件名稱，或調整封存狀態。",

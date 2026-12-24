@@ -543,7 +543,7 @@ dialog::backdrop { background: var(--scrim); }
 .tree-event {
   min-height: 44px;
   display: grid;
-  grid-template-columns: 112px minmax(0, 1fr) auto;
+  grid-template-columns: 132px minmax(0, 1fr) auto;
   align-items: center;
   gap: 0 var(--s-3);
   margin: 0 calc(var(--s-3) * -1);

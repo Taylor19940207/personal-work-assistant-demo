@@ -14,6 +14,7 @@
 .w-project-row { display: flex; align-items: center; gap: var(--s-5); min-height: 56px; margin: 0 calc(var(--s-3) * -1); padding: var(--s-1) var(--s-3); }
 .w-project-row > .d-action { flex: 0 0 auto; }
 .w-project-row strong { font-size: var(--fs-row); }
+.w-my-name { display: grid; gap: var(--s-1); max-width: 320px; margin-top: var(--s-4); } .w-my-name small { color: var(--text-2); font-size: var(--fs-note); }
 .w-backup { display: grid; gap: var(--s-1); margin-top: var(--s-4); }
 .w-lifecycle { display: grid; justify-items: start; gap: var(--s-2); }
 .w-import-list { margin: 0; padding-left: 20px; font-size: var(--fs-row); line-height: 1.8; color: var(--text-1); }

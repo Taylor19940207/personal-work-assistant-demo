@@ -98,9 +98,15 @@
 .d-evidence strong { display: block; overflow-wrap: anywhere; font-size: var(--fs-row); line-height: var(--lh-row); }
 .d-evidence small { display: block; font-size: var(--fs-note); line-height: var(--lh-row); }
 .d-evidence a { display: inline-flex; align-items: center; min-height: var(--touch); font-size: var(--fs-label); }
-.d-history { display: grid; grid-template-columns: 90px minmax(0, 1fr); gap: var(--s-3); padding: var(--s-3) 0; border-top: 1px solid var(--rule); }
+.d-history { display: grid; grid-template-columns: 90px minmax(0, 1fr) auto; gap: var(--s-3); padding: var(--s-3) 0; border-top: 1px solid var(--rule); }
 .d-history time { font-size: var(--fs-note); line-height: 1.7; color: var(--text-3); }
 .d-history strong { font-size: var(--fs-label); }
+/* 誰 · 從哪裡 under each record, and what was attached. One that was taken back is dimmed, not gone. */
+.d-record-by { display: block; color: var(--text-3); font-size: var(--fs-note); line-height: var(--lh-row); }
+.d-record-files { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--s-4); color: var(--text-2); font-size: var(--fs-note); line-height: var(--lh-row); }
+.d-record-file { min-height: 24px; padding: 0; border: 0; background: none; color: var(--accent); font: inherit; text-align: left; overflow-wrap: anywhere; cursor: pointer; }
+.d-record-file:hover { text-decoration: underline 1px; text-underline-offset: 5px; }
+.d-history.is-undone :is(strong, p) { color: var(--text-3); }
 .d-history p { color: var(--text-2); font-size: var(--fs-label); margin: 0; white-space: pre-wrap; }
 .d-board { grid-template-columns: repeat(4, minmax(0, 1fr)); align-items: start; }
 .d-column-hint { margin: 0 0 var(--s-3); color: var(--text-2); font-size: var(--fs-note); line-height: var(--lh-row); }
@@ -200,7 +206,7 @@ dialog form > .d-help:empty, .d-form-fields:empty { display: none; }
   .d-board .kanban-column { min-height: 100px; }
   .d-section-title { gap: 10px; flex-wrap: wrap; }
   .d-section-title > div:first-child { flex: 1 1 160px; }
-  .d-history { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+  .d-history { grid-template-columns: minmax(0, 1fr) auto; gap: 4px; } .d-history time { grid-column: 1 / -1; }
   .d-state-control { flex-wrap: wrap; }
 }
 
@@ -258,7 +264,7 @@ dialog form > .d-help:empty, .d-form-fields:empty { display: none; }
 .is-lead .d-home-text strong { font-size: var(--fs-lead); line-height: 1.35; }
 .is-lead .d-home-due[data-tier] { min-height: 28px; font-size: var(--fs-label); }
 .is-first .d-home-action { border-color: var(--accent); background: var(--accent); color: var(--on-accent); font-weight: var(--fw-strong); }
-.is-first .d-home-row:is(:hover, :focus-visible) .d-home-action { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 88%, var(--text-1)); }
+.is-first :is(.d-home-row:not(.is-split):is(:hover, :focus-visible) .d-home-action, .is-split > .d-home-action:hover) { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 88%, var(--text-1)); }
 
 /* ---- 程度二. The number is larger and falls apart into its reasons along the map's lines; the list below is parted by the same reasons, each part
    on its own line, red as far as the headlines; how late is a number of its own. The number itself is hardly larger than in 程度一. */
@@ -297,7 +303,15 @@ dialog form > .d-help:empty, .d-form-fields:empty { display: none; }
 .d-home-quiet .d-home-text small { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
 .d-home-quiet .d-home-action { min-height: 28px; }
 .d-home-row:focus-visible { outline-offset: -2px; }
-.d-home-row:is(:hover, :focus-visible) .d-home-action { border-color: var(--text-2); background: var(--hover); }
+.d-home-row:not(.is-split, .d-home-sub):is(:hover, :focus-visible) .d-home-action, .is-split > .d-home-action:hover { border-color: var(--text-2); background: var(--hover); }
+/* A row that has something to finish: the button finishes it, everything else of the row opens the task. The opening control lies under the words, as large as the row, and only
+   the title answers the pointer; the button lights up by itself, so it is plain which of the two one is on. */
+:is(.is-split, .d-home-sub) { position: relative; cursor: default; }
+.d-home-open { position: absolute; inset: 0; margin: 0; padding: 0; border: 0; border-radius: var(--radius); background: none; cursor: pointer; }
+.d-home-open:hover ~ strong, .d-home-open:hover ~ .d-home-text strong { text-decoration: underline 1px; text-underline-offset: 5px; }
+.d-home-open:focus-visible { outline-offset: -2px; }
+:is(.is-split, .d-home-sub) > :is(.d-home-text, .d-home-due, strong, small) { position: relative; pointer-events: none; }
+:is(.is-split, .d-home-sub) > :is(.d-home-action, .d-home-tick-hit, .d-done) { position: relative; z-index: 1; cursor: pointer; }
 .d-dialog [data-correction]:not([hidden]) { display: grid; gap: 12px; }
 
 .d-home-entry { display: flex; align-items: center; margin: 0 calc(var(--s-3) * -1); padding: 0 var(--s-3); transition: background-color var(--t-fast); }
@@ -388,12 +402,26 @@ dialog form > .d-help:empty, .d-form-fields:empty { display: none; }
 .d-home-substeps { display: grid; padding: 0 0 var(--s-3) var(--state-w); }
 .d-home-stop .d-home-substeps { padding-left: 0; }
 .d-home-substeps > .d-home-sub.d-home-sub.d-home-sub { grid-template: "tick name when act" auto / auto minmax(0, 1fr) auto auto; gap: 0 var(--s-3); min-height: 40px; padding: var(--s-1) 0; border-top: 1px solid var(--rule); }
-.d-home-sub > .d-home-tick { grid-area: tick; box-sizing: border-box; width: 18px; height: 18px; border: 1.5px solid var(--line-control); border-radius: var(--radius); }
-.d-home-sub:is(:hover, :focus-visible) > .d-home-tick { border-color: var(--text-1); }
-.d-home-sub > strong { grid-area: name; font-size: var(--fs-row); font-weight: var(--fw-text); line-height: var(--lh-row); overflow-wrap: anywhere; }
+.d-home-tick-hit { grid-area: tick; display: grid; }
+.d-home-tick-hit::before { content: ""; position: absolute; inset: -12px -10px -12px -12px; } /* more to hit than the box itself */
+.d-home-sub.is-done.is-done.is-done.is-done { grid-template: "tick name act" auto / auto minmax(0, 1fr) auto; }
+.d-home-sub.is-done > strong { color: var(--text-3); text-decoration: line-through; }
+.is-split.is-kept strong { color: var(--text-3); }
+/* 剛完成的那一列: 完成說明, 附檔, 復原 in the height the row already has. While the line is open the name gives way to it, never the row below. */
+.d-done { grid-area: act; display: flex; flex: 0 1 auto; align-items: center; justify-content: flex-end; gap: var(--s-1) var(--s-4); min-width: 0; }
+.d-done-text { flex: 1 1 260px; min-width: 0; width: 100%; height: 32px; padding: 0 var(--s-2); border: 1px solid var(--line-control); border-radius: var(--radius); background: var(--bg); color: var(--text-1); font: var(--fw-text) var(--fs-label)/1.4 var(--font); }
+.d-done-text:focus { outline: 0; border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.d-done:not(.is-open) > :is(.d-done-text, .d-done-file), .d-done.is-open > .d-done-more { display: none; }
+.d-done-act { position: relative; display: inline-flex; flex: none; align-items: center; min-height: 32px; margin: 0; padding: 0; border: 0; background: none; color: var(--accent); font: var(--fw-text) var(--fs-label)/1.35 var(--font); white-space: nowrap; cursor: pointer; }
+.d-done-act:hover { text-decoration: underline 1px; text-underline-offset: 5px; }
+.d-done-file:focus-within { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: var(--radius); }
+.d-done-more { display: block; flex: 0 1 auto; min-width: 0; max-width: 18em; overflow: hidden; text-overflow: ellipsis; }
+.d-home-sub.is-done:has(.d-done.is-open) { grid-template-columns: auto minmax(4em, 1fr) minmax(0, 420px) !important; }
+.d-tree-row:has(.d-done.is-open) > .d-done { flex: 0 1 420px; }
+:is(.d-tree-row, .d-home-sub):has(.d-done.is-open) strong { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }.d-home-sub > strong { grid-area: name; font-size: var(--fs-row); font-weight: var(--fw-text); line-height: var(--lh-row); overflow-wrap: anywhere; }
 .d-home-sub > small { grid-area: when; white-space: nowrap; }
 .d-home-sub.d-home-sub > .d-home-action { grid-area: act; min-width: 0; min-height: 32px; padding: 0 0 0 var(--s-2); border: 0; background: none; color: var(--accent); }
-@media (hover: hover) { .d-home-sub:hover { background: var(--hover); } .d-home-sub:hover > .d-home-action { text-decoration: underline 1px; text-underline-offset: 5px; } }
+@media (hover: hover) { .d-home-sub:hover { background: var(--hover); } .d-home-sub > .d-home-action:hover { text-decoration: underline 1px; text-underline-offset: 5px; } }
 /* 「完成第一項：…」 names what it ticks; a long name is cut, never the button's own words. */
 .d-home-action:has(> .d-home-cut) { gap: 0; }
 .d-home-cut { max-width: 7em; overflow: hidden; text-overflow: ellipsis; }

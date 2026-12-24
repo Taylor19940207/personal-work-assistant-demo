@@ -318,7 +318,7 @@ function createRequirementLists({ form, field, select, action, uid, record, norm
         return itemSnapshot(data,item);
       });
       if(!items.length) throw Error("請勾選本次實際送出的項目");
-      req.rounds.push({id:uid("round"),state:"waiting",sentDate:date,recordedAt:new Date().toISOString(),actor:"本機使用者",person,items,artifacts:uniq(items.flatMap(i=>i.artifacts))});
+      req.rounds.push({id:uid("round"),state:"waiting",sentDate:date,recordedAt:new Date().toISOString(),actor:appSettings.me(),person,items,artifacts:uniq(items.flatMap(i=>i.artifacts))});
       req.state=req.items.every(item=>rowView(data,item).state==="ready" && submitted(req,itemSnapshot(data,item))) ? "waiting" : "preparing";
       req.person=person; record(data,task,"已送出「"+req.title+"」",date+" · "+person+" · "+items.length+" 項");
     });

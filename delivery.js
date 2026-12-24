@@ -13,6 +13,8 @@
   const collapsedRows = new Set(); // list rows are open by default; only the ones the user folds are remembered here, never saved
   const groupOpen = new Map();
   const homeStepsOpen = new Set();
+  // Sub-tasks ticked off on the page one is on: id -> { projectId, parentId, entryId, base, note, draft, files, open, timer }. See 剛完成的那一列.
+  const justDone = new Map(), homeKept = new Map();
   const visibleCounts = new Map();
 
   // One kind of sub-task: a work whose parentId points at its parent. The old per-task checklist
@@ -59,9 +61,11 @@
   // A checklist item that points at the sub-task as its to-do (or as its source). The sub-task still reads as a plain tick box,
   // but it cannot simply be removed: the list would point at nothing. It is cancelled instead.
   const listLinked = (data, task) => data.tasks.some(other => (other.requests || []).some(request => (request.items || []).some(item => item.stepId === task.id || item.sourceId === task.id)));
+  // 「完成時必須附依據」: whoever hands the work out can ask for it (task.requireProof; nothing on screen sets it yet). Such a task is never one press.
+  const needsProof = task => task?.requireProof === true;
   const isRemovable = (data, task) => isLight(data, task) && !listLinked(data, task);
   function isLight(data, task) {
-    return Boolean(task.parentId) && task.status !== "cancelled" && !task.criteria && !task.detail && !(task.requests || []).length && !children(data, task.id).length
+    return Boolean(task.parentId) && task.status !== "cancelled" && !needsProof(task) && !task.criteria && !task.detail && !(task.requests || []).length && !children(data, task.id).length
       && !(task.conditions || []).length && !(task.dependsOn || []).length && !(task.milestones || []).length && !(task.reviewRounds || []).length
       && !(task.history || []).some(item => item.title === "任務紀錄" || item.title === "更新現況") && !hangsOn(data, task);
   }
@@ -275,17 +279,50 @@
   // then writes a single entry per work: the meaningful event, with any state change appended to it.
   // File saves are dropped here because the document history already holds them.
   let recordBatch = null;
-  function writeRecord(data, task, title, detail = "") {
-    const entry = { id: uid("activity"), kind: "task", actor: "本機使用者", title, detail, date: localISODate(), at: now(), taskId: task?.id || "" };
+  // Every record says who (我的名字 of that moment), when, and from which page (`via`). `more`: what a completion adds, see transition.
+  function writeRecord(data, task, title, detail = "", more = {}) {
+    const entry = { id: uid("activity"), kind: "task", actor: appSettings.me(), title, detail, date: localISODate(), at: now(), via: place(), taskId: task?.id || "", ...more };
     data.activity.unshift(entry);
     if (task) task.history.unshift({ ...entry, status: task.status });
+    return entry;
   }
+  // The page one is on, in the words of its tab.
+  function place() {
+    if (/^今日/.test(openPanelName())) return "今日面板";
+    if (uiState.surface === "project") return uiState.projectTab === "board" ? workspaceData[uiState.projectId]?.tasks.some(item => item.id === uiState.focusRecordId) ? "任務頁" : "任務板" : uiState.projectTab === "timeline" ? "時間軸" : "案件頁";
+    return { mine: "我的任務", cases: "案件列表", tree: "案件列表", canvas: "拓樸圖", map: "拓樸圖", list: "時間軸" }[window.mobileWorkspace?.presentation() || uiState.view] || "";
+  }
+  // The same record stands in the case's list and in its task's: whatever is added to it later goes into every copy.
+  const copiesOf = (data, id) => [...data.activity, ...data.tasks.flatMap(task => task.history || [])].filter(item => item.id === id);
+  // ---- How a record reads, wherever it is listed.
+  const titleOf = item => (item.undone ? "已復原：" : "") + item.title;
+  // To the minute, in the time of this device. A document event has a day of its own; the oldest records have no time.
+  function whenOf(item) {
+    const at = item.at && !item.documentEventId ? new Date(item.at) : null;
+    if (!at || isNaN(at)) return dayLabel(String(item.date || item.at || "").slice(0, 10));
+    return dayLabel(localISODate(at)) + " " + [at.getHours(), at.getMinutes()].map(n => String(n).padStart(2, "0")).join(":");
+  }
+  const byline = item => [item.actor, item.via && `從「${item.via}」`].filter(Boolean).join(" · ");
+  function recordFacts(item) {
+    const files = (item.artifacts || []).map(ref => `<button type="button" class="d-record-file" data-workspace-action="open-file" data-file="${e(ref.fileId)}" data-version="${e(ref.versionId)}">${e(ref.name)}</button>`).join("");
+    return [item.criteria && `<small class="d-record-by">對照完成標準：${e(item.criteria)}</small>`, files && `<div class="d-record-files">附檔 ${files}</div>`, byline(item) && `<small class="d-record-by">${e(byline(item))}</small>`,
+      item.undone && `<small class="d-record-by">${e([item.undone.actor, whenOf(item.undone), "復原", item.undone.via && `· 從「${item.undone.via}」`].filter(Boolean).join(" "))}</small>`].filter(Boolean).join("");
+  }
+  // 任務紀錄. The latest completion that still stands can be taken back from here, long after the toast has gone.
+  function historyRows(data, task) {
+    const items = historyWithBelow(data, task), last = frozenCase(data) || isCancelled(task) ? null : items.find(item => item.completes && !item.undone);
+    return items.map(item => `<div class="d-history${item.undone ? " is-undone" : ""}"><time>${e(whenOf(item))}</time><div><strong>${e(titleOf(item))}</strong>${item.from ? `<small>來自子任務「${e(item.from)}」</small>` : ""}<p>${e(item.detail)}</p>${recordFacts(item)}</div>${item === last && stands(data, item) ? undoButton(data, item) : ""}</div>`).join("") || emptyLine("還沒有紀錄。");
+  }
+  const undoButton = (data, entry, name = data.tasks.find(item => item.id === entry.completes)?.title || "") => `<button type="button" class="d-done-act" data-delivery-action="undo-done" data-project="${e(projectOf(data))}" data-item="${e(entry.id)}" aria-label="復原「${e(name)}」的完成">復原</button>`;
+  const projectOf = data => Object.keys(workspaceData).find(id => workspaceData[id] === data) || "";
   // A line is written once, on the task it happened on. The parent's list also shows what was logged on the work below it
   // (a view only, nothing is copied), each marked with the sub-task it came from.
   function historyWithBelow(data, task) {
     const below = descendants(data, task.id).flatMap(child => (child.history || []).map(item => ({ ...item, from: child.title })));
-    if (!below.length) return task.history;
-    return [...task.history, ...below].sort((a, b) => String(b.at || b.date).localeCompare(String(a.at || a.date)));
+    // Ticking a plain sub-task is written on its parent; its own page shows those lines too.
+    const own = (data.tasks.find(item => item.id === task.parentId)?.history || []).filter(item => (item.completes === task.id || item.reopens === task.id) && !task.history.some(mine => mine.id === item.id));
+    if (!below.length && !own.length) return task.history;
+    return [...task.history, ...own, ...below].sort((a, b) => String(b.at || b.date).localeCompare(String(a.at || a.date)));
   }
   // How a log line reads in lists: its title, plus the sub-task / short note it is about when the title alone could be any of several.
   function activityLabel(data, item) {
@@ -293,14 +330,14 @@
     const task = item.taskId && data.tasks.find(work => work.id === item.taskId);
     const named = (text) => text && (item.title.includes(text) || note.includes(text));
     // A long note is left out whole rather than cut mid-sentence; the full text is in 完整紀錄.
-    const parts = [item.title];
+    const parts = [titleOf(item)];
     if (note && note.length <= 28 && !item.title.includes(note)) parts.push(note);
     const tail = task && !named(task.title) ? "（" + task.title + "）" : "";
     return parts.join(" · ") + tail;
   }
-  function record(data, task, title, detail = "") {
-    if (recordBatch) recordBatch.push({ data, task, title, detail });
-    else writeRecord(data, task, title, detail);
+  function record(data, task, title, detail = "", more = {}) {
+    if (recordBatch) recordBatch.push({ data, task, title, detail, more });
+    else return writeRecord(data, task, title, detail, more);
   }
   function flushRecords() {
     const batch = recordBatch || []; recordBatch = null;
@@ -314,7 +351,7 @@
       const changes = items.filter(item => item !== primary && isTransition(item)).map(item => item.title);
       const extra = meaningful.filter(item => item !== primary).map(item => item.title + (item.detail ? "：" + item.detail : ""));
       const detail = [primary.detail, ...extra, changes.length && "（" + changes.join("；") + "）"].filter(Boolean).join(" · ");
-      writeRecord(primary.data, primary.task, primary.title, detail);
+      writeRecord(primary.data, primary.task, primary.title, detail, Object.assign({}, ...items.map(item => item.more)));
     }
   }
   // Taken just before a one-step action changes memory; if the store refuses, memory is put back and nothing looks done.
@@ -475,7 +512,7 @@
       <div class="d-tree-row${branch ? " is-branch" : ""}${light ? " is-light" : ""}${cancelled ? " is-cancelled" : ""}" data-work-row="${e(task.id)}">
         ${branch?.first ? caseLine(branch.urgent, branch.urgent || branch.ahead) : ""}${branch ? branchLine(branch.urgent) : ""}${isOpen && kids.length ? trunkLine(kids.some(kid => isUrgentBranch(reader, project, kid)), " is-start") : ""}${lead}
         <button class="d-work-link" type="button" data-delivery-action="open" data-project="${e(project.id)}" data-work="${e(task.id)}"><strong>${e(task.title)}</strong><small>${facts.filter(Boolean).map(e).join(" · ")}</small></button>
-        ${tag}
+        ${tag}${doneTools(project.id, task)}
         ${more}
       </div>
       ${isOpen ? workRows(project, kids, reader, depth + 1) : ""}
@@ -782,8 +819,9 @@
       return `<section class="d-portfolio-project${folded ? " is-folded" : ""}" data-mobile-case="${e(project.id)}"><div class="d-case-head"><button type="button" class="d-project-link" data-open-project="${e(project.id)}"><span class="d-case-days" data-tier="${tier}"><span>${bigDays(short)}</span><small>${e(note)}</small></span><span class="d-case-name"><strong>${e(project.name)}</strong>${goal ? `<span class="d-case-goal">${e(goal)}</span>` : ""}${marks.length ? `<span class="d-case-marks">${caseMarksHTML(marks)}</span>` : ""}<small>${e(quiet)}</small></span></button>${count ? `<button type="button" class="d-action d-case-fold" data-delivery-action="fold-case" data-project="${e(project.id)}" data-count="${count}" aria-expanded="${!folded}">${caseFoldLabel(folded, count)}</button>` : ""}</div><div class="d-case-works">${workRows(project, children(data), reader, 0, true) || emptyLine("還沒有任務。先寫下第一件要做的事。", data.lifecycle === "active" ? action("新增任務", "home-first", "", `data-project="${e(project.id)}"`) : "")}</div></section>`;
     }).join("")}</div>`;
   }
-  renderMobileOverview = function() { mobileOverview.innerHTML = portfolioList(); };
+  renderMobileOverview = function() { leavePage(); mobileOverview.innerHTML = portfolioList(); };
   renderList = function() {
+    leavePage();
     if (uiState.view === "mine") { listView.innerHTML = myWorkHome(); joinTitles(); return; }
     if (uiState.view === "cases") { listView.innerHTML = portfolioList(); return; } // same case list the phone shows
     const projects = uiState.focusProjectId ? getPortfolioProjects().filter(project => project.id === uiState.focusProjectId) : getPortfolioProjects();
@@ -795,7 +833,7 @@
         const issueId = item.id.startsWith("activity-") ? item.id.slice(9) : item.id;
         const linkedIssue = data.issues.find(issue => issue.id === issueId);
         const tab = linkedIssue ? "records" : item.taskId ? "board" : "activity";
-        return `<button class="tree-event" type="button" data-open-project-tab="${tab}" data-project-id="${e(project.id)}" data-record-id="${e(linkedIssue?.id || item.taskId || item.id)}"><time>${dateLabel(item.date)}</time><strong>${e(activityLabel(data, item))}</strong><small>${linkedIssue ? "開啟問題" : "開啟紀錄"}</small></button>`;
+        return `<button class="tree-event" type="button" data-open-project-tab="${tab}" data-project-id="${e(project.id)}" data-record-id="${e(linkedIssue?.id || item.taskId || item.id)}"><time>${e(item.at ? whenOf(item) : dayLabel(item.date))}</time><strong>${e(activityLabel(data, item))}</strong><small>${e([byline(item), linkedIssue ? "開啟問題" : "開啟紀錄"].filter(Boolean).join(" · "))}</small></button>`;
       }).join("") || emptyLine("還沒有紀錄。")}</div></details>`;
     }).join("")}</div></details>`;
   };
@@ -882,7 +920,7 @@
           ${coordination.map(({task, request, brief}) => `<button type="button" class="d-context-link" data-delivery-action="${brief.route === "round-reply" ? "round-reply" : "open-request"}" ${brief.roundId ? 'data-round="' + e(brief.roundId) + '"' : ""} data-work="${e(task.id)}" data-item="${e(request.id)}"${brief.rowId ? ' data-row="' + e(brief.rowId) + '"' : ""}><strong>${e(brief.title)}</strong><span>${briefMark(request, brief, today)}${e([task.title, brief.detail].filter(Boolean).join(" · "))}</span></button>`).join("")}
           ${s.changed ? "<p>已完成的任務中有子任務重新開啟，請確認交付進度。</p>" : ""}${s.issues.length ? action("開啟待解決問題（" + s.issues.length + "）", "issues") : ""}</section>` : ""}
         ${agenda(project, data)}
-        ${data.activity.length ? `<section><h3>近期紀錄</h3>${data.activity.slice(0,4).map(item => `<p><small>${dateLabel(item.date)}</small><br>${e(activityLabel(data, item))}</p>`).join("")}</section>` : ""}
+        ${data.activity.length ? `<section><h3>近期紀錄</h3><div data-recent>${recentRecords(data)}</div></section>` : ""}
       </aside></div>
       ${data.tasks.length || data.lifecycle !== "active" ? `<section class="d-goal-summary${sameGoal ? " is-quiet" : ""}"><div>${sameGoal ? "" : `<p class="d-eyebrow">延伸自「${e(originName(data))}」</p>`}${data.goal.criteria ? `<p>${sameGoal ? "完成標準：" : ""}${e(data.goal.criteria)}</p>` : ""}<div class="d-goal-meta">${data.goal.acceptedAt ? `<span>實際交付 ${dateLabel(data.goal.acceptedAt.slice(0, 10))}</span>` : ""}</div></div><div class="d-actions">${action("設定目標", "goal")}${action("延伸新案", "extend-case")}${data.lifecycle === "completed" || canDeliver ? action(data.lifecycle === "completed" ? "重新開啟案件" : "記錄對外交付", "accept-goal") : ""}</div></section>` : ""}
       ${(data.goal.history || []).some(entry => entry.action === "accept") ? `<details><summary>歷次對外交付</summary>${data.goal.history.filter(entry => entry.action === "accept").map(entry => `<p>${dateLabel(entry.date || entry.at.slice(0,10))} · ${e(entry.recipient || "未記錄對象")} · ${e(entry.result)}</p>${(entry.artifacts || []).map(ref => {
@@ -892,6 +930,7 @@
       }).join("")}`).join("")}</details>` : ""}
     </div>`;
   }
+  const recentRecords = data => data.activity.slice(0, 4).map(item => `<p><small>${e([item.at ? whenOf(item) : dayLabel(item.date), item.actor].filter(Boolean).join(" · "))}</small><br>${e(activityLabel(data, item))}</p>`).join("");
   // The sub-tasks of a card, one tap away: how many of the direct ones are done, and each one opens its own page.
   function cardKids(data, task, reader) {
     const project = getProject(uiState.projectId), under = frozenCase(data) ? [] : reader.total(project, liveBelow(data, task.id));
@@ -925,7 +964,7 @@
   renderProjectRoom = function() {
     const data = workspaceData[uiState.projectId];
     if (!data) return;
-    normalize(data); oldRoom(); caseOrder = null;
+    leavePage(); normalize(data); oldRoom(); caseOrder = null;
     const selected = uiState.projectTab === "board" && data.tasks.find(task => task.id === uiState.focusRecordId);
     projectRoom.classList.toggle("reading-work",Boolean(selected));
     if (selected) {
@@ -1039,7 +1078,7 @@
           ${agenda(project, data, task)}
           ${part("問題", "卡住、需要處理或需要決定的事。", action("記錄問題", "issue", task.id), issueRows + subIssues)}
           <section class="d-part"><div class="d-section-title"><div><h4>紀錄</h4><p class="d-help">自己補一筆這件事的經過。</p></div>${action("新增紀錄", "note", task.id)}</div>
-          <details class="d-work-history"><summary>任務紀錄 · ${historyWithBelow(data, task).length}</summary>${historyWithBelow(data, task).length ? historyWithBelow(data, task).map(item => `<div class="d-history"><time>${dateLabel((item.documentEventId ? item.date : item.at || item.date).slice(0, 10))}</time><div><strong>${e(item.title)}</strong>${item.from ? `<small>來自子任務「${e(item.from)}」</small>` : ""}<p>${e(item.detail)}</p></div></div>`).join("") : emptyLine("還沒有紀錄。")}
+          <details class="d-work-history"><summary>任務紀錄 · ${historyWithBelow(data, task).length}</summary><div class="d-history-list">${historyRows(data, task)}</div>
           ${task.reviewRounds.length ? `<details><summary>任務確認紀錄 · ${task.reviewRounds.length} 輪</summary>${task.reviewRounds.map(round => `<p>${e(round.person)} · ${dateLabel(round.sentAt?.slice(0, 10))}<br>${e(round.request)}<br>${e(round.reply || "還沒有回覆")} · ${e(requestNames[round.state] || "舊版紀錄")}</p>`).join("")}</details>` : ""}</details></section>
         </details>
       </div><aside class="d-side">
@@ -1356,7 +1395,7 @@
       !task.reviewRounds.some(round => round.state === "waiting") && !summary(data, task).issues.length &&
       !(task.status === "queue" && blockers(data, task, "start").length);
     const choices = [["scheduled","已安排"],["held","已舉行"]];
-    if (canFinish()) choices.push(["held-done","已舉行，同時完成「" + task.title + "」"]);
+    if (canFinish()) choices.push(["held-done",(task.criteria ? "已舉行，已對照完成標準並完成「" : "已舉行，同時完成「") + task.title + "」"]);
     choices.push(["cancelled","已取消"]);
     const statusField = item ? select("行程結果", "status", choices, item.status) : "";
     form(item ? "編輯行程" : "新增行程", context,
@@ -1364,7 +1403,7 @@
       field("日期", "date", item?.date || localISODate(), "date", true) +
       field("時間（選填）", "time", item?.time, "time") +
       field("地點或線上會議網址（選填）", "place", item?.place) +
-      statusField +
+      statusField + (task?.criteria && canFinish() ? `<p class="d-help">「${e(task.title)}」的完成標準：${e(task.criteria)}</p>` : "") +
       `<details class="d-work-options"${item?.note ? " open" : ""}><summary>備註</summary><div>${field("備註（選填）", "note", item?.note, "textarea")}</div></details>`, "儲存行程", values => {
         const title = requiredValue(values, "title", "請填寫行程名稱");
         const date = requiredValue(values, "date", "請填寫行程日期");
@@ -1376,7 +1415,7 @@
         const previous = item && [item.date,item.time].filter(Boolean).join(" ");
         const when = [date, changes.time].filter(Boolean).join(" ");
         const label = item && status === item.status ? "更新" : {scheduled:item ? "重新安排" : "安排",held:"已舉行",cancelled:"取消"}[status];
-        if (finishWork) transition(data, task, "done", title + "已舉行");
+        if (finishWork) transition(data, task, "done", title + "已舉行", false, { proof: Boolean(changes.note) });
         if (item) Object.assign(item, changes);
         else data.appointments.push({id:uid("appointment"), taskId:task?.id || "", ...changes});
         record(data, task, label + "行程：" + title, [previous && previous !== when ? previous + " → " + when : when, changes.place, changes.note].filter(Boolean).join(" · "));
@@ -1524,12 +1563,12 @@
           const state = textValue(values, "result");
           const note = textValue(values, "note");
           if (state === "accepted" && !artifacts.length && !note) throw new Error("沒有附文件或連結時，請在「收件說明」寫明收到什麼，才能記為已核對合格；或選「收到，待核對」。");
-          const round = { id: uid("round"), state, receivedDate, ...(note && { note }), recordedAt: now(), actor: "本機使用者", person: request.person, artifacts };
+          const round = { id: uid("round"), state, receivedDate, ...(note && { note }), recordedAt: now(), actor: appSettings.me(), person: request.person, artifacts };
           request.rounds.push(round);
           request.state = state;
           if (state === "accepted") Object.assign(round, { repliedAt: now(), replyDate: localISODate() });
           const ready = !stillNeeded(data, task, request);
-          transition(data, task, ready ? state === "accepted" ? "done" : "review" : "doing", "收到" + request.person + "交回的" + task.title);
+          transition(data, task, ready ? state === "accepted" ? "done" : "review" : "doing", "收到" + request.person + "交回的" + task.title, false, { proof: Boolean(note || artifacts.length) });
           record(data, task, state === "checking" ? "收到，待核對" : "已收件並核對合格", request.person + " · " + receivedDate);
         }, context);
       });
@@ -1557,7 +1596,7 @@
         Object.assign(round, { state, reply: reason, replyDate: localISODate(), repliedAt: now() });
         Object.assign(request, { state, reply: reason });
         if (revise) Object.assign(request, { due: textValue(values, "due"), expectedDate: textValue(values, "due"), followOn: textValue(values, "followOn") });
-        transition(data, task, revise || stillNeeded(data, task, request) ? "doing" : "done", reason);
+        transition(data, task, revise || stillNeeded(data, task, request) ? "doing" : "done", reason, false, { proof: Boolean(round.note || round.artifacts?.length) });
         record(data, task, revise ? "請補件" : "本輪核對合格", reason);
       });
     const result = dialog.querySelector('[name="result"]');
@@ -1710,7 +1749,7 @@
   // ---- The one list behind 「輪到我 / 我在跟進」 on home and the task rows of 「今日要處理」. Each row says whether it belongs in the
   // priority panel (`urgent`), so the two places can never describe the same work differently.
   function todayRows(focusId = "") {
-    const mine = [], following = [], todaysAgenda = [], contacts = new Set(), today = localISODate();
+    const mine = [], following = [], todaysAgenda = [], contacts = new Set(), linesShown = new Set(), today = localISODate();
     for (const project of getPortfolioProjects()) {
       const data = workspaceData[project.id];
       if (data.lifecycle === "completed" || focusId && focusId !== project.id) continue;
@@ -1758,12 +1797,16 @@
           if (opts.fromRequest && !late && taskLate && !dueInfo({ due: day, status: "queue" }).overdue) { late = taskLate; detail = [detail, "任務期限 " + dayLabel(taskLate) + " 已過"].filter(Boolean).join(" · "); }
           const info = describe(group, day, opts.time, late, opts);
           const context = [opts.lead, project.name, where(title), detail].filter(Boolean).join(" · ");
-          const row = `<button type="button" class="d-home-row" data-delivery-action="${route}" ${target}>${tagHTML([info.label.text, info.label.tone, info.label.tier])}<span class="d-home-text"><strong>${e(title)}</strong><small>${e(context)}</small></span><span class="d-home-action">${e(cta)}${opts.names ? `<span class="d-home-cut">${e(opts.names)}</span>` : ""}</span></button>`;
+          const said = `${tagHTML([info.label.text, info.label.tone, info.label.tier])}<span class="d-home-text"><strong>${e(title)}</strong><small>${e(context)}</small></span>`, does = `${e(cta)}${opts.names ? `<span class="d-home-cut">${e(opts.names)}</span>` : ""}`;
+          // Finishing something is only ever its own button (PROJECT.md 完成只能由勾選框或按鈕觸發): the rest of such a row opens the task.
+          const row = ["home-step", "home-complete"].includes(route)
+            ? `<div class="d-home-row is-split" data-route="${route}" ${target}>${openArea(project.id, opts.opens || task)}${said}<button type="button" class="d-home-action" data-delivery-action="${route}" ${target}>${does}</button></div>`
+            : `<button type="button" class="d-home-row" data-delivery-action="${route}" ${target}>${said}<span class="d-home-action">${does}</span></button>`;
           const followButton = opts.fold || (secondary ? `<button type="button" class="d-home-follow" data-delivery-action="home-follow" ${target}>${secondary}</button>` : "");
           const entry = `<div class="d-home-entry${opts.plain ? " d-home-quiet" : ""}${opts.fold ? " has-fold" : ""}">${row}${followButton}</div>`;
           group.push({day:day || (opts.needsMe ? today : ""), plain:Boolean(opts.plain), urgent:info.urgent, overdue:info.overdue, today:info.today, days:info.days, needsMe:Boolean(opts.needsMe), check:Boolean(opts.check) || opts.kind === "待核對", key:(extra.match(/data-item="([^"]*)"/) || [])[1] || "", dueAt:info.dueAt, projectId:project.id, taskId:task.id,
             requestId:opts.requestId || "", who:opts.who || "", step:route === "home-step", covers:opts.covers || [], whole:Boolean(opts.whole), kind:opts.kind || "", label:info.label, heading:title, note:context, attTitle:opts.attTitle || title, attContext:[where(opts.attTitle || title), detail].filter(Boolean).join(" / "),
-            html:opts.fold ? `<div class="d-home-group">${entry}${opts.under}</div>` : entry});
+            html:opts.under ? `<div class="d-home-group">${entry}${opts.under}</div>` : entry});
         };
         for (const req of requests) for (const brief of requestBriefs(data, req, today)) {
           if (brief.contact) contacts.add(brief.contact);
@@ -1782,13 +1825,14 @@
           // The plain sub-tasks still open are one row, never a second row beside their task (PROJECT.md 操作規則 14). It carries the task's name:
           // 「ㄎ等 3 項」 told nobody what it was about. Only a single sub-task beside a row the task has anyway keeps its own name.
           // A plain step with no date of its own is held to its task's date, so it is tiered by that date and not dropped to 「其他任務」.
-          const ordered = openSteps.map((step, index) => ({ step, index, day: normalizeDateValue(step.due) || ownDue }))
-            .sort((a, b) => (a.day || "9999").localeCompare(b.day || "9999") || a.index - b.index);
+          const all = stepsInOrder(data, task), ordered = all.filter(({step}) => taskOpen(step)), shown = all.filter(({step}) => taskOpen(step) || isFresh(step)), finishedHere = shown.length > ordered.length;
           const first = ordered[0].step, firstDue = normalizeDateValue(first.due), count = openSteps.length, named = whole || count > 1;
           const dayText = step => normalizeDateValue(step.due) ? "期限 " + dayLabel(step.due) : ownDue ? "沿用任務期限 " + dayLabel(ownDue) : "";
           const reopened = finished ? "任務已完成，這項重新開啟" : "";
+          // What was just ticked off stays in its place, struck through, with 復原: until the row is folded or the page is left.
+          if (finishedHere) linesShown.add(task.id);
           if (!named) {
-            add(mine, first.title, ordered[0].day, "home-step", "標記完成", [dayText(first), reopened].filter(Boolean).join(" · "), 'data-item="' + e(first.id) + '"', "", {plain:!ordered[0].day, time:firstDue ? first.dueTime : task.dueTime, kind:"期限", covers:[first.id]});
+            add(mine, first.title, ordered[0].day, "home-step", "標記完成", [dayText(first), reopened].filter(Boolean).join(" · "), 'data-item="' + e(first.id) + '"', "", {plain:!ordered[0].day, time:firstDue ? first.dueTime : task.dueTime, kind:"期限", covers:[first.id], opens:first, under: finishedHere ? stepLines(project.id, task, shown.filter(({step}) => !taskOpen(step))) : ""});
           } else {
             // The row is as urgent as the earliest of them, the task itself included.
             const byStep = Boolean(firstDue) && (!ownDue || firstDue <= ownDue), day = byStep ? firstDue : ownDue;
@@ -1796,8 +1840,9 @@
             const detail = [count + " 項子任務未完成", ownDue && "任務期限 " + dayLabel(ownDue), firstDue && `「${first.title}」期限 ${dayLabel(firstDue)}`,
               whole && contact && !/^(我|自己|me)$/i.test(contact) && "聯絡窗口：" + contact, reopened].filter(Boolean).join(" · ");
             const target = `data-project="${e(project.id)}" data-work="${e(task.id)}"`, opened = homeStepsOpen.has(task.id);
-            const fold = count > 1 ? `<button type="button" class="d-home-follow" data-delivery-action="home-steps" ${target} aria-expanded="${opened}">${opened ? "收合 ▴" : "展開 ▾"}</button>` : "";
-            const under = opened ? `<div class="d-home-substeps">${ordered.map(({step}) => `<button type="button" class="d-home-row d-home-sub" data-delivery-action="home-step" ${target} data-item="${e(step.id)}"><span class="d-home-tick" aria-hidden="true"></span><strong>${e(step.title)}</strong><small>${e(dayText(step))}</small><span class="d-home-action">標記完成</span></button>`).join("")}</div>` : "";
+            const fold = count > 1 || opened && finishedHere ? `<button type="button" class="d-home-follow" data-delivery-action="home-steps" ${target} aria-expanded="${opened}">${opened ? "收合 ▴" : "展開 ▾"}</button>` : "";
+            const lines = opened && (count > 1 || finishedHere) ? shown : shown.filter(({step}) => !taskOpen(step));
+            const under = lines.length ? stepLines(project.id, task, lines) : "";
             add(mine, task.title, day, "home-step", count > 1 ? "完成第一項：" : "完成：", detail, `data-item="${e(first.id)}" data-names-task`, "",
               {names:first.title, fold, under, plain:!day, time:byStep ? first.dueTime : task.dueTime, high, kind:high ? "高優先" : "期限", covers:openSteps.map(step => step.id), whole});
           }
@@ -1835,7 +1880,129 @@
         }
       }
     }
+    // Its last sub-task is done and the task asks for something else now (確認完成): the finished lines stand under that row.
+    for (const [taskId, projectId] of freshTasks()) {
+      const row = !linesShown.has(taskId) && mine.find(item => item.projectId === projectId && item.taskId === taskId);
+      if (row) row.html = `<div class="d-home-group">${row.html}${freshLines(projectId, taskId)}</div>`;
+    }
     return { mine, following, todaysAgenda, contacts, today };
+  }
+  // ---- 剛完成的那一列. Ticked off, it stays where it is for as long as one is on this page: a line to say how it was done (可留空), 附檔 and 復原.
+  // All of it in the height the row already had, so the next box to tick does not move. Left alone the line folds after a few seconds; 補充說明 opens it again.
+  const noteStays = 6000;
+  let donePage = "";
+  const pageNow = () => JSON.stringify([uiState.surface, uiState.view, uiState.projectId, uiState.surface === "project" && [uiState.projectTab, uiState.focusRecordId], window.mobileWorkspace?.presentation()]);
+  function leavePage() {
+    const page = pageNow();
+    if (page === donePage) return;
+    donePage = page;
+    for (const [id, state] of justDone) { clearTimeout(state.timer); saveNote(id); } // half a sentence is not lost by going back
+    justDone.clear(); homeKept.clear();
+  }
+  const isFresh = step => step.status === "done" && justDone.has(step.id);
+  const freshTasks = () => new Map([...justDone.values()].map(state => [state.parentId, state.projectId]));
+  // The plain sub-tasks of a task by date, one without a date held to its task's; the same order before and after ticking.
+  function stepsInOrder(data, task) {
+    const ownDue = normalizeDateValue(task.due);
+    return lightChildren(data, task).map((step, index) => ({ step, index, day: normalizeDateValue(step.due) || ownDue })).sort((a, b) => (a.day || "9999").localeCompare(b.day || "9999") || a.index - b.index);
+  }
+  const openArea = (projectId, task) => `<button type="button" class="d-home-open" data-delivery-action="open" data-project="${e(projectId)}" data-work="${e(task.id)}" aria-label="開啟「${e(task.title)}」"></button>`;
+  function stepLines(projectId, task, list) {
+    return `<div class="d-home-substeps">${list.map(({ step }) => {
+      const done = step.status === "done", id = "home-tick-" + step.id, due = normalizeDateValue(step.due), day = due ? "期限 " + dayLabel(due) : task.due ? "沿用任務期限 " + dayLabel(normalizeDateValue(task.due)) : "";
+      return `<div class="d-home-row d-home-sub${done ? " is-done" : ""}" data-project="${e(projectId)}" data-work="${e(task.id)}" data-item="${e(step.id)}">${openArea(projectId, step)}<label class="d-home-tick-hit"><input type="checkbox" class="d-home-tick" id="${e(id)}" data-delivery-check="${e(step.id)}" data-work="${e(task.id)}" aria-label="完成「${e(step.title)}」" ${done ? "checked" : ""}></label><strong>${e(step.title)}</strong>${done ? doneTools(projectId, step) : `<small>${e(day)}</small><label class="d-home-action" for="${e(id)}">標記完成</label>`}</div>`;
+    }).join("")}</div>`;
+  }
+  function freshLines(projectId, taskId) {
+    const data = workspaceData[projectId], task = data?.tasks.find(item => item.id === taskId), list = task ? stepsInOrder(data, task).filter(({ step }) => isFresh(step)) : [];
+    return list.length ? stepLines(projectId, task, list) : "";
+  }
+  const noteLabel = state => state.note ? "說明：" + state.note : state.files ? `附檔 ${state.files}` : "補充說明";
+  function doneTools(projectId, step) {
+    const state = isFresh(step) && justDone.get(step.id);
+    if (!state) return "";
+    return `<span class="d-done${state.open ? " is-open" : ""}" data-done="${e(step.id)}"><input type="text" class="d-done-text" maxlength="500" placeholder="完成說明（可留空）" aria-label="「${e(step.title)}」的完成說明（可留空）" value="${e(state.draft)}"><label class="d-done-act d-done-file">附檔<input type="file" class="visually-hidden" multiple aria-label="替「${e(step.title)}」的完成附檔"></label><button type="button" class="d-done-act d-done-more" data-delivery-action="done-note" data-project="${e(projectId)}" data-item="${e(step.id)}" aria-label="補充說明：${e(step.title)}">${e(noteLabel(state))}</button>${undoButton(workspaceData[projectId], { id: state.entryId }, step.title)}</span>`;
+  }
+  const eachDone = (id, change) => document.querySelectorAll(`[data-done="${CSS.escape(id)}"]`).forEach(change);
+  function openNote(id, open) {
+    const state = justDone.get(id); if (!state) return;
+    clearTimeout(state.timer); state.open = open;
+    eachDone(id, el => { el.classList.toggle("is-open", open); el.querySelector(".d-done-more").textContent = noteLabel(state); });
+  }
+  function restNote(id, ms = noteStays) {
+    const state = justDone.get(id); if (!state) return;
+    clearTimeout(state.timer); state.timer = setTimeout(() => openNote(id, false), ms);
+  }
+  // Into the very record of the completion. Nothing is redrawn here: the press that ended the typing is on its way to a button that must still be there.
+  function saveNote(id) {
+    const state = justDone.get(id), data = workspaceData[state?.projectId], step = data?.tasks.find(item => item.id === id), text = state?.draft.trim();
+    if (!step || text === state.note) return;
+    begin();
+    for (const copy of copiesOf(data, state.entryId)) { copy.detail = state.base + (text ? "：" + text : ""); if (text) copy.note = text; else delete copy.note; }
+    step.completionNote = text;
+    if (saveWorkspaceData()) { state.note = text; refreshRecords(data); } else if (pendingBefore) window.workspaceManager.rollback(pendingBefore);
+    pendingBefore = null;
+  }
+  function refreshRecords(data) {
+    const list = projectRoomContent.querySelector(".d-history-list"), recent = projectRoomContent.querySelector("[data-recent]"), task = data.tasks.find(item => item.id === uiState.focusRecordId);
+    if (uiState.surface !== "project" || workspaceData[uiState.projectId] !== data) return;
+    if (list && task) list.innerHTML = historyRows(data, task);
+    if (recent) recent.innerHTML = recentRecords(data);
+  }
+  // The file goes to the task the sub-task belongs to, so the sub-task stays a plain one; the record names the version that was there.
+  async function attachToDone(id, files) {
+    const state = justDone.get(id), data = workspaceData[state?.projectId]; if (!state || !files.length) return;
+    clearTimeout(state.timer);
+    const had = state.files;
+    try {
+      await workspaceManager.storeFiles(files, { projectId: state.projectId, kind: "task", id: state.parentId, quiet: true }, added => {
+        const refs = added.map(file => { const version = documentModel.current(file); return { fileId: file.id, versionId: version.id, name: version.name, versionLabel: `v${file.versions.indexOf(version) + 1}` }; });
+        for (const copy of copiesOf(data, state.entryId)) copy.artifacts = [...(copy.artifacts || []), ...refs.map(ref => ({ ...ref }))];
+        state.files = had + refs.length;
+      });
+      showToast(`已附上${files.length > 1 ? ` ${files.length} 份檔案` : `「${files[0].name}」`}，記在完成的那筆紀錄`);
+    } catch (error) { state.files = had; showToast(userMessage(error, { what: "檔案沒有附上", impact: "完成的紀錄沒有變動", next: "請重新選擇檔案再試一次" })); }
+    restNote(id);
+  }
+  document.addEventListener("input", event => {
+    const state = event.target.matches(".d-done-text") && justDone.get(event.target.closest("[data-done]").dataset.done);
+    if (state) { state.draft = event.target.value; clearTimeout(state.timer); }
+  });
+  document.addEventListener("change", event => {
+    const id = event.target.closest("[data-done]")?.dataset.done; if (!id) return;
+    if (event.target.type === "file") attachToDone(id, [...event.target.files]); else saveNote(id);
+  });
+  document.addEventListener("keydown", event => { if (event.key === "Enter" && !event.isComposing && event.target.matches(".d-done-text")) { event.preventDefault(); event.target.blur(); } });
+  for (const type of ["pointerdown", "focusin"]) document.addEventListener(type, event => { const state = justDone.get(event.target.closest?.("[data-done]")?.dataset.done); if (state) clearTimeout(state.timer); });
+  // Done typing: it folds soon (not at once, 附檔 beside it may be what is being pressed). Untouched: after the usual while.
+  for (const type of ["focusout", "cancel"]) document.addEventListener(type, event => { const id = event.target.closest?.("[data-done]")?.dataset.done, state = justDone.get(id); if (!state) return; if (event.target.matches(".d-done-text")) saveNote(id); if (state.open) restNote(id, state.draft.trim() ? 1500 : noteStays); });
+  // Where a row of home stands, so that what is finished can stay there although the task asks for nothing any more.
+  function homeSpot(control, projectId, task) {
+    const unit = [".d-home-stop", ".d-home-group", ".d-home-entry"].map(name => control.closest(name)).find(Boolean), part = unit?.closest("[data-home-part]");
+    if (!part) return null;
+    return { projectId, taskId: task.id, part: part.dataset.homePart, reason: unit.closest(".d-home-band")?.dataset.reason || "", index: [...unit.parentElement.children].filter(item => item.matches(".d-home-stop, .d-home-group, .d-home-entry")).indexOf(unit) };
+  }
+  // The one way a sub-task is ticked or unticked, whichever page it is on.
+  function tick(projectId, step, done, control) {
+    const data = workspaceData[projectId], focused = control === document.activeElement || control.contains(document.activeElement);
+    leavePage(); begin();
+    try { toggleLight(data, step, done); } catch (error) { pendingBefore = null; showToast(userMessage(error, { ...unchangedStatus, what: `無法${done ? "完成" : "重新開啟"}「${step.title}」` })); return false; } // blocked by a condition: say so, never a silent no-op
+    const entry = toggleLight.last, spot = done && homeSpot(control, projectId, toggleLight.parent), kept = justDone.get(step.id);
+    for (const [id, state] of justDone) { clearTimeout(state.timer); if (id !== step.id) state.open = false; }
+    if (done) justDone.set(step.id, { projectId, parentId: step.parentId, entryId: entry.id, base: entry.detail, note: "", draft: "", files: 0, open: true }); else justDone.delete(step.id);
+    if (spot) homeKept.set(spot.taskId, spot);
+    if (!commit()) { if (kept) justDone.set(step.id, kept); else justDone.delete(step.id); if (spot) homeKept.delete(spot.taskId); return false; }
+    if (done) restNote(step.id);
+    if (focused) (uiState.surface === "project" ? projectRoomContent : listView.hidden ? mobileOverview : listView).querySelector(`input[data-delivery-check="${CSS.escape(step.id)}"]`)?.focus({ preventScroll: true });
+    showToast((done ? "已完成「" : "已重新開啟「") + step.title + "」", { label: "復原", run: () => takeBack(projectId, entry.id) });
+    return true;
+  }
+  function takeBack(projectId, entryId) {
+    const data = workspaceData[projectId]; let task;
+    begin();
+    try { task = undoDone(data, entryId); } catch (error) { pendingBefore = null; return showToast(userMessage(error, { what: "沒有復原", next: "請開啟任務查看最新狀態" })); }
+    if (!commit(`已復原，「${task.title}」回到${statusName(task.status)}`)) return;
+    for (const [id, state] of justDone) if (state.entryId === entryId) { clearTimeout(state.timer); justDone.delete(id); }
   }
   // The order of home and of the panel: dated rows by date, then what has no date and nobody waiting.
   // In 今日 the late ones lead; then, everywhere, dated rows by date and last what has no date and nobody waiting.
@@ -1999,17 +2166,21 @@
     const count = todayCount(uiState.focusProjectId);
     const reasons = homeReasons.map(([id, name, tier]) => ({ id, name, tier, count: now.filter(row => homeReason(row) === id).length })).filter(item => item.count);
     // The late ones are the headlines, three at most: with more than that nothing would stand out.
+    // What was finished here and has no row any more keeps its place until the page is left. It is not counted.
+    const kept = [...homeKept.values()].filter(spot => (!uiState.focusProjectId || spot.projectId === uiState.focusProjectId) && !mine.some(row => row.projectId === spot.projectId && row.taskId === spot.taskId)).map(spot => ({ ...spot, html: keptRow(spot) })).filter(spot => spot.html).sort((a, b) => a.index - b.index);
+    const keptIn = (part, reason = "") => kept.filter(spot => spot.part === part && spot.reason === reason);
+    const withKept = (rows, part, reason) => { const all = [...rows]; for (const spot of keptIn(part, reason)) all.splice(Math.min(spot.index, all.length), 0, spot); return all; };
     const leads = new Set(now.filter(row => homeReason(row) === "late").slice(0, 3));
     const rowHTML = row => leads.has(row) ? row.html.replace('class="d-home-entry', `class="is-lead${row === now[0] ? " is-first" : ""} d-home-entry`).replace(/(<span class="d-home-due[^>]*>)逾期 (\d+) 天/, focus === 2 && now.length > 1 ? "$1逾期 <b>$2</b> 天" : "$&") : row.html;
     const list = rows => rows.map(rowHTML).join("");
     // 程度二: the list is parted by the same reasons the number falls apart into, each part on a line of its own.
     // One thing falls apart into nothing: no lines then, and its row keeps its tag. Red goes as far as the headlines; with twenty late ones it would run down the whole page.
-    const parted = focus === 2 && now.length > 1;
-    const today = parted ? reasons.map(item => {
-      const rows = now.filter(row => homeReason(row) === item.id), red = row => item.tier === "urgent" && leads.has(row);
-      return `<div class="d-home-band" data-tier="${item.tier}"><h3 id="home-${item.id}" tabindex="-1"><span class="state" data-tier="${item.tier}">${item.name}</span> <b>${item.count}</b></h3>${rows.map((row, index) => `<div class="d-home-stop">${index < rows.length - 1 ? trunkLine(rows.slice(index + 1).some(red)) : ""}${branchLine(red(row))}${rowHTML(row)}</div>`).join("")}</div>`;
-    }).join("") : list(now);
-    const part = (id, title, rows) => rows.length ? `<div class="d-home-part" data-home-part="${id}"><div class="d-home-tier-line"><p class="d-home-tier">${title}</p><b>${rows.length}</b></div>${list(rows)}</div>` : "";
+    const parted = focus === 2 && now.length + keptIn("today").length + kept.filter(spot => spot.reason).length > 1;
+    const today = parted ? homeReasons.map(([id, name, tier]) => ({ id, name, tier, count: reasons.find(item => item.id === id)?.count || 0 })).filter(item => item.count || keptIn("today", item.id).length).map(item => {
+      const rows = withKept(now.filter(row => homeReason(row) === item.id), "today", item.id), red = row => item.tier === "urgent" && leads.has(row);
+      return `<div class="d-home-band" data-tier="${item.tier}" data-reason="${item.id}"><h3 id="home-${item.id}" tabindex="-1"><span class="state" data-tier="${item.tier}">${item.name}</span> <b>${item.count}</b></h3>${rows.map((row, index) => `<div class="d-home-stop">${index < rows.length - 1 ? trunkLine(rows.slice(index + 1).some(red)) : ""}${branchLine(red(row))}${rowHTML(row)}</div>`).join("")}</div>`;
+    }).join("") : list(withKept(now, "today", ""));
+    const part = (id, title, rows) => rows.length || keptIn(id).length ? `<div class="d-home-part" data-home-part="${id}"><div class="d-home-tier-line"><p class="d-home-tier">${title}</p><b>${rows.length}</b></div>${list(withKept(rows, id, ""))}</div>` : "";
     const who = [...contacts].slice(0, 2).join("、");
     const jump = (id, label) => '<button class="d-brief-jump" type="button" data-delivery-action="brief-jump" aria-controls="brief-' + id + '">' + e(label) + '</button>';
     const toFollow = following.length ? jump("following", "我在跟進 " + following.length + (who ? " · " + who : "") + " ↓") : "";
@@ -2027,6 +2198,10 @@
   const homeReasons = [["late", "逾期", "urgent"], ["today", "今天", "attention"], ["check", "核對", "attention"], ["confirm", "確認完成", "attention"], ["supply", "補件", "attention"]];
   const homeReason = row => ({ overdue: "late", today: "today", toCheck: "check", waitingOnMe: row.label.action === "確認完成" ? "confirm" : "supply" })[todayReason(row)?.[0]];
   // Every row that is mine is in exactly one of these: counted today, dated but not yet due, the rest, or a word about the case itself.
+  function keptRow({ projectId, taskId }) {
+    const task = workspaceData[projectId]?.tasks.find(item => item.id === taskId), lines = freshLines(projectId, taskId);
+    return lines && `<div class="d-home-group"><div class="d-home-entry"><div class="d-home-row is-split is-kept" data-project="${e(projectId)}" data-work="${e(taskId)}">${openArea(projectId, task)}${tagHTML(["已完成", "", "normal"])}<span class="d-home-text"><strong>${e(task.title)}</strong><small>${e([getProject(projectId)?.name, "子任務都完成了"].filter(Boolean).join(" · "))}</small></span></div></div>${lines}</div>`;
+  }
   function homeParts(mine) {
     const rows = [...mine].sort(lateFirst), tasks = rows.filter(row => !row.caseLevel);
     return { now: tasks.filter(todayReason), later: tasks.filter(row => !todayReason(row) && !row.plain && row.day), other: tasks.filter(row => !todayReason(row) && (row.plain || !row.day)), asks: rows.filter(row => row.caseLevel) };
@@ -2146,14 +2321,53 @@
     if (nextStatus === "done" && task.requests.some(req=>req.items && lists.stats(data,req)<req.items.length)) throw Error("清單仍有未備妥的項目，請先核對");
     if (nextStatus === "done" && !handoffOk && assignmentOf(task) && task.requests.some(r => requestOutstanding(data,r))) throw Error("仍有未完成的交件，請先核對或結束該項要求");
   }
-  function transition(data, task, nextStatus, result = "", quiet = false) {
+  // `grounds`: what a completion rests on besides the words of `result`: proof (something was written or attached), artifacts, undo (what else has to go back).
+  function transition(data, task, nextStatus, result = "", quiet = false, grounds = {}) {
     assertTransition(data, task, nextStatus);
-    const previous = task.status;
+    const previous = task.status, before = keep(task);
     if (previous === nextStatus) return;
+    if (nextStatus === "done" && needsProof(task) && !grounds.proof) throw new Error(proofMessage);
     task.status = nextStatus;
     if (nextStatus === "done") { task.completedAt = now(); task.completionNote = result; }
     else if (previous === "done") { task.previousCompletionNote = task.completionNote; task.completionNote = ""; task.completedAt = ""; }
-    if (!quiet) record(data, task, `${statusName(previous)} → ${statusName(nextStatus)}`, result);
+    if (!quiet) record(data, task, `${statusName(previous)} → ${statusName(nextStatus)}`, result, nextStatus !== "done" ? {} : { completes: task.id, completedAt: task.completedAt, before, ...(task.criteria && { criteria: task.criteria }), ...(grounds.artifacts?.length && { artifacts: grounds.artifacts }), ...(grounds.undo && { undo: grounds.undo }) });
+  }
+  const proofMessage = "這項任務完成時必須附依據，請寫下說明或附上文件";
+  // ---- 復原 of a completion. The record is not taken away: it is marked 已復原, with who did it, when and from where. So there is still one record for one
+  // action, and the slip stays findable. A record keeps what it changed (`before`, `undo`), so this works after a reload as well.
+  const doneFields = ["status", "completedAt", "completionNote", "previousCompletionNote"];
+  const keep = task => Object.fromEntries(doneFields.filter(key => task[key] !== undefined).map(key => [key, task[key]]));
+  const putBack = (task, before) => { for (const key of doneFields) if (key in before) task[key] = before[key]; else delete task[key]; };
+  // Does the task still stand as this record left it? Finished again since, or opened by hand: then this record has nothing to take back.
+  function stands(data, entry) {
+    const task = entry.completes && data.tasks.find(item => item.id === entry.completes);
+    return Boolean(task && entry.undo && !entry.undone && task.status === "done" && task.completedAt === entry.completedAt);
+  }
+  function undoDone(data, entryId) {
+    const entry = copiesOf(data, entryId)[0], id = entry?.completes || entry?.reopens, task = data.tasks.find(item => item.id === id);
+    const latest = data.activity.find(item => id && (item.completes === id || item.reopens === id) && !item.undone);
+    if (!task || entry.undone || latest?.id !== entry.id || (entry.completes ? !stands(data, entry) : !taskOpen(task))) throw new Error("之後已有新的變更，這一筆不能再復原");
+    const mark = which => { for (const copy of copiesOf(data, which)) copy.undone = { actor: appSettings.me(), at: now(), via: place() }; };
+    // Only what was finished on the strength of this: a parent that was closed before, with this still open under it, stays closed.
+    if (entry.completes) reopenAbove(data, data.tasks.find(item => item.id === task.parentId), entryId, entry.completedAt);
+    else for (const other of data.activity.filter(item => item.because === entryId && !item.undone)) {
+      const up = data.tasks.find(item => item.id === other.reopens);
+      if (up?.status === "doing") { putBack(up, other.before); mark(other.id); }
+    }
+    putBack(task, entry.before);
+    const round = entry.undo?.round && task.reviewRounds.find(item => item.id === entry.undo.round.id), visit = entry.undo?.visit && data.appointments.find(item => item.id === entry.undo.visit);
+    if (round) { for (const key of Object.keys(round)) delete round[key]; Object.assign(round, structuredClone(entry.undo.round)); }
+    if (visit?.status === "held") visit.status = "scheduled";
+    mark(entryId);
+    return task;
+  }
+  // Re-opening something takes every finished task above it back to open: a parent's state follows what is under it.
+  function reopenAbove(data, parent, because, since = "") {
+    for (let up = parent; up && up.status === "done" && String(up.completedAt || "") >= since; up = data.tasks.find(item => item.id === up.parentId)) {
+      const before = keep(up);
+      up.previousCompletionNote = up.completionNote; up.completionNote = ""; up.completedAt = ""; up.status = "doing";
+      record(data, up, "已完成 → 進行中", "底下的子任務重新開啟", { reopens: up.id, because, before });
+    }
   }
   // ---- Cancel / restore / remove. A plain sub-task is removed (nothing hangs on it). Anything else is cancelled:
   // it stays, with its history and attachments, but no longer counts and never blocks its parent.
@@ -2224,35 +2438,12 @@
   // Tick or untick a plain sub-task: the shared status change, logged as one entry on the parent as before.
   function toggleLight(data, step, done) {
     const parent = data.tasks.find(item => item.id === step.parentId);
-    const before = { status: step.status, completedAt: step.completedAt, completionNote: step.completionNote, previousCompletionNote: step.previousCompletionNote };
+    const before = keep(step);
     transition(data, step, done ? "done" : "queue", "", true);
-    record(data, parent, done ? "完成子任務" : "重新開啟子任務", step.title);
-    // Re-opening a step takes every finished task above it back to open: a parent's state follows what is under it.
-    const reopened = [];
-    if (!done) {
-      let up = parent;
-      while (up && up.status === "done") {
-        reopened.push({ task: up, before: { status: up.status, completedAt: up.completedAt, completionNote: up.completionNote, previousCompletionNote: up.previousCompletionNote }, history: null });
-        up.previousCompletionNote = up.completionNote; up.completionNote = ""; up.completedAt = "";
-        up.status = "doing";
-        up = data.tasks.find(item => item.id === up.parentId);
-      }
-      for (const item of reopened) { record(data, item.task, "已完成 → 進行中", "底下的子任務重新開啟"); item.history = item.task.history[0]; item.activity = data.activity[0]; }
-    }
-    // What "undo" needs: the earlier state and the log lines this tick wrote (undo removes them; it never adds a second one).
-    toggleLight.last = { step, parent, before, reopened, activity: data.activity[0], history: parent?.history[0] };
+    const entry = record(data, parent, done ? "完成子任務" : "重新開啟子任務", step.title, done ? { completes: step.id, completedAt: step.completedAt, before, undo: {} } : { reopens: step.id, before });
+    if (!done) reopenAbove(data, parent, entry?.id);
+    toggleLight.last = entry; toggleLight.parent = parent;
     return parent;
-  }
-  function undoToggle(data, token) {
-    const { step, parent, before } = token;
-    for (const [key, value] of Object.entries(before)) { if (value === undefined) delete step[key]; else step[key] = value; }
-    for (const item of token.reopened || []) {
-      for (const [key, value] of Object.entries(item.before)) { if (value === undefined) delete item.task[key]; else item.task[key] = value; }
-      data.activity = data.activity.filter(entry => entry !== item.activity);
-      item.task.history = item.task.history.filter(entry => entry !== item.history);
-    }
-    data.activity = data.activity.filter(item => item !== token.activity);
-    if (parent) parent.history = parent.history.filter(item => item !== token.history);
   }
   function confirmationForm(data, task, mode, returnStatus = "doing") {
     // One rule everywhere (drag, selector, buttons, home): a hand-over or completion that cannot succeed says why first,
@@ -2288,21 +2479,24 @@
       // Optional sub-tasks never hold a completion back: said once, with the way to take them out of the way, and no reason demanded.
       const optionalNote = optionalSteps ? `另有 ${optionalSteps} 個非必要子任務未完成，不影響完成；完成後它們仍保留。` : "";
       const visit = workAppointment(data, task);
+      const proof = mode === "complete" && needsProof(task);
       const offerVisit = mode === "complete" && visit?.status === "scheduled" && visit.date <= localISODate();
       form(mode === "return" ? returnStatus === "queue" ? "撤回確認，移回未開始" : "記錄修改要求" : "確認任務完成", mode === "return" ? `保留本輪回覆，任務回到${statusName(returnStatus)}。之後可再送出新一輪確認。` : (task.criteria ? `依完成標準核對：${e(task.criteria)}。${reminder}${optionalNote}` : `這項任務還沒設定完成標準，將依實際交回的內容確認。${reminder}${optionalNote}`),
         (offerVisit ? '<label class="d-check"><input type="checkbox" name="held"><span>同時記錄「' + e(visit.title) + '」已舉行（' + dateLabel(visit.date) + '）</span></label>' : "") +
         (waitingReview ? select("確認結果", "reviewOutcome", [["confirmed", waitingWho + "已確認，完成任務"], ["skip", "不等" + waitingWho + "回覆，直接結案"]], "confirmed") : "") +
-        field(mode === "return" ? "修改要求或撤回原因" : reminder ? "結案原因" : "完成說明（選填）", "result", "", "textarea", mode === "return" || Boolean(reminder)), mode === "return" ? `回到${statusName(returnStatus)}` : "確認完成", values => {
+        field(mode === "return" ? "修改要求或撤回原因" : reminder ? "結案原因" : proof ? "完成依據（必填：寫說明，或在下方附文件）" : "完成說明（選填）", "result", "", "textarea", mode === "return" || Boolean(reminder)) + (proof ? artifactFields(data, task) : ""), mode === "return" ? `回到${statusName(returnStatus)}` : "確認完成", values => proof ? withArtifacts(data, task, values, artifacts => settle(values, artifacts)) : settle(values));
+      function settle(values, artifacts = []) {
+          if (proof && !textValue(values, "result") && !artifacts.length) throw new Error(proofMessage);
           const result = textValue(values, "result") || (mode === "complete" && !reminder ? "已核對合格" : requiredValue(values, "result", "請留下原因"));
-          transition(data, task, mode === "return" ? returnStatus : "done", result);
-          if (offerVisit && values.has("held")) {
+          const round = task.reviewRounds.findLast(item => item.state === "waiting"), held = offerVisit && values.has("held");
+          transition(data, task, mode === "return" ? returnStatus : "done", result, false, { proof, artifacts, undo: { ...(round && { round: structuredClone(round) }), ...(held && { visit: visit.id }) } });
+          if (held) {
             visit.status = "held";
             record(data, task, "已舉行行程：" + visit.title, visit.date);
           }
-          const round = task.reviewRounds.findLast(item => item.state === "waiting");
           if (round && mode === "complete" && textValue(values, "reviewOutcome") === "skip") Object.assign(round, { state: "closed", closeReason: result, closedAt: now() }); // my decision, not their reply
           else if (round) Object.assign(round, { state: mode === "return" ? "revise" : "accepted", reply: result, repliedAt: now() });
-        });
+      }
     }
   }
   moveTask = function(taskId, nextStatus) {
@@ -2560,6 +2754,12 @@
     const projectId = button.dataset.project || uiState.projectId;
     if (name === "row-menu") return openRowMenu(button, projectId, workspaceData[projectId]?.tasks.find(work => work.id === id));
     begin();
+    if (name === "undo-done") return takeBack(projectId, itemId);
+    if (name === "done-note") {
+      openNote(itemId, true);
+      button.closest("[data-done]").querySelector(".d-done-text").focus({ preventScroll: true });
+      return;
+    }
     if (name === "show-delivery") {
       openProjectRoom(projectId, "timeline");
       requestAnimationFrame(() => {
@@ -2568,7 +2768,8 @@
       return;
     }
     if (name === "home-steps") {
-      homeStepsOpen.has(button.dataset.work) ? homeStepsOpen.delete(button.dataset.work) : homeStepsOpen.add(button.dataset.work);
+      if (homeStepsOpen.has(id)) { homeStepsOpen.delete(id); for (const [step, state] of justDone) if (state.parentId === id) { clearTimeout(state.timer); justDone.delete(step); } }
+      else homeStepsOpen.add(id);
       renderList();
       listView.querySelector('[data-delivery-action="home-steps"][data-work="' + button.dataset.work + '"]')?.focus({preventScroll:true});
       return;
@@ -2590,7 +2791,7 @@
     if (name === "home-reason") {
       // To the first row that has this reason: its own heading when the list is parted by reason, else the row.
       const row = document.getElementById("home-" + itemId) || [...listView.querySelectorAll('[data-home-part="today"] .d-home-row')][homeParts(todayRows(uiState.focusProjectId).mine).now.findIndex(item => homeReason(item) === itemId)];
-      row?.focus({ preventScroll: true }); row?.scrollIntoView({ block: "center", behavior: "instant" });
+      (row?.querySelector(".d-home-open") || row)?.focus({ preventScroll: true }); row?.scrollIntoView({ block: "center", behavior: "instant" });
       return;
     }
     if (name === "brief-jump") {
@@ -2671,12 +2872,10 @@
     if (name === "home-step" && task) {
       const step = data.tasks.find(item => item.id === itemId && item.parentId === task.id);
       if (!step || step.status === "done") return;
-      begin();
-      try { toggleLight(data, step, true); } catch (error) { pendingBefore = null; return showToast(userMessage(error, { ...unchangedStatus, what: `無法完成「${step.title}」` })); } // blocked by a condition: say so, never a silent no-op
-      const token = toggleLight.last;
-      if (commit()) showToast("已完成「" + step.title + "」", { label: "復原", run() {
-        begin(); undoToggle(data, token); commit("已復原子任務");
-      }});
+      // Pressed twice, the second press lands on the button of the next sub-task: it is not meant for that one.
+      if (event.detail > 1) return;
+      if (!isLight(data, step)) return confirmationForm(data, step, "complete"); // it has got a standard, an assignment … since the page was drawn
+      tick(projectId, step, true, button);
       return;
     }
     if (name === "round-reply" && task) {
@@ -2875,7 +3074,6 @@
     const move = event.target.closest("[data-task-move]");
     if (move) return moveTask(move.dataset.taskMove, move.value);
     const input = event.target.closest("[data-delivery-check]"); if (!input) return;
-    begin();
     // The portfolio list has no single open case (uiState.projectId is null there): find the case that owns this step.
     const stepId = input.dataset.deliveryCheck;
     const data = workspaceData[uiState.projectId]?.tasks.some(item => item.id === stepId) ? workspaceData[uiState.projectId] : Object.values(workspaceData).find(item => item.tasks?.some(task => task.id === stepId));
@@ -2884,13 +3082,14 @@
     // A box that disagrees with the saved state (a stale page) is redrawn from the data, never silently ignored.
     if ((step.status === "done") === input.checked) { document.querySelectorAll(`input[data-delivery-check="${step.id}"]`).forEach(box => { box.checked = step.status === "done"; }); return refreshProjectDataSurface(); }
     const done = input.checked;
-    try { toggleLight(data, step, done); } catch (error) { input.checked = !input.checked; pendingBefore = null; return showToast(userMessage(error, { ...unchangedStatus, what: `無法${done ? "完成" : "重新開啟"}「${step.title}」` })); }
-    const token = toggleLight.last;
-    // Same feedback and the same way back as ticking it from the home page.
-    if (commit()) showToast((done ? "已完成「" : "已重新開啟「") + step.title + "」", { label: "復原", run() {
-      begin(); undoToggle(data, token); commit("已復原子任務");
-    }});
+    if (done && !isLight(data, step)) { input.checked = false; return confirmationForm(data, step, "complete"); }
+    if (!tick(projectOf(data), step, done, input)) document.querySelectorAll(`input[data-delivery-check="${CSS.escape(step.id)}"]`).forEach(box => { box.checked = step.status === "done"; });
   });
+  // A double press on a box would tick it and untick it again: the second one is dropped.
+  document.addEventListener("click", event => {
+    const label = event.target.closest?.("label"), box = event.target.matches?.("[data-delivery-check]") ? event.target : label?.control;
+    if (event.detail > 1 && box?.matches("[data-delivery-check]")) event.preventDefault();
+  }, true);
 
   // Re-normalize imports and old capture actions before projecting their data.
   const oldRefresh = refreshProjectDataSurface;
@@ -2936,5 +3135,5 @@
     const s = summary(data);
     return !s.incomplete.length && !s.changed;
   }
-  window.deliveryModel = { addMenuItems, caseMarksHTML, caseState, bigDays, deliveryOf, mapStatusReader, taskMark, isUrgentBranch, branchLine, trunkLine, caseMarks, homeRows: () => { const { mine } = todayRows(uiState.focusProjectId), parts = homeParts(mine); return { mine, later: parts.later.length, other: parts.other.length }; }, todayCount, beyondToday, openIssues, openIssueCount, deliveredIssues, subtaskHoldKey, heldProjects, mergeHeldProject, progress, deriveStatus, dueInfo, isCancelled, isRemovable, cancelImpact, cancelWork, restoreWork, removeLightStep, readyToDeliver, normalize, migrateChecklists, isLight, lightChildren, openLight, toggleLight, backupBeforeSubtaskMigration, restoreBeforeSubtaskMigration, subtaskBackupKey, children, descendants, summary, blockers, transition, hasPath, record };
+  window.deliveryModel = { needsProof, undoDone, place, titleOf, whenOf, recordFacts, addMenuItems, caseMarksHTML, caseState, bigDays, deliveryOf, mapStatusReader, taskMark, isUrgentBranch, branchLine, trunkLine, caseMarks, homeRows: () => { const { mine } = todayRows(uiState.focusProjectId), parts = homeParts(mine); return { mine, later: parts.later.length, other: parts.other.length }; }, todayCount, beyondToday, openIssues, openIssueCount, deliveredIssues, subtaskHoldKey, heldProjects, mergeHeldProject, progress, deriveStatus, dueInfo, isCancelled, isRemovable, cancelImpact, cancelWork, restoreWork, removeLightStep, readyToDeliver, normalize, migrateChecklists, isLight, lightChildren, openLight, toggleLight, backupBeforeSubtaskMigration, restoreBeforeSubtaskMigration, subtaskBackupKey, children, descendants, summary, blockers, transition, hasPath, record };
 })();

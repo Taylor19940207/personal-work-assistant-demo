@@ -96,7 +96,7 @@ const workTimeline = (() => {
         if (!h.title) continue;
         const previousCompletion=h.title.endsWith("→ 已完成") && (!task.completedAt || dayOf(h.at || h.date)!==dayOf(task.completedAt));
         if (previousCompletion || ["任務紀錄","工作紀錄","更新現況","完成子任務","重新開啟子任務","完成步驟","重新開啟步驟","設定指派","改派任務","改派工作"].includes(h.title) || h.title.startsWith("跟進「") || h.title.includes(" → ") && !h.title.endsWith("已完成"))
-          put(h.at || h.date, "actual", h.title, h.detail);
+          put(h.at || h.date, "actual", (h.undone ? "已復原：" : "") + h.title, h.detail);
       }
     }
     const works = new Map(data.tasks.map(task => [task.id,task]));
