@@ -98,17 +98,17 @@
       topologyProjects.splice(topologyProjects.indexOf(project), 1);
       delete workspaceData[id];
       // Its own records go with it, so this one is kept outside: only the name, never what was in it.
-      deletionLog.unshift({ id: uid("deletion"), kind: "case", actor: appSettings.me(), title: "永久刪除案件", detail: project.name, projectId: id, date: localISODate(), at: new Date().toISOString(), via: "案件與備份" });
+      deletionLog.unshift({ id: uid("deletion"), kind: "case", actor: appSettings.me(), title: "永久刪除案件", detail: project.name, projectId: id, date: localISODate(), at: new Date().toISOString(), via: "管理案件" });
     });
     if (uiState.focusProjectId === id) uiState.focusProjectId = null;
   }
-  // In 案件與備份, nothing until there is one.
+  // In 設定, nothing until there is one.
   const logList = (kind, name, row) => { const list = deletionLog.filter(item => item.kind === kind); return !list.length ? "" : `<details class="d-work-options"><summary>${name} · ${list.length}</summary><div>${list.map(item => `<div class="d-history${item.undone ? " is-undone" : ""}"><time>${e(deliveryModel.whenOf(item))}</time><div>${row(item)}${deliveryModel.recordFacts(item)}</div></div>`).join("")}</div></details>`; };
   const deletionList = () => logList("case", "永久刪除的案件", item => `<strong>${e(item.detail)}</strong>`)
     + logList("raw", "刪除的原始資料", item => `<strong>${e(item.detail)}</strong>`)
     + logList("restore", "還原的紀錄", item => `<strong>${e(deliveryModel.titleOf(item))}</strong><p>${e(item.detail)}</p>${item.undone ? `<p>${e(item.undone.detail)}</p>` : ""}`);
   const named = (label, names) => names.length ? label + names.join("、") : "";
-  const restoreRecord = (more, detail) => ({ id: uid("restore"), kind: "restore", actor: appSettings.me(), title: "還原備份", detail, projectId: "", date: localISODate(), at: new Date().toISOString(), via: "案件與備份", ...more });
+  const restoreRecord = (more, detail) => ({ id: uid("restore"), kind: "restore", actor: appSettings.me(), title: "還原備份", detail, projectId: "", date: localISODate(), at: new Date().toISOString(), via: "設定", ...more });
   function restoreProject(id) {
     const data = workspaceData[id]; if (!data || data.lifecycle !== "archived") return;
     transact(() => {
@@ -487,10 +487,10 @@
   // One original that could not be read, put aside earlier. Out of the store first: a full store has no room for the record otherwise. Not stored, and it is back.
   function deleteRaw(key, detail) {
     const raw = keptRaws().some(item => item.key === key) && localStorage.getItem(key);
-    if (!raw) throw new Error("這一份已經不在這台裝置上，沒有刪除任何資料。請重新開啟「案件與備份」");
+    if (!raw) throw new Error("這一份已經不在這台裝置上，沒有刪除任何資料。請重新開啟「設定」");
     localStorage.removeItem(key);
-    try { transact(() => { deletionLog.unshift({ id: uid("deletion"), kind: "raw", actor: appSettings.me(), title: "刪除原始資料", detail, projectId: "", date: localISODate(), at: new Date().toISOString(), via: "案件與備份" }); }); }
-    catch (error) { localStorage.setItem(key, raw); throw error; }
+    try { transact(() => { deletionLog.unshift({ id: uid("deletion"), kind: "raw", actor: appSettings.me(), title: "刪除原始資料", detail, projectId: "", date: localISODate(), at: new Date().toISOString(), via: "設定" }); }); }
+    catch (error) { localStorage.setItem(key, raw); refreshProjectDataSurface(); throw error; } // drawn once without it, on the way back
   }
   const savedUndo = () => { try { return JSON.parse(localStorage.getItem(undoKey) || "null"); } catch { return null; } };
   // Before a new restore: there is one way back only, and which one is given up.
@@ -499,9 +499,9 @@
     const names = undoReach().flatMap(([, list]) => list), at = saved.at ? `${e(deliveryModel.whenOf(saved))} ` : "";
     return `<p class="d-help">復原點只有一個，這次還原會換掉它：之後「復原上次還原」只能取消這一次，不能再取消 ${at}那次還原${names.length ? `（${names.map(name => `「${e(name)}」`).join("、")}）` : ""}。</p>`;
   }
-  // The one form that takes a restore back, from 案件與備份 and from the message right after it.
+  // The one form that takes a restore back, from 設定 and from the message right after it.
   const undoForm = () => display("復原上次還原", "案件會回到上次還原之前的狀態；還原之後在這些案件做的編輯也會被復原。", namedCases(undoReach())
-    + (savedUndo()?.unreadable ? `<p class="d-help">上次還原之前的資料讀不出來，所以沒有舊案件可以放回。${keptRaws().length ? "讀不出來的原始資料另存在這台裝置，不會刪除，可以在「案件與備份」下載。" : "另存的原始資料已經刪除。"}</p>` : "")
+    + (savedUndo()?.unreadable ? `<p class="d-help">上次還原之前的資料讀不出來，所以沒有舊案件可以放回。${keptRaws().length ? "讀不出來的原始資料另存在這台裝置，不會刪除，可以在「設定」下載。" : "另存的原始資料已經刪除。"}</p>` : "")
     + `<p class="d-help">需要保留目前編輯時，先匯出一份完整備份。</p>`, "回到還原前", () => { undoImport(); showToast("已復原上次還原"); });
   const namedCases = groups => groups.filter(([, names]) => names.length).map(([label, names]) => `<div class="w-named-cases"><strong>${label}</strong><ul class="w-import-list">${names.map(name => `<li>${e(name)}</li>`).join("")}</ul></div>`).join("");
   function undoImport() {
@@ -528,7 +528,7 @@
       // On the record of that restore, as every 復原. One from before restores were written down gets its record now; who did it is not known.
       let entry = current.deletionLog.find(item => item.id === saved.restoreId);
       if (!entry) { const at = new Date(saved.at || Date.now()); current.deletionLog.push(entry = restoreRecord({ actor: "", via: "", at: at.toISOString(), date: localISODate(at) }, "還原當時沒有留下紀錄")); current.deletionLog.sort((a, b) => b.at.localeCompare(a.at)); }
-      entry.undone = { actor: appSettings.me(), at: new Date().toISOString(), via: "案件與備份", detail: [named("拿掉案件：", wentOut), named("回到還原前的內容：", wentBack), files && `拿掉 ${files} 份文件`].filter(Boolean).join("；") || "沒有拿掉案件" };
+      entry.undone = { actor: appSettings.me(), at: new Date().toISOString(), via: "設定", detail: [named("拿掉案件：", wentOut), named("回到還原前的內容：", wentBack), files && `拿掉 ${files} 份文件`].filter(Boolean).join("；") || "沒有拿掉案件" };
       install(current); persist(); localStorage.removeItem(undoKey);
       if (saved.held) localStorage.removeItem(deliveryModel.subtaskHoldKey), saved.held.length && localStorage.setItem(deliveryModel.subtaskHoldKey, JSON.stringify(saved.held)); // back from before the merge
     } catch (error) { rollback(before); refreshProjectDataSurface(); throw error; }
@@ -559,13 +559,13 @@
     dialog.classList.toggle("is-wide", wide);
     dialog.innerHTML = `<form><header><div><h2 id="w-title">${title}</h2></div><button type="button" data-w-close aria-label="關閉">×</button></header><p class="d-help">${intro}</p><div class="d-form-fields">${content}</div><p class="d-form-error" role="alert"></p>${submit ? `<footer><button type="button" data-w-close>取消</button><button type="submit" class="primary-action${danger ? " is-danger" : ""}">${submit}</button></footer>` : ""}</form>`;
     if (!dialog.open) dialog.showModal();
-    const firstField = dialog.querySelector("input:not([data-project-search], [data-my-name]), textarea, select");
+    const firstField = dialog.querySelector("input:not([data-project-search]), textarea, select");
     if (firstField) firstField.focus();
     else { const heading = dialog.querySelector("h2"); heading.setAttribute("tabindex", "-1"); heading.focus(); }
   }
   dialog.addEventListener("click", event => { if (event.target.closest("[data-w-close]")) leaveDialog(dialog); });
   dialog.addEventListener("cancel", event => { if (busy) event.preventDefault(); });
-  dialog.addEventListener("close", () => { if (previousFocus?.isConnected) previousFocus.focus(); });
+  dialog.addEventListener("close", () => { if (dialog.open) return; if (previousFocus?.isConnected) previousFocus.focus(); else if (uiState.surface === "settings" && !topDialog()) settingsView.querySelector("h1").focus({ preventScroll: true }); });
   dialog.addEventListener("submit", async event => {
     event.preventDefault(); if (!handler || busy) return;
     const values = new FormData(event.target); busy = true;
@@ -585,20 +585,20 @@
   }
   const rawName = ({ at }) => at ? `${e(deliveryModel.whenOf({ at: new Date(at).toISOString() }))} 另存` : "另存的一份";
   const sizeText = length => length < 1024 ? `${length} 字` : `約 ${Math.round(length / 1024).toLocaleString()} 千字`;
-  // In 案件與備份 for as long as there is any: every original that could not be read, to be fetched.
+  // In 設定 for as long as there is any: every original that could not be read, to be fetched.
   function rawSection() {
     const kept = keptRaws(); if (!kept.length && !workspaceUnreadable) return "";
     // Nothing can be stored while today's data is unreadable, the record of a deletion neither: no deleting then.
-    const line = (text, extra = "") => `<div class="d-actions"><span>${text}</span>${button("下載原始資料", "download-raw", extra)}${extra && !workspaceUnreadable ? button("刪除", "delete-raw", `${extra} aria-label="刪除：${text}"`) : ""}</div>`;
-    return `<section class="w-backup"><h3>讀不出來的原始資料</h3><p class="d-help">原始資料還在這台裝置，不會自動刪除。下載後可以保存，或另行處理${kept.length && !workspaceUnreadable ? "；確定不需要了，可以逐份刪除" : ""}。</p>${workspaceUnreadable ? line("目前的資料") : ""}${kept.map(raw => line(rawName(raw), `data-raw="${e(raw.key)}"`)).join("")}</section>`;
+    const line = (text, extra = "") => `<div class="set-row"><p>${text}</p><div class="d-actions">${button("下載原始資料", "download-raw", extra)}${extra && !workspaceUnreadable ? button("刪除", "delete-raw", `${extra} aria-label="刪除：${text}"`) : ""}</div></div>`;
+    return `<div class="set-raw"><h3>讀不出來的原始資料</h3><p class="d-help">原始資料還在這台裝置，不會自動刪除。下載後可以保存，或另行處理${kept.length && !workspaceUnreadable ? "；確定不需要了，可以逐份刪除" : ""}。</p>${workspaceUnreadable ? line("目前的資料") : ""}${kept.map(raw => line(rawName(raw), `data-raw="${e(raw.key)}"`)).join("")}</div>`;
   }
   let managerTab = "active";
   function manager() {
     const archived = managerTab === "archived";
     const samplePage = location.protocol === "file:" && !location.pathname.includes("/dist/") ? "./dist/examples.html" : "./examples.html";
     const projects = topologyProjects.filter(project => (workspaceData[project.id].lifecycle === "archived") === archived);
-    display("案件與備份", "",
-      `<div class="w-manager-tools">${button("＋ 建立案件", "new-project")}${window.exampleWorkspace ? '<a class="d-action" href="./index.html">回我的工作區</a>' : '<a class="d-action" href="'+samplePage+'" target="_blank" rel="noopener">開啟範例案件 ↗</a>'}${button(`目前案件 ${getPortfolioProjects().length}`, "active", `aria-pressed="${!archived}"`)}${button(`已封存 ${topologyProjects.length - getPortfolioProjects().length}`, "archived", `aria-pressed="${archived}"`)}</div>${projects.length ? `<label>搜尋案件<input type="search" data-project-search placeholder="案件名稱或交付目標" autocomplete="off"></label>` : ""}<div class="w-project-list">${projects.map(project => `<div class="w-project-row" data-search="${e(`${project.name} ${workspaceData[project.id].goal.title || ""}`.toLowerCase())}"><button type="button" class="d-work-link" data-workspace-action="open-project" data-project="${e(project.id)}"><strong>${e(project.name)}</strong><small>${e(workspaceData[project.id].goal.title || project.name)} · ${e(getProjectSnapshot(project).state)}</small></button>${button(archived ? "還原" : "管理", archived ? "restore-project" : "manage-project", `data-project="${e(project.id)}"`)}${archived ? button("管理", "manage-project", `data-project="${e(project.id)}"`) : ""}</div>`).join("") || `<p class="d-help">${archived ? "沒有已封存的案件。" : "沒有進行中的案件。可以建立案件，或到「已封存」還原。"}</p>`}<p class="d-help" data-project-search-empty hidden>找不到符合的案件。換個較短的字試試。</p></div>${deletionList()}<label class="w-my-name">我的名字<input data-my-name type="text" maxlength="40" autocomplete="name" placeholder="沒填時寫「我」" value="${e(appSettings.get("person").displayName)}"><small>寫在之後的每一筆紀錄上，說明是誰做的。</small></label><p><a class="d-action" href="./glossary.html" target="_blank" rel="noopener">任務用語辭典 ↗</a></p><section class="w-backup"><h3>完整備份</h3><p class="d-help">備份包含案件、文件庫、各版原檔和文件履歷。外部連結只備份網址。</p><div class="d-actions">${button("匯出完整備份", "export")}${button("從備份匯入", "import")}${localStorage.getItem(undoKey) ? button("復原上次還原", "undo-import") : ""}${localStorage.getItem(deliveryModel.subtaskBackupKey) ? button("還原到子任務整併前", "restore-subtasks") : ""}</div><p class="d-help">資料存放在目前裝置的這個瀏覽器。清除瀏覽器資料前，請先匯出備份。</p></section>${rawSection()}`, "", null, { wide: true });
+    display("管理案件", "",
+      `<div class="w-manager-tools">${button("＋ 建立案件", "new-project")}${window.exampleWorkspace ? '<a class="d-action" href="./index.html">回我的工作區</a>' : '<a class="d-action" href="'+samplePage+'" target="_blank" rel="noopener">開啟範例案件 ↗</a>'}${button(`目前案件 ${getPortfolioProjects().length}`, "active", `aria-pressed="${!archived}"`)}${button(`已封存 ${topologyProjects.length - getPortfolioProjects().length}`, "archived", `aria-pressed="${archived}"`)}</div>${projects.length ? `<label>搜尋案件<input type="search" data-project-search placeholder="案件名稱或交付目標" autocomplete="off"></label>` : ""}<div class="w-project-list">${projects.map(project => `<div class="w-project-row" data-search="${e(`${project.name} ${workspaceData[project.id].goal.title || ""}`.toLowerCase())}"><button type="button" class="d-work-link" data-workspace-action="open-project" data-project="${e(project.id)}"><strong>${e(project.name)}</strong><small>${e(workspaceData[project.id].goal.title || project.name)} · ${e(getProjectSnapshot(project).state)}</small></button>${button(archived ? "還原" : "管理", archived ? "restore-project" : "manage-project", `data-project="${e(project.id)}"`)}${archived ? button("管理", "manage-project", `data-project="${e(project.id)}"`) : ""}</div>`).join("") || `<p class="d-help">${archived ? "沒有已封存的案件。" : "沒有進行中的案件。可以建立案件，或到「已封存」還原。"}</p>`}<p class="d-help" data-project-search-empty hidden>找不到符合的案件。換個較短的字試試。</p></div><p class="d-help w-elsewhere">備份、還原與刪除紀錄在 ${button("設定", "settings")}</p>`, "", null, { wide: true });
   }
   // The end of the top bar, opened: where the data is and, when something is wrong, the ways out.
   function storageDialog() {
@@ -617,16 +617,46 @@
     rows.forEach(row => { row.hidden = !row.dataset.search.includes(term); });
     dialog.querySelector("[data-project-search-empty]").hidden = !term || rows.some(row => !row.hidden);
   });
-  // 我的名字 is stored by itself, as soon as it is typed; it is not part of any form.
-  dialog.addEventListener("change", event => {
-    if (!event.target.matches("[data-my-name]")) return;
-    const displayName = event.target.value = event.target.value.trim();
-    showToast(!appSettings.set("person", { displayName }) ? "名字沒有儲存，儲存空間可能滿了。紀錄仍照原本的名字寫。" : displayName ? `之後的紀錄會寫「${displayName}」` : "之後的紀錄會寫「我」");
+  // ---- 設定. Every choice holds at once and is stored by itself; there is no button to save. The deeds of 資料 ask first, each in the form it always had.
+  const choice = (name, label, options, chosen, help) => `<div class="set-row"><div><h3 id="set-${name}">${label}</h3><p class="d-help">${help}</p></div><div class="set-choice" role="radiogroup" aria-labelledby="set-${name}">${options.map(([value, text]) => `<label><input type="radio" name="${name}" value="${value}"${value === chosen ? " checked" : ""}><span>${text}</span></label>`).join("")}</div></div>`;
+  const deed = (title, help, actions) => `<div class="set-row"><div><h3>${title}</h3><p class="d-help">${help}</p></div><div class="d-actions">${actions}</div></div>`;
+  const group = (id, title, content) => `<section data-settings="${id}" aria-labelledby="settings-${id}"><h2 id="settings-${id}">${title}</h2><div class="set-body">${content}</div></section>`;
+  // The files are asked for by version (?v=): the one this page was really loaded with.
+  const appVersion = new URL(document.querySelector('script[src*="settings.js"]').src).searchParams.get("v") || "未標示";
+  window.renderSettings = function() {
+    const active = settingsView.contains(document.activeElement) ? document.activeElement : null, typed = active?.matches("[data-my-name]") ? active.value : null;
+    const again = active && (active.matches("h1") ? "h1" : active.matches("[data-my-name]") ? "[data-my-name]" : active.dataset.raw ? `[data-workspace-action="${active.dataset.workspaceAction}"][data-raw="${CSS.escape(active.dataset.raw)}"]` : active.dataset.workspaceAction ? `[data-workspace-action="${active.dataset.workspaceAction}"]` : active.name ? `input[name="${active.name}"]:checked` : "");
+    const nameOf = item => item.querySelector("summary").textContent.split(" · ")[0], opened = [...settingsView.querySelectorAll("details[open]")].map(nameOf);
+    const { theme, displayName } = appSettings.get("person"), { textSize } = appSettings.get("device");
+    settingsView.innerHTML = `<header class="settings-head"><button class="project-back" type="button" data-action="leave-settings" aria-label="返回上一頁">${backIcon}</button><h1 id="settings-title" tabindex="-1">設定</h1></header>`
+      + group("look", "外觀", choice("theme", "主題", [["dark", "深色"], ["light", "淺色"], ["system", "跟隨系統"]], theme, "「跟隨系統」會照這台裝置的深色或淺色設定，裝置切換時跟著換。")
+        + choice("textSize", "文字大小", [["standard", "標準"], ["large", "大"]], textSize, "只影響這台裝置。"))
+      + group("name", "我的名字", `<div class="set-row"><label class="set-name" for="set-my-name"><h3>名字</h3><span class="d-help">寫在之後的每一筆紀錄上，說明是誰做的。沒填時寫「我」；已經寫下的紀錄不會改。</span></label><span class="w-field"><input id="set-my-name" data-my-name type="text" maxlength="40" autocomplete="name" placeholder="我" value="${e(displayName)}"></span></div>`)
+      + group("data", "資料", deed("備份", "包含案件、文件庫、各版原檔和文件履歷；外部連結只備份網址。不含這一頁的外觀和名字。", button("匯出完整備份", "export"))
+        + deed("還原", "選了備份檔，會先列出裡面的案件，確認後才還原。", button("從備份匯入", "import") + (localStorage.getItem(undoKey) ? button("復原上次還原", "undo-import") : ""))
+        + (localStorage.getItem(deliveryModel.subtaskBackupKey) ? deed("子任務整併前", "整併子任務之前留下的一份。會先列出哪些案件會變動。", button("還原到子任務整併前", "restore-subtasks")) : "")
+        + deletionList() + rawSection())
+      + group("sync", "同步狀態", `<div class="set-row"><div><h3>僅存本機</h3><p class="d-help">資料只存在這台裝置的這個瀏覽器。跨裝置同步尚未提供：要在另一台裝置使用，請匯出完整備份，再到那台裝置匯入。清除瀏覽器資料前，也請先匯出。</p></div></div>`)
+      + group("about", "關於", `<div class="set-row"><div><h3>版本</h3><p class="d-help set-version">${e(appVersion)}</p></div></div>` + deed("用語辭典", "畫面上的用詞是什麼意思，以及舊名稱。", '<a class="d-action" href="./glossary.html" target="_blank" rel="noopener">開啟用語辭典 ↗</a>'));
+    for (const item of settingsView.querySelectorAll("details")) item.open = opened.includes(nameOf(item));
+    if (typed !== null) settingsView.querySelector("[data-my-name]").value = typed;
+    if (again) (settingsView.querySelector(again) || settingsView.querySelector("h1")).focus({ preventScroll: true });
+  };
+  settingsView.addEventListener("change", event => {
+    const field = event.target;
+    if (field.matches("[data-my-name]")) {
+      const displayName = field.value = field.value.trim();
+      return showToast(!appSettings.set("person", { displayName }) ? "名字沒有儲存，儲存空間可能滿了。紀錄仍照原本的名字寫。" : displayName ? `之後的紀錄會寫「${displayName}」` : "之後的紀錄會寫「我」");
+    }
+    const who = { theme: "person", textSize: "device" }[field.name]; if (!who || appSettings.set(who, { [field.name]: field.value })) return;
+    settingsView.querySelector(`input[name="${field.name}"][value="${appSettings.get(who)[field.name]}"]`).checked = true;
+    showToast(`${field.name === "theme" ? "主題" : "文字大小"}沒有儲存，儲存空間可能滿了，所以維持原來的。請清出空間後再選一次。`);
   });
-  dialog.addEventListener("keydown", event => { if (event.key === "Enter" && !event.isComposing && event.target.matches("[data-my-name]")) { event.preventDefault(); event.target.blur(); } });
+  settingsView.addEventListener("keydown", event => { if (event.key === "Enter" && !event.isComposing && event.target.matches("[data-my-name]")) event.target.blur(); });
+  addEventListener("storage", () => { if (uiState.surface === "settings") renderSettings(); }); // changed in another tab
   function manageProject(id) {
     const project = getProject(id), data = workspaceData[id]; if (!project || !data) return;
-    display("管理案件", "修改案件名稱，或調整封存狀態。",
+    display(`管理「${e(project.name)}」`, "修改案件名稱，或調整封存狀態。",
       field("案件名稱", "name", project.name, "text", true) + `<div class="w-lifecycle"><p class="d-help">${data.lifecycle === "archived" ? "此案件已封存，還原後會回到封存前的狀態。" : "封存後，案件會自日常清單移至封存區。"}</p>${button(data.lifecycle === "archived" ? "還原案件" : "封存案件", data.lifecycle === "archived" ? "restore-project" : "archive-project", `data-project="${e(id)}"`)}</div>${data.lifecycle === "archived" ? `<div class="w-lifecycle w-danger"><p class="d-help">不再需要這個案件時，可以永久刪除。刪除後無法復原，請先匯出備份。</p>${button("永久刪除…", "delete-project", `data-project="${e(id)}"`).replace('class="d-action"', 'class="d-action is-danger"')}</div>` : ""}`, "儲存名稱", values => {
         const previous = renameProject(id, value(values, "name"));
         showToast("案件名稱已更新", { label: "復原改名", run: () => { renameProject(id, previous); showToast("已復原案件名稱"); } });
@@ -639,7 +669,7 @@
       const matched = prepared.projects.map(existingFor), conflicts = matched.filter(Boolean).length;
       const names = prepared.projects.filter((project, index) => matched[index]).map(project => `「${e(project.name)}」`).join("、");
       display("還原備份", `已檢查 ${prepared.projects.length} 個案件與 ${prepared.records.length} 個文件版本。${conflicts ? `其中 ${names} 已存在（先前已匯入或本來就有），請選擇要覆蓋，還是另存為副本。` : ""}`,
-        `<ul class="w-import-list">${prepared.projects.map((project, index) => `<li>${e(project.name)} · ${prepared.workspaceData[project.id].tasks.length} 項任務${matched[index] ? "（已存在）" : ""}</li>`).join("")}</ul>` + (conflicts ? `<label>已存在的案件如何處理<select name="mode"><option value="replace">覆蓋：用備份取代目前的內容（之後可復原）</option><option value="copy">另存：新增一份副本，保留目前案件</option></select></label>` : `<input type="hidden" name="mode" value="copy">`) + `<p class="d-help">未出現在備份中的案件會保留。還原原案件也會還原共用文件的目前版本，所有引用案件都會看到變更；既有的額外版本與履歷保留。${workspaceUnreadable ? "目前讀不出來的原始資料會先另存在這台裝置，不會刪除，之後可以在「案件與備份」下載。" : "還原前會保存整個工作區的復原點。"}</p>${replacesUndo()}`, "確認還原", async values => {
+        `<ul class="w-import-list">${prepared.projects.map((project, index) => `<li>${e(project.name)} · ${prepared.workspaceData[project.id].tasks.length} 項任務${matched[index] ? "（已存在）" : ""}</li>`).join("")}</ul>` + (conflicts ? `<label>已存在的案件如何處理<select name="mode"><option value="replace">覆蓋：用備份取代目前的內容（之後可復原）</option><option value="copy">另存：新增一份副本，保留目前案件</option></select></label>` : `<input type="hidden" name="mode" value="copy">`) + `<p class="d-help">未出現在備份中的案件會保留。還原原案件也會還原共用文件的目前版本，所有引用案件都會看到變更；既有的額外版本與履歷保留。${workspaceUnreadable ? "目前讀不出來的原始資料會先另存在這台裝置，不會刪除，之後可以在「設定」下載。" : "還原前會保存整個工作區的復原點。"}</p>${replacesUndo()}`, "確認還原", async values => {
           const ids = await applyImport(prepared, value(values, "mode"));
           openProjectRoom(ids[0], "overview"); showToast(`已還原 ${ids.length} 個案件與文件`, { label: "復原", run: undoForm });
         });
@@ -650,6 +680,7 @@
     const action = control.dataset.workspaceAction, id = control.dataset.project || uiState.projectId;
     try {
       if (action === "manager") return manager();
+      if (action === "settings") { dialog.close(); return openSettings(); }
       if (action === "storage") return storageDialog();
       if (action === "retry-save") { dialog.close(); return trySavingAgain(); }
       if (action === "reload") return location.reload();
@@ -660,7 +691,7 @@
       if (action === "archive-project") {
         archiveProject(id); dialog.close(); uiState.focusProjectId = null;
         history.replaceState({ surface: "portfolio" }, "", "#view=map"); showPortfolioSurface();
-        return showToast(`已封存「${getProject(id)?.name || "案件"}」，資料保留在「案件與備份」`, { label: "復原", run: () => { restoreProject(id); refreshProjectDataSurface(); showToast("已還原案件，回到封存前的狀態"); } });
+        return showToast(`已封存「${getProject(id)?.name || "案件"}」，資料保留在「管理案件」`, { label: "復原", run: () => { restoreProject(id); refreshProjectDataSurface(); showToast("已還原案件，回到封存前的狀態"); } });
       }
       if (action === "delete-project") {
         const project = getProject(id), data = workspaceData[id]; if (!project || data?.lifecycle !== "archived") throw new Error("請先封存案件，封存後才能永久刪除");
@@ -684,12 +715,12 @@
         return showToast("已下載讀不出來的原始資料（原始內容仍保留在這台裝置）");
       }
       if (action === "delete-raw") {
-        const kept = keptRaws().find(item => item.key === control.dataset.raw); if (!kept) return manager();
+        const kept = keptRaws().find(item => item.key === control.dataset.raw); if (!kept) return refreshProjectDataSurface();
         const day = kept.at ? new Date(kept.at) : null, size = sizeText((localStorage.getItem(kept.key) || "").length);
         const which = `${day ? `${localISODate(day)} ${String(day.getHours()).padStart(2, "0")}:${String(day.getMinutes()).padStart(2, "0")} 另存` : "另存的一份"}（${size}）`;
         return display("刪除原始資料", `將刪除 ${e(which)}的那一份讀不出來的原始資料。刪除後無法復原；目前的案件和其他份不受影響。`,
           `<p class="d-help">還沒有保存的話，先下載一份。會留下紀錄：誰、何時、刪了哪一份，不留內容。</p><div class="d-actions">${button("下載原始資料", "download-raw", `data-raw="${e(kept.key)}"`)}</div>`, "刪除", () => {
-            deleteRaw(kept.key, which); showToast(`已刪除 ${which}的原始資料`);
+            deleteRaw(kept.key, which); refreshProjectDataSurface(); showToast(`已刪除 ${which}的原始資料`);
           }, { danger: true });
       }
       if (action === "undo-import") return undoForm();
@@ -697,7 +728,7 @@
         const plan = deliveryModel.beforeSubtaskMigration();
         return display("還原到子任務整併前", workspaceUnreadable ? "目前的資料讀不出來，無法列出整併之後新增的案件。還原前會把讀不出來的原始資料另存在這台裝置，不會刪除。" : `只有整併前就有的案件會回到當時的內容${plan.at ? `（${e(deliveryModel.whenOf(plan))}）` : ""}；之後新增的案件和文件都會保留。`,
           namedCases([["回到整併前的內容，之後在這些案件做的修改會拿掉", plan.back], [workspaceUnreadable ? "會放回的案件" : "會放回已刪除的案件", plan.returned], ["之後新增，不會變動", plan.stay]])
-          + (workspaceUnreadable ? "" : `<p class="d-help">還原後可以在「案件與備份」按「復原上次還原」回到現在${localStorage.getItem(undoKey) ? "；更早那次還原就不能再復原" : ""}。</p>`) + `<p class="d-help">小事項會維持原樣，不會再自動整併；要改成子任務時，在案件頁按「整併為子任務」。</p>`, "還原並重新載入", () => { deliveryModel.restoreBeforeSubtaskMigration(); }, { danger: true });
+          + (workspaceUnreadable ? "" : `<p class="d-help">還原後可以在「設定」按「復原上次還原」回到現在${localStorage.getItem(undoKey) ? "；更早那次還原就不能再復原" : ""}。</p>`) + `<p class="d-help">小事項會維持原樣，不會再自動整併；要改成子任務時，在案件頁按「整併為子任務」。</p>`, "還原並重新載入", () => { deliveryModel.restoreBeforeSubtaskMigration(); }, { danger: true });
       }
       if (action === "open-file" || action === "download-file") return await accessFile(control.dataset.file, control.dataset.version, action === "download-file", control);
       if (action === "upload-task") return chooseEvidenceFiles("task", control.dataset.work);
@@ -744,7 +775,7 @@
     const data = workspaceData[uiState.projectId]; if (!data) return;
     projectRoom.classList.toggle("d-frozen", data.lifecycle === "archived");
     const heading = projectRoomHeader.querySelector(".project-heading-copy");
-    if (!projectRoom.classList.contains("reading-work")) heading?.insertAdjacentHTML("beforeend", `<div class="w-project-tools">${button("管理案件", "manage-project")}${uiState.projectTab === "overview" && !data.tasks.length && data.lifecycle === "active" ? '<button type="button" class="d-action" data-delivery-action="goal">設定目標</button>' : ""}</div>`);
+    if (!projectRoom.classList.contains("reading-work")) heading?.insertAdjacentHTML("beforeend", `<div class="w-project-tools">${button("管理這個案件", "manage-project")}${uiState.projectTab === "overview" && !data.tasks.length && data.lifecycle === "active" ? '<button type="button" class="d-action" data-delivery-action="goal">設定目標</button>' : ""}</div>`);
     const archived = data.lifecycle === "archived";
     readOnlyLine.hidden = !archived;
     const work = data.tasks.find(task => task.id === uiState.focusRecordId);
@@ -792,11 +823,11 @@
     if (nothing) { topologyLayout = { width: 800, height: 380, projectY: new Map() }; mapStage.style.width = "800px"; mapStage.style.height = "380px"; mapStage.innerHTML = ""; }
   };
   const controls = document.createElement("div"); controls.className = "w-overview-actions";
-  controls.innerHTML = `${button("案件與備份", "manager")}`;
+  controls.innerHTML = `${button("管理案件", "manager")}`;
   workspaceHeading.querySelector("div")?.append(controls);
   if (window.exampleWorkspace) document.querySelector(".sample-flag").textContent = "範例工作區"; else document.querySelector(".sample-flag").remove(); // that the data is on this device only is said at the other end of the bar
   const brand = document.querySelector(".identity strong");
-  brand.outerHTML = `<button type="button" class="w-brand" data-workspace-action="manager" aria-label="個人工作台：案件與備份">個人工作台 <i class="fold-mark is-down" aria-hidden="true"></i></button>`;
+  brand.outerHTML = `<button type="button" class="w-brand" data-action="brand-menu" aria-haspopup="menu" aria-expanded="false" aria-label="個人工作台：設定、管理案件、用語辭典">個人工作台 <i class="fold-mark is-down" aria-hidden="true"></i></button>`;
   if (workspaceLoadError) {
     showSaveState(workspaceUnreadable ? "unreadable" : "failed");
     const notice = document.createElement("div"); notice.className = "w-load-error"; notice.setAttribute("role", "alert");

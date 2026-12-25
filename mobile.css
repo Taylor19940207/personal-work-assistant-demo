@@ -6,7 +6,7 @@
 .m-menu-body { display: grid; }
 .m-menu-body > button { text-align: left; }
 .m-menu-body > button:is(:hover, :active) { background: var(--hover); }
-.m-menu-body > a { margin: 0; padding: 0 var(--s-4); min-height: 48px; font-size: var(--fs-row); }
+.m-menu .m-menu-body > a.d-action { justify-content: flex-start; margin: 0; padding: 0 var(--s-4); min-height: 48px; font-size: var(--fs-row); }
 .m-menu header > button { margin-right: calc(var(--s-4) * -1); font-size: var(--fs-label); color: var(--accent); }
 .m-menu-body strong, .m-menu-body small { display: block; font-weight: var(--fw-text); }
 .m-menu-body small { color: var(--text-2); font-size: var(--fs-note); line-height: var(--lh-row); }

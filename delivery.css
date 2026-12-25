@@ -510,7 +510,7 @@ dialog form > .d-help:empty, .d-form-fields:empty { display: none; }
 .d-tree-row > .d-row-more { color: var(--text-2); font-size: var(--fs-section); line-height: 1; }
 .d-tree-row > .d-row-more.d-row-more.d-row-more[aria-expanded="true"] { background: var(--hover); color: var(--text-1); }
 .d-row-pop { position: fixed; z-index: 50; width: 220px; max-width: calc(100vw - 16px); padding: var(--s-2) 0; overflow-y: auto; border: 1px solid var(--edge); border-radius: var(--radius); background: var(--float); }
-.d-row-item { display: flex; align-items: center; justify-content: space-between; gap: var(--s-4); width: 100%; min-height: 36px; padding: 0 var(--s-4); border: 0; background: transparent; color: var(--text-1); font-size: var(--fs-label); text-align: left; cursor: pointer; }
+.d-row-item { text-decoration: none; display: flex; align-items: center; justify-content: space-between; gap: var(--s-4); width: 100%; min-height: 36px; padding: 0 var(--s-4); border: 0; background: transparent; color: var(--text-1); font-size: var(--fs-label); text-align: left; cursor: pointer; }
 .d-row-item small { color: var(--text-2); font-size: var(--fs-min); }
 .d-row-item:is(:hover, :focus) { background: var(--hover); }
 .d-row-item:focus-visible { outline-offset: -2px; }

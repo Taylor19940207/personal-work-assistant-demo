@@ -28,10 +28,10 @@
   menu.addEventListener('click', event => { if (event.target.closest('button')) menu.close(); }, true);
   const item = (title, attr, description = '') => `<button type="button" ${attr}><strong>${title}</strong>${description ? `<small>${description}</small>` : ''}</button>`;
   function sync() {
-    const mobile = compact.matches, project = uiState.surface === 'project', mode = presentation();
+    const mobile = compact.matches, project = uiState.surface === 'project', settings = uiState.surface === 'settings', mode = presentation();
     document.documentElement.classList.toggle('m-layout', mobile);
-    appFrame.classList.toggle('m-canvas', mobile && !project && mode === 'canvas');
-    appFrame.classList.toggle('m-project', mobile && project);
+    appFrame.classList.toggle('m-canvas', mobile && !project && !settings && mode === 'canvas');
+    appFrame.classList.toggle('m-project', mobile && (project || settings)); // one level down: the way back instead of the tabs
     const back = bar.querySelector(".m-back");
     const current = project && uiState.projectTab === "board" && workspaceData[uiState.projectId]?.tasks.find(task => task.id === uiState.focusRecordId);
     if (current) {
@@ -43,7 +43,7 @@
       back.setAttribute("aria-label", history.state?.fromWork?.timelineOrigin ? "回時間軸" : history.state?.fromWork?.listOrigin ? projectRoomHeader.querySelector(".project-back")?.title || "回到清單項目" : parent ? "返回「" + parent.title + "」" : "返回案件任務");
     } else {
       delete back.dataset.deliveryAction; delete back.dataset.work; back.removeAttribute("aria-label");
-      back.dataset.action = "leave-project"; back.innerHTML = backIcon + " 全局";
+      back.dataset.action = settings ? "leave-settings" : "leave-project"; back.innerHTML = backIcon + (settings ? " 返回" : " 全局");
     }
     const select = bar.querySelector('select');
     const selected = uiState.focusProjectId || '';
@@ -130,8 +130,9 @@
     }
     const action = event.target.closest('[data-m-action]')?.dataset.mAction;
     if (action === 'menu') showMenu('工具與管理',
-      item('案件與備份', 'data-workspace-action="manager"', '管理案件、封存、匯出與還原') +
-      item('操作說明', 'data-m-action="help"') + '<a class="d-action" href="./glossary.html" target="_blank" rel="noopener">任務用語辭典 ↗</a>');
+      item('設定', 'data-workspace-action="settings"', '外觀、我的名字、備份與還原') +
+      item('管理案件', 'data-workspace-action="manager"', '建立、封存、還原、刪除') +
+      item('操作說明', 'data-m-action="help"') + '<a class="d-action" href="./glossary.html" target="_blank" rel="noopener">用語辭典 ↗</a>');
     if (action === 'help') {
       controls.querySelector('details').open = false;
       showMenu('操作說明', '<p>展開案件可查看任務狀態，點任務名稱開啟任務。</p><p>拓樸圖可單指拖曳、雙指縮放。點名稱先看摘要，再開啟任務或選「⋯」；點＋展開子任務。</p><p class="map-legend"><span data-tier="urgent"><i class="map-glyph"></i>緊急：逾期、問題</span> <span data-tier="attention"><i class="map-glyph"></i>要處理：今天、核對、補件</span> <span data-tier="waiting"><i class="map-glyph"></i>等對方</span> <span data-tier="normal"><i class="map-glyph"></i>正常</span></p><p>「顯示全圖」會將全部案件縮放至畫面內。</p><p>時間軸依日期顯示各案件的進度。</p>');

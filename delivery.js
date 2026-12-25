@@ -324,6 +324,7 @@
   // The page one is on, in the words of its tab.
   function place() {
     if (/^今日/.test(openPanelName())) return "今日面板";
+    if (uiState.surface === "settings") return "設定";
     if (uiState.surface === "project") return uiState.projectTab === "board" ? workspaceData[uiState.projectId]?.tasks.some(item => item.id === uiState.focusRecordId) ? "任務頁" : "任務板" : uiState.projectTab === "timeline" ? "時間軸" : "案件頁";
     return { mine: "我的任務", cases: "案件列表", tree: "案件列表", canvas: "拓樸圖", map: "拓樸圖", list: "時間軸" }[window.mobileWorkspace?.presentation() || uiState.view] || "";
   }
@@ -1274,7 +1275,7 @@
     rowPop.style.maxHeight = "none";
     const up = rowPop.offsetHeight > below && above > below;
     rowPop.style.maxHeight = `${Math.max(120, up ? above : below)}px`;
-    rowPop.style.left = `${Math.max(edge, Math.min(box.right / scale, width - edge) - rowPop.offsetWidth)}px`;
+    rowPop.style.left = `${rowMenu.fromLeft ? box.left / scale : Math.max(edge, Math.min(box.right / scale, width - edge) - rowPop.offsetWidth)}px`;
     rowPop.style.top = `${up ? top - rowPop.offsetHeight - 4 : bottom + 4}px`;
   }
   function followRowMenu(event) {
@@ -1590,6 +1591,7 @@
     if (request.items) {
       if (request.rounds.some(round => round.state === "waiting") || lists.stats(data,request) < request.items.length) return true;
       if (!request.person) return false;
+      if (lists.hasNewer(data,request)) return true;
     }
     return !closedRequest(request);
   }
@@ -1810,7 +1812,7 @@
     });
     if (!waiting.length) return [brief];
     // All of it is sent (`waiting`): then there is nothing for me to send, also when what was sent was written down by an older version and compares as different.
-    return lists.nextItem(data, req) || req.state !== "waiting" && lists.hasUnsent(data, req) ? [brief, ...waiting] : waiting;
+    return lists.nextItem(data, req) || req.state !== "waiting" && lists.hasUnsent(data, req) || lists.hasNewer(data, req) ? [brief, ...waiting] : waiting;
   }
 
   // The date half of a home row's label (see rowLabel): how urgent its date is.
@@ -2417,16 +2419,19 @@
       { label: "新增行程", attrs: `data-delivery-action="appointment" data-work="${e(work)}"` }, { label: "記錄問題", attrs: 'data-m-action="issue"' }, { ...newCase, last: true }]
       : [live && { label: "新增任務", attrs: 'data-delivery-action="create-anywhere"' }, newCase, live && { label: "新增紀錄", hint: "先選案件", attrs: 'data-action="new-event"' }].filter(Boolean);
   }
-  function openAddMenu(trigger) {
+  // The top bar's own two menus, 新增 and 個人工作台.
+  function openBarMenu(trigger, name, items, fromLeft = false) {
     const again = rowMenu?.trigger === trigger;
     closeRowMenu(again); if (again) return;
-    rowMenu = { trigger, id: "", host: rowPop };
+    rowMenu = { trigger, id: "", host: rowPop, fromLeft };
     trigger.setAttribute("aria-expanded", "true"); trigger.setAttribute("aria-controls", "d-row-menu");
-    rowPop.innerHTML = `<div id="d-row-menu" role="menu" aria-label="新增">${addMenuItems().map(item => `${item.last ? '<div role="separator"></div>' : ""}<button type="button" role="menuitem" tabindex="-1" class="d-row-item" ${item.attrs}><span>${item.label}</span>${item.hint ? `<small>${item.hint}</small>` : ""}</button>`).join("")}</div>`;
+    rowPop.innerHTML = `<div id="d-row-menu" role="menu" aria-label="${name}">${items.map(item => `${item.last ? '<div role="separator"></div>' : ""}<${item.href ? `a href="${item.href}" target="${item.target}" rel="noopener"` : 'button type="button"'} role="menuitem" tabindex="-1" class="d-row-item" ${item.attrs || ""}><span>${item.label}</span>${item.hint ? `<small>${item.hint}</small>` : ""}</${item.href ? "a" : "button"}>`).join("")}</div>`;
     rowPop.hidden = false; placeRowMenu();
     rowPop.querySelector('[role="menuitem"]').focus({ preventScroll: true });
   }
-  document.addEventListener("click", event => { const opener = event.target.closest('[data-action="add-menu"]'); if (opener) openAddMenu(opener); });
+  document.addEventListener("click", event => { const opener = event.target.closest('[data-action="add-menu"]'); if (opener) openBarMenu(opener, "新增", addMenuItems()); });
+  document.addEventListener("click", event => { const opener = event.target.closest('[data-action="brand-menu"]'); if (opener) openBarMenu(opener, "個人工作台", [
+    { label: "設定", attrs: 'data-workspace-action="settings"' }, { label: "管理案件", attrs: 'data-workspace-action="manager"' }, { href: "./glossary.html", target: "_blank", label: "用語辭典 ↗" }], true); });
   function ensurePhase(data, task, phase) {
     const unmet = blockers(data, task, phase);
     if (unmet.length) throw new Error(`${phaseNames[phase]}前仍需完成：${unmet.map(item => data.tasks.find(work => work.id === item.workId)?.title).join("、")}。要放行請先完成它，或到這項任務的「前置條件」移除條件`);
@@ -2518,11 +2523,13 @@
   }
   // The result a task handed back, already looked at by a list elsewhere.
   const reliedOn = (data, outputId) => data.tasks.some(task => (task.requests || []).some(request => (request.items || []).some(item => item.seenOutput === outputId)));
+  // Sent on to someone in a list: then the check it went out on is not taken back either.
+  const sentOn = (data, outputId) => data.tasks.some(task => (task.requests || []).some(request => request.items && request.rounds.some(round => round.items?.some(item => item.outputId === outputId))));
   function requestStands(data, task, undo) {
     const request = task.requests.find(item => item.id === undo.id), round = undo.round && request?.rounds.find(item => item.id === undo.round.id);
     return Boolean(request && flat(requestPart(request)) === flat(undo.after) && request.rounds.length === undo.count && (!undo.round || round && roundPart(round) === undo.round.after)
       && (undo.rows || []).every(row => { const item = request.items?.find(other => other.id === row.id); return item && flat(rowPart(item)) === flat(row.after); })
-      && (!request.assignment || assignmentOf(task) === request) && !(round?.receivedDate && !undo.round.before?.receivedDate && reliedOn(data, round.id)));
+      && (!request.assignment || assignmentOf(task) === request) && !(round?.receivedDate && !undo.round.before?.receivedDate && reliedOn(data, round.id)) && !(request.assignment && round && sentOn(data, round.id)));
   }
   function requestBack(task, undo) {
     const request = task.requests.find(item => item.id === undo.id), restore = (item, saved, ...kept) => { for (const key of Object.keys(item)) if (!kept.includes(key)) delete item[key]; Object.assign(item, structuredClone(saved)); };

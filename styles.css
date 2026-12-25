@@ -511,7 +511,9 @@ dialog::backdrop { background: var(--scrim); }
 }
 .attention-row:disabled { opacity: .58; cursor: default; }
 .attention-kind { grid-row: 1 / 3; color: var(--tone, var(--text-2)); font-size: var(--fs-label); font-weight: var(--fw-strong); line-height: var(--lh-row); }
-.attention-kind span { white-space: nowrap; }
+.attention-kind.attention-kind[data-tier][data-tier]:has(> span + span) { display: inline-grid; grid-template-columns: auto minmax(0, 1fr); align-content: center; padding-block: 3px; }
+.attention-kind.attention-kind { width: 100%; }
+.attention-kind > span { min-width: 0; } .attention-kind > span + span { grid-column: 2; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; white-space: normal; overflow-wrap: anywhere; }
 .attention-more { margin-top: var(--s-6); }
 .attention-more h3 { margin: 0 0 var(--s-1); color: var(--text-2); font-size: var(--fs-label); font-weight: var(--fw-text); }
 .attention-more h3 small { color: var(--text-3); font-size: var(--fs-label); }

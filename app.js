@@ -53,7 +53,7 @@ function readDeletions(list) {
 }
 const builtInProjects = projectRegistry(); // the names of the first cases, which data from before version 6 does not hold
 let workspaceLoadError = "", workspaceUnreadable = false;
-// ---- Data that could not be read is never thrown away by itself (only 案件與備份 deletes a copy put aside, asked and on record), and it can be fetched wherever the page would otherwise just look empty (PROJECT.md 資料讀不出來).
+// ---- Data that could not be read is never thrown away by itself (only 設定 deletes a copy put aside, asked and on record), and it can be fetched wherever the page would otherwise just look empty (PROJECT.md 資料讀不出來).
 // While it is unreadable it is where it always was (or under the key of an older version); a restore puts it aside under a key of its own first.
 const unreadablePrefix = workspaceStorageKey + "-unreadable-";
 function unreadableRaw() {
@@ -409,7 +409,7 @@ window.addEventListener("storage", event => {
   if (event.key === workspaceStorageKey && readStoredRevision() !== workspaceRevision) { showTabConflict(); }
 });
 
-const initialPortfolioView = location.hash ? "map" : new URLSearchParams(location.search).get("view") === "timeline" ? "list" : "mine";
+const initialPortfolioView = location.hash === "#view=settings" ? "mine" : location.hash ? "map" : new URLSearchParams(location.search).get("view") === "timeline" ? "list" : "mine";
 const uiState = {
   scale: 0.85,
   x: 20,
@@ -418,7 +418,7 @@ const uiState = {
   preferredView: initialPortfolioView,
   mobilePreferredView: initialPortfolioView,
   mobileExpandedProjectId: null,
-  surface: "portfolio",
+  surface: "portfolio", // portfolio (the four tabs), project (a case) or settings (設定)
   projectId: null,
   projectTab: "overview",
   focusRecordId: null,
@@ -448,6 +448,7 @@ const appFrame = document.querySelector(".app-frame");
 const workspace = document.querySelector("#workspace");
 const workspaceHeading = document.querySelector(".workspace-heading");
 const projectRoom = document.querySelector("#project-room");
+const settingsView = document.querySelector("#settings-view"); // drawn by renderSettings in workspace.js
 const projectRoomHeader = document.querySelector("#project-room-header");
 const projectTabs = document.querySelector("#project-tabs");
 projectTabs.setAttribute("role", "tablist");
@@ -1170,7 +1171,7 @@ function savedMessage(message, projectId) {
   if (!project || uiState.surface === "project" && uiState.projectId === projectId) return message;
   return `${message.replace(/。$/, "")}，記在「${project.name}」。`;
 }
-const caseGoneMessage = "沒有儲存：這個案件已經不在了。你填的內容還在這裡。請先複製，再到「案件與備份」確認。";
+const caseGoneMessage = "沒有儲存：這個案件已經不在了。你填的內容還在這裡。請先複製，再到「管理案件」確認。";
 
 // Dialogs live in the browser's top layer, above any z-index, and make everything outside them unusable. So the toast is a
 // popover (top layer too) that sits inside whichever dialog is in front: seen, and its 復原 can be pressed.
@@ -1589,18 +1590,19 @@ function setView(view, { persistPreference = true } = {}) {
     else uiState.preferredView = view;
   }
   const presentation = window.mobileWorkspace?.presentation();
-  const showMap = view === "map" && (presentation ? presentation === "canvas" : !isMobile);
-  const showMobileOverview = view === "map" && (presentation ? presentation === "tree" : isMobile);
-  const showList = view === "list" || view === "mine" || view === "cases";
+  const away = uiState.surface === "settings"; // 設定 is on the screen: whatever is redrawn meanwhile, the four stay out of sight
+  const showMap = !away && view === "map" && (presentation ? presentation === "canvas" : !isMobile);
+  const showMobileOverview = !away && view === "map" && (presentation ? presentation === "tree" : isMobile);
+  const showList = !away && (view === "list" || view === "mine" || view === "cases");
   mapView.hidden = !showMap;
   mobileOverview.hidden = !showMobileOverview;
   listView.hidden = !showList;
   listView.setAttribute("aria-label", view === "mine" ? "任務與跟進" : view === "cases" ? "案件" : "時間軸與完整紀錄");
   appFrame.classList.toggle("is-my-work", view === "mine" && uiState.surface === "portfolio");
-  appFrame.classList.toggle("empty-home", view === "mine" && !getPortfolioProjects().length);
+  appFrame.classList.toggle("empty-home", !away && view === "mine" && !getPortfolioProjects().length);
   appFrame.classList.toggle("is-list-view", showList && uiState.surface === "portfolio");
   document.querySelectorAll("[data-view]").forEach(button => {
-    const active = button.dataset.view === view;
+    const active = !away && button.dataset.view === view;
     button.classList.toggle("is-active", active);
     button.setAttribute("aria-pressed", String(active));
     button.disabled = false;
@@ -1870,8 +1872,8 @@ function todayPanelHTML() {
     const target = item.appointmentId || item.requestId || item.milestoneId;
     const work = item.recordId ?? item.taskId ?? "";
     const navigation = target ? `data-delivery-action="${item.appointmentId ? "appointment" : item.requestId ? "open-request" : "open-milestone"}" data-project="${escapeHTML(item.projectId)}" data-work="${escapeHTML(work)}" data-item="${escapeHTML(target)}"` : `data-open-project-tab="${item.tab || "board"}" data-project-id="${escapeHTML(item.projectId)}" ${work ? `data-record-id="${escapeHTML(work)}"` : ""}`;
-    // Each part of a label stays on one line: 「逾期 11 天」 never breaks in the middle.
-    const label = String(item.tag || item.kind).split(" · ").map((part, index) => `<span>${index ? "· " : ""}${escapeHTML(part)}</span>`).join(" ");
+    // A label of two parts takes two lines of its own column, the date above what to do or whom one waits for; read out, 「·」 still parts them.
+    const label = String(item.tag || item.kind).split(" · ").map((part, index) => `<span>${index ? '<i class="visually-hidden">· </i>' : ""}${escapeHTML(part)}</span>`).join(" ");
     return `<button class="attention-row" type="button" ${navigation}>
         <span class="attention-kind${item.tone ? " " + item.tone : ""}" data-tier="${item.tier || (item.late ? "urgent" : "normal")}">${label}</span>
         <strong>${escapeHTML(item.heading || item.title)}</strong>
@@ -1958,7 +1960,7 @@ function showWholeMap() {
 
 // The four tabs work from a case or task page too: straight to that view, whatever the depth.
 function openPortfolioView(view) {
-  if (uiState.surface === "project") {
+  if (uiState.surface !== "portfolio") {
     history.replaceState({ surface: "portfolio" }, "", location.pathname);
     portfolioScroll = view === uiState.view ? portfolioScroll : { page: 0, list: 0 };
     if (openPanelName()) closeInspector();
@@ -2077,6 +2079,7 @@ function openProjectRoom(projectId, tab = "overview", pushRoute = true, focusRec
   uiState.projectId = projectId;
   uiState.projectTab = tab;
   uiState.focusRecordId = focusRecordId;
+  settingsView.hidden = true;
   mapView.hidden = true;
   mobileOverview.hidden = true;
   listView.hidden = true;
@@ -2113,7 +2116,7 @@ function openProjectRoom(projectId, tab = "overview", pushRoute = true, focusRec
 function showPortfolioSurface() {
   uiState.surface = "portfolio";
   uiState.projectId = null;
-  projectRoom.hidden = true;
+  projectRoom.hidden = settingsView.hidden = true;
   workspaceHeading.hidden = false;
   workspace.classList.remove("is-project-depth");
   appFrame.classList.remove("is-project-depth");
@@ -2122,6 +2125,28 @@ function showPortfolioSurface() {
   renderMobileOverview();
   setView(window.innerWidth < 720 ? uiState.mobilePreferredView : uiState.preferredView, { persistPreference: false });
   requestAnimationFrame(() => { if (uiState.surface === "portfolio") { window.scrollTo({ top: portfolioScroll.page, behavior: "instant" }); listView.scrollTop = portfolioScroll.list; } });
+}
+
+// ---- 設定: a page of its own (#view=settings), over whatever was open. 返回, or the arrow on it, goes back to exactly that.
+function openSettings(pushRoute = true) {
+  if (uiState.surface === "settings") return;
+  // A menu that is just closing still holds the phone's page in place: where it stood is then in --m-page-top.
+  const root = document.documentElement, page = root.classList.contains("m-modal-open") ? -parseFloat(root.style.getPropertyValue("--m-page-top")) || 0 : window.scrollY;
+  if (uiState.surface === "portfolio") portfolioScroll = { page, list: listView.scrollTop };
+  else if (pushRoute) history.replaceState({ ...history.state, returnScroll: { page, room: projectRoomContent.scrollTop, child: "" } }, "");
+  if (openPanelName()) closeInspector();
+  uiState.surface = "settings"; uiState.projectId = uiState.focusRecordId = null;
+  projectRoom.hidden = workspaceHeading.hidden = true; settingsView.hidden = false;
+  workspace.classList.remove("is-project-depth"); appFrame.classList.remove("is-project-depth");
+  if (pushRoute) history.pushState({ surface: "settings", opened: true }, "", "#view=settings");
+  setView(uiState.view, { persistPreference: false }); syncTopCounts();
+  window.renderSettings?.(); // opened straight at its address, workspace.js draws it as soon as it is there
+  requestAnimationFrame(() => { if (uiState.surface !== "settings") return; settingsView.scrollTop = 0; window.scrollTo({ top: 0, behavior: "instant" }); settingsView.querySelector("h1")?.focus({ preventScroll: true }); });
+}
+function leaveSettings() {
+  if (history.state?.opened && goBack()) return;
+  history.replaceState({ surface: "portfolio" }, "", location.pathname + location.search);
+  showPortfolioSurface();
 }
 
 function leaveProjectRoom() {
@@ -2373,6 +2398,7 @@ function refreshProjectDataSurface() {
   renderList();
   renderMobileOverview();
   if (uiState.surface === "project") renderProjectRoom();
+  if (uiState.surface === "settings") window.renderSettings?.();
 }
 
 function deleteRecord(kind, recordId, source) {
@@ -2911,6 +2937,7 @@ function taskTrail(data, task) {
 function getCommandCatalog() {
   const commands = [
     { kind: "說明", title: "任務用語辭典", detail: "查詢工作台的用詞、舊稱與例子", action: "glossary" },
+    { kind: "指令", title: "開啟設定", detail: "主題、文字大小、我的名字、備份與還原", action: "settings" },
     { kind: "指令", title: "開啟今日要處理", detail: "查看各案待解決問題、逾期任務與近期截止事項", action: "attention" },
     { kind: "資料", title: "匯出本機備份", detail: "下載任務板、問題、決策與紀錄的 JSON 備份", action: "export" },
     { kind: "資料", title: "匯入本機備份", detail: "從先前匯出的 JSON 還原案件資料", action: "import" }
@@ -2982,6 +3009,7 @@ function executeCommand(item) {
   if ((item.captureProjectId || item.action === "import") && document.querySelector('dialog[open] form [type="submit"]'))
     return showToast("有一張表單還開著，這個動作沒有執行，你填的內容也沒有變動。請先儲存或取消那張表單。");
   if (item.action === "glossary") return window.open("./glossary.html", "_blank", "noopener");
+  if (item.action === "settings") return openSettings();
   if (item.action === "attention") return openAttentionPanel();
   if (item.action === "export") return exportWorkspaceBackup();
   if (item.action === "import") return backupInput.click();
@@ -2990,7 +3018,7 @@ function executeCommand(item) {
     return requestAnimationFrame(() => openCaptureDialog("note"));
   }
   if (item.nodeId) {
-    if (uiState.surface === "project") showPortfolioSurface();
+    if (uiState.surface !== "portfolio") showPortfolioSurface();
     return openInspector(item.nodeId);
   }
   if (item.projectId) return openProjectRoom(item.projectId, item.tab || "overview", true, item.recordId || "");
@@ -3065,6 +3093,7 @@ function routeFromLocation() {
     openProjectRoom(projectId, params.get("tab") || "overview", false, params.get("record") || "");
     return;
   }
+  if (params.get("view") === "settings") return openSettings(false);
   showPortfolioSurface();
   const nodeId = params.get("node");
   if (nodeId && getNode(nodeId)) openInspector(nodeId);
@@ -3137,6 +3166,7 @@ document.addEventListener("click", event => {
   if (action === "open-command") openCommandDialog();
   if (action === "close-command") closeCommandDialog();
   if (action === "leave-project") leaveProjectRoom();
+  if (action === "leave-settings") leaveSettings();
   if (action === "open-capture") openCaptureDialog(event.target.closest("[data-capture-kind]")?.dataset.captureKind || "task");
   if (action === "close-capture") leaveDialog(captureDialog);
   if (action === "open-project-schedule") openScheduleDialog("project");
@@ -3573,7 +3603,7 @@ document.addEventListener("keydown", event => {
   }
   if (event.target.matches("input, textarea, select")) return;
   if (event.key === "Escape" && openPanelName() && !document.querySelector("dialog[open]")) return closeInspector();
-  if (uiState.surface === "project") return;
+  if (uiState.surface !== "portfolio") return;
   if ((event.key === "+" || event.key === "=") && !event.metaKey && !event.ctrlKey) setZoom(uiState.scale + .1);
   if (event.key === "-" && !event.metaKey && !event.ctrlKey) setZoom(uiState.scale - .1);
   if (event.key === "0" && !event.metaKey && !event.ctrlKey) showWholeMap();

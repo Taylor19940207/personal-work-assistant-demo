@@ -27,10 +27,14 @@ function createRequirementLists({ form, field, select, action, uid, record, norm
     return list;
   }
   function uniq(refs) { return [...new Map(refs.map(ref => [ref.fileId + "/" + ref.versionId,ref])).values()]; }
+  const mineToCheck = work => { const to = work?.requests?.find(req => req.assignment)?.returnTo; return !to || to === "我"; };
+  // Handed in and not looked at yet, by me: the check of the hand-in is the one check, a list has none of its own beside it.
+  const awaitsCheck = work => { const req = work?.requests?.find(item => item.assignment); return req?.state === "checking" && mineToCheck(work) ? req : null; };
   function workResult(work) {
     if (!work) return null;
     const handoff = work.requests?.find(req => req.assignment)?.rounds.at(-1);
-    const received = handoff?.receivedDate && handoff.state !== "revise" ? {id:handoff.id,refs:handoff.artifacts || [],note:handoff.note || "",at:handoff.recordedAt,receivedDate:handoff.receivedDate} : null;
+    const received = handoff?.receivedDate && handoff.state !== "revise" ? {id:handoff.id,refs:handoff.artifacts || [],note:handoff.note || "",at:handoff.recordedAt,receivedDate:handoff.receivedDate,
+      checkedAt:handoff.state === "accepted" && mineToCheck(work) ? handoff.repliedAt || handoff.recordedAt || "accepted" : ""} : null;
     if (work.listOutput && (!received || work.listOutput.at >= received.at)) return work.listOutput;
     return received;
   }
@@ -38,8 +42,12 @@ function createRequirementLists({ form, field, select, action, uid, record, norm
     const source = data.tasks.find(work => work.id === item.sourceId);
     const output = workResult(source);
     const changed = Boolean(item.sourceId && (output?.id || "") !== (item.seenOutput || ""));
-    const state = changed ? output ? "checking" : "missing" : item.state;
-    return {source, output, state, refs:uniq([...(item.refs || []), ...(output?.refs || [])])};
+    // 同一份只核對一次: what I accepted as a hand-in is ready here too. Read from that check, never written down a second time, so taking it back (復原) takes it back here.
+    // Not for what nobody has looked at (files of the item's own), nor for what I said about the item afterwards.
+    const said = item.history?.findLast(entry => !entry.undone)?.at || "", unseen = item.state === "checking" && item.refs?.length > 0;
+    const accepted = Boolean(item.sourceId && output?.checkedAt && !unseen && (changed || item.state === "checking" && output.checkedAt > said));
+    const state = accepted ? "ready" : changed ? output ? "checking" : "missing" : item.state;
+    return {source, output, accepted, state, refs:uniq([...(item.refs || []), ...(output?.refs || [])])};
   }
   function itemSnapshot(data,item) {
     const view=rowView(data,item);
@@ -58,6 +66,8 @@ function createRequirementLists({ form, field, select, action, uid, record, norm
     return req.items.filter(item => rowView(data,item).state === "ready" && !submitted(req,itemSnapshot(data,item)));
   }
   const hasUnsent = (data, req) => unsent(data, req).length > 0;
+  // Accepted since the list was sent or closed: it has to go out again.
+  const hasNewer = (data, req) => req.items.some(item => rowView(data,item).accepted && !submitted(req,itemSnapshot(data,item)));
   const waitsOn = (data, req, workId) => req.items.some(item => item.sourceId === workId && rowView(data,item).state === "missing");
   function stats(data,req) { return req.items.filter(item => rowView(data,item).state === "ready").length; }
   function nextItem(data, req) {
@@ -82,8 +92,8 @@ function createRequirementLists({ form, field, select, action, uid, record, norm
     const button = (label,name,item="") => action(label,"list-"+name,task.id,`data-item="${e(req.id)}" data-row="${e(item)}"`);
     const dueRows=[], readyRows=[];
     for (const item of req.items) {
-      const {state,source,output,refs} = rowView(data,item);
-      const hint = [state==="ready" && submitted(req,itemSnapshot(data,item)) ? "已送出" : "",item.note,source && (output ? "來自「" + source.title + "」" : "等「" + source.title + "」交件"),output?.note,item.stepId && data.tasks.find(s=>s.id===item.stepId && s.parentId===task.id && s.status!=="done")?.title,refs.length ? refs.length + " 份文件" : ""].filter(Boolean).join(" · ");
+      const {state,source,output,refs,accepted} = rowView(data,item);
+      const hint = [state==="ready" && submitted(req,itemSnapshot(data,item)) ? "已送出" : "",item.note,source && (output ? "來自「" + source.title + "」" + (accepted ? "，交件已核對" : "") : "等「" + source.title + "」交件"),output?.note,item.stepId && data.tasks.find(s=>s.id===item.stepId && s.parentId===task.id && s.status!=="done")?.title,refs.length ? refs.length + " 份文件" : ""].filter(Boolean).join(" · ");
       const context = [task.title,req.title,item.title].join(" / ");
       const files = refs.map(ref=>refButton(data,ref,context)).join(" ");
       const documents = refs.length > 1 ? `<details class="rl-files"><summary>開啟 ${refs.length} 份文件</summary>${files}</details>` : files;
@@ -162,6 +172,7 @@ function createRequirementLists({ form, field, select, action, uid, record, norm
         const title=values.get("rowTitle").trim(); if(!title) throw Error("請填項目名稱");
         let next=values.get("rowState"); const note=values.get("rowNote").trim();
         if(next==="revise" && !note) throw Error("請說明需要補件或修改的內容");
+        if(newSource && next==="ready" && awaitsCheck(newSource)) throw Error("請先核對「"+newSource.title+"」的交件，合格後這一項就會備妥");
         if((newSource || delegate) && !linkedOutput && next==="ready") throw Error("請先至來源任務記錄交件，或選擇「自行準備」");
         const kept=values.getAll("keep").map(i=>item.refs[Number(i)]);
         const uploading=values.getAll("upload").some(f=>f.name);
@@ -216,17 +227,19 @@ function createRequirementLists({ form, field, select, action, uid, record, norm
       const result = workResult(work);
       const retained = item.refs.filter((_,i)=>editor.querySelector('[name="keep"][value="'+i+'"]')?.checked);
       const attachments = uniq([...retained,...(result?.refs || [])]);
-      const message = delegate ? "" : work ? (result ? "交回結果" : "等這項任務交回結果") :
+      const handedIn = awaitsCheck(work);
+      const message = delegate ? "" : handedIn ? "已交件，還沒核對。核對合格後，這一項就會備妥" : work ? (result ? "交回結果" : "等這項任務交回結果") :
         currentId ? "儲存後將改為自行準備" : candidates.length ? "" : "這個案件還沒有其他任務可選";
       editor.querySelector("[data-link-preview]").innerHTML =
         (message ? "<p>"+e(message)+(result?.note ? " · "+e(result.note) : "")+"</p>" : "")+
-        attachments.map(ref=>refButton(data,ref,[task.title,req.title,item.title].join(" / "))).join(" ");
+        attachments.map(ref=>refButton(data,ref,[task.title,req.title,item.title].join(" / "))).join(" ")+
+        (handedIn ? " "+action("核對交件","home-check",work.id,'data-item="'+e(handedIn.id)+'" data-round="'+e(handedIn.rounds.at(-1).id)+'"') : "");
       const assignment = editor.querySelector("[data-new-assignment]");
       assignment.hidden = !delegate;
       editor.elements.assignee.disabled = !delegate;
       editor.elements.assignee.required = delegate;
       editor.elements.due.disabled = !delegate;
-      stateField.querySelector('[value="ready"]').disabled = Boolean((work || delegate) && !result);
+      stateField.querySelector('[value="ready"]').disabled = Boolean((work || delegate) && !result || handedIn);
     }
     preview();
     function signature() {
@@ -241,7 +254,8 @@ function createRequirementLists({ form, field, select, action, uid, record, norm
     sourceField.addEventListener("change", ()=>{
       const result = workResult(data.tasks.find(work => work.id === sourceField.value));
       const hasMaterial = result || (!sourceField.value && item.refs.length);
-      const changedLinkState = hasMaterial ? "checking" : "missing";
+      const checked = result?.checkedAt && !item.refs.length;
+      const changedLinkState = checked ? "ready" : hasMaterial ? "checking" : "missing";
       stateField.value = sourceField.value === currentId ? state : changedLinkState;
       preview(); syncSave();
     });
@@ -434,5 +448,5 @@ function createRequirementLists({ form, field, select, action, uid, record, norm
         record(data, task, state === "revise" ? "送出資料退回修改" : "對方已確認", [req.title, batch, reply].filter(Boolean).join(" · "), undo());
       });
   }
-  return {create,fields,card,handle,replyToRound,stats,unsent,hasUnsent,waitsOn,nextItem,newRows,focusRow,resultCard};
+  return {create,fields,card,handle,replyToRound,stats,unsent,hasUnsent,hasNewer,waitsOn,nextItem,newRows,focusRow,resultCard};
 }

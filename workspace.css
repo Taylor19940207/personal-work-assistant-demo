@@ -14,8 +14,7 @@
 .w-project-row { display: flex; align-items: center; gap: var(--s-5); min-height: 56px; margin: 0 calc(var(--s-3) * -1); padding: var(--s-1) var(--s-3); }
 .w-project-row > .d-action { flex: 0 0 auto; }
 .w-project-row strong { font-size: var(--fs-row); }
-.w-my-name { display: grid; gap: var(--s-1); max-width: 320px; margin-top: var(--s-4); } .w-my-name small { color: var(--text-2); font-size: var(--fs-note); }
-.w-backup { display: grid; gap: var(--s-1); margin-top: var(--s-4); }
+.w-dialog form p.w-elsewhere { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-1) var(--s-3); margin: var(--s-4) 0; }
 .w-lifecycle { display: grid; justify-items: start; gap: var(--s-2); }
 .w-named-cases strong { font-size: var(--fs-note); font-weight: var(--fw-strong); color: var(--text-2); }
 .w-import-list { margin: 0; padding-left: 20px; font-size: var(--fs-row); line-height: 1.8; color: var(--text-1); }
@@ -57,3 +56,39 @@
 .w-preview-body audio { width:100%; }
 .w-file-preview footer { padding: var(--s-3) var(--s-6); }
 .w-file-preview footer a { display: inline-flex; align-items: center; min-height: var(--touch); font-size: var(--fs-label); }
+
+/* ---------- 設定. The names of the parts on the left, what can be chosen on the right; a stronger line where a part begins, a light one between its rows. */
+.settings-view { grid-row: 2 / -1; min-width: 0; min-height: 0; overflow: auto; padding: 0 var(--gutter) var(--s-8); background: var(--bg); }
+.settings-head { display: flex; align-items: center; min-height: 68px; margin: 0 calc(var(--gutter) * -1); padding: 0 var(--gutter); box-shadow: inset 0 -1px 0 var(--rule); }
+.settings-head h1 { margin: 0; font-size: var(--fs-title); line-height: var(--lh-title); }
+.settings-view > section { display: grid; grid-template-columns: 200px minmax(0, 720px); gap: 0 var(--s-7); margin-top: var(--s-7); }
+.settings-view > .settings-head + section { margin-top: var(--s-6); }
+.settings-view h2 { margin: 0; padding-top: var(--s-4); font-size: var(--fs-section); line-height: var(--lh-title); }
+.settings-view h3 { margin: 0; font-size: var(--fs-row); line-height: var(--lh-row); font-weight: var(--fw-strong); }
+.set-body { border-top: 1px solid var(--edge); }
+.set-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--s-2) var(--s-6); padding: var(--s-4) 0; }
+.set-body > * + * { border-top: 1px solid var(--rule); }
+.set-row p { margin: 0; overflow-wrap: anywhere; } .set-row h3 + p, .set-name .d-help { margin-top: var(--s-1); }
+.set-row > .d-actions { justify-content: flex-end; gap: var(--s-2); }
+.set-name > * { display: block; } .set-row > .w-field { width: 260px; }
+.set-version { font-variant-numeric: tabular-nums; }
+.set-body > details { padding: var(--s-2) 0; } .set-body > details > summary { min-height: 44px; display: flex; align-items: center; }
+.set-raw { padding: var(--s-4) 0; } .set-raw > p { margin: var(--s-1) 0 0; } .set-raw .set-row { padding: var(--s-2) 0; }
+/* One of a few: words on one line, the chosen one with its piece of the line lit, as the tabs. */
+.set-choice { display: flex; box-shadow: inset 0 -1px 0 var(--line-control); }
+.set-choice label { position: relative; display: flex; align-items: center; min-height: 40px; padding: 0 var(--s-4); color: var(--text-2); font-size: var(--fs-label); white-space: nowrap; cursor: pointer; }
+.set-choice input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.set-choice label:hover { background: var(--hover); color: var(--text-1); }
+.set-choice label:has(:checked) { color: var(--text-1); font-weight: var(--fw-strong); box-shadow: inset 0 -2px 0 var(--accent); }
+.set-choice label:has(:focus-visible) { outline: 2px solid var(--focus); outline-offset: 2px; }
+@media (max-width: 719px), (pointer: coarse) and (max-width: 1100px) {
+  .settings-view { overflow: visible; padding-bottom: max(var(--s-7), env(safe-area-inset-bottom)); }
+  .settings-head { min-height: 60px; }
+  .settings-view > section { grid-template-columns: minmax(0, 1fr); margin-top: var(--s-6); }
+  .settings-view h2 { padding: 0 0 var(--s-2); }
+  .set-row { grid-template-columns: minmax(0, 1fr); gap: var(--s-3); }
+  .set-row > .d-actions { justify-content: flex-start; } .set-row > .w-field { width: 100%; }
+  .set-row:has(> .set-choice) { padding-bottom: var(--s-5); }
+  .set-choice label { flex: 1; justify-content: center; min-height: 48px; padding: 0 var(--s-2); }
+}
+@media (max-width: 1100px) and (min-width: 720px) { .settings-view > section { grid-template-columns: 140px minmax(0, 1fr); gap: 0 var(--s-6); } }
