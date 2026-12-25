@@ -42,18 +42,18 @@ if (window.exampleWorkspace) topologyProjects.length = 0;
 const workspaceStorageKey = window.exampleWorkspace ? "personal-assistant-examples-v1" : "personal-assistant-workspaces-v6";
 const legacyWorkspaceStorageKey = "personal-assistant-workspaces-v5";
 const documentLibrary = { documents: [] };
-// What no case can hold, for its own records go with it: cases deleted for good (kind case), and backups restored (kind restore; taken back again, the same
-// record is marked `undone`, with the names of the cases that went). Who, when, which.
+// What no case can hold, for its own records go with it: cases deleted for good (kind case), originals that could not be read and were deleted (kind raw), and backups
+// restored (kind restore; taken back again, the same record is marked `undone`, with the names of the cases that went). Who, when, which.
 const deletionLog = [];
 // Only whole entries are taken in, from the store or a backup; an older one has none at all.
 function readDeletions(list) {
   return (Array.isArray(list) ? list : []).filter(item => item && ["id", "title", "detail", "at"].every(key => typeof item[key] === "string") && !isNaN(new Date(item.at)))
-    .map(({ id, kind, title, detail, at, actor, via, date, projectId, undone }) => ({ id, kind: kind === "restore" ? kind : "case", actor: String(actor || ""), title, detail, projectId: String(projectId || ""), date: String(date || at.slice(0, 10)), at, via: String(via || ""),
+    .map(({ id, kind, title, detail, at, actor, via, date, projectId, undone }) => ({ id, kind: ["restore", "raw"].includes(kind) ? kind : "case", actor: String(actor || ""), title, detail, projectId: String(projectId || ""), date: String(date || at.slice(0, 10)), at, via: String(via || ""),
       ...(kind === "restore" && undone && typeof undone.detail === "string" && typeof undone.at === "string" && !isNaN(new Date(undone.at)) && { undone: { actor: String(undone.actor || ""), at: undone.at, via: String(undone.via || ""), detail: undone.detail } }) }));
 }
 const builtInProjects = projectRegistry(); // the names of the first cases, which data from before version 6 does not hold
 let workspaceLoadError = "", workspaceUnreadable = false;
-// ---- Data that could not be read is never thrown away, and it can be fetched wherever the page would otherwise just look empty (PROJECT.md 資料讀不出來).
+// ---- Data that could not be read is never thrown away by itself (only 案件與備份 deletes a copy put aside, asked and on record), and it can be fetched wherever the page would otherwise just look empty (PROJECT.md 資料讀不出來).
 // While it is unreadable it is where it always was (or under the key of an older version); a restore puts it aside under a key of its own first.
 const unreadablePrefix = workspaceStorageKey + "-unreadable-";
 function unreadableRaw() {

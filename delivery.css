@@ -258,6 +258,9 @@ dialog form > .d-help:empty, .d-form-fields:empty { display: none; }
 .d-home-text { display: grid; gap: 0; min-width: 0; padding-right: var(--s-5); }
 .d-home-text strong { font-size: var(--fs-row); line-height: var(--lh-row); }
 .d-home-due { color: var(--tone, var(--text-2)); font-size: var(--fs-label); font-weight: var(--fw-strong); line-height: 1.5; white-space: nowrap; }
+/* The button already says what to do: the same word is not shown beside it, and the title takes its place. */
+.d-home-row > .d-home-due[data-twice][data-twice][data-twice] { display: none; }
+@media (min-width: 720px) and (pointer: fine), (min-width: 1101px) { .d-home-row:not(.d-home-stop .d-home-row) > [data-twice] + .d-home-text { grid-column: 1 / 3; } }
 .d-home-action { justify-self: end; min-width: 82px; transition: background-color var(--t-fast), border-color var(--t-fast); } /* the look is styles.css 動作, framed */
 .d-home-tier-line { display: flex; align-items: baseline; gap: var(--s-2); margin: var(--s-6) 0 var(--s-1); color: var(--text-2); font-size: var(--fs-label); }
 .d-home-tier { margin: 0; font-weight: var(--fw-strong); }
@@ -268,6 +271,7 @@ dialog form > .d-help:empty, .d-form-fields:empty { display: none; }
 .is-lead .d-home-due[data-tier] { min-height: 28px; font-size: var(--fs-label); }
 .d-home-due[data-tier="waiting"][data-tier] { max-width: calc(100% - var(--s-3)); } /* 等〈對象〉: a long name is cut in its own column, whole in the title and on the task page */
 .d-home-due > span, .d-home-who { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.d-home-due[data-for-task] > span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; } /* 等「○○」交件: which task is the point of it, so it may take a second line */
 .d-home-who { display: inline-block; max-width: 8em; vertical-align: bottom; }
 .is-first .d-home-action { border-color: var(--accent); background: var(--accent); color: var(--on-accent); font-weight: var(--fw-strong); }
 .is-first :is(.d-home-row:not(.is-split):is(:hover, :focus-visible) .d-home-action, .is-split > .d-home-action:hover) { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 88%, var(--text-1)); }

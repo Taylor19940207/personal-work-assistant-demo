@@ -54,9 +54,11 @@ function createRequirementLists({ form, field, select, action, uid, record, norm
     const state = response?.state || round.state;
     return state !== "revise" && JSON.stringify(sent) === JSON.stringify(snapshot) ? {round, state} : null;
   }
-  function hasUnsent(data, req) {
-    return req.items.some(item => rowView(data,item).state === "ready" && !submitted(req,itemSnapshot(data,item)));
+  function unsent(data, req) {
+    return req.items.filter(item => rowView(data,item).state === "ready" && !submitted(req,itemSnapshot(data,item)));
   }
+  const hasUnsent = (data, req) => unsent(data, req).length > 0;
+  const waitsOn = (data, req, workId) => req.items.some(item => item.sourceId === workId && rowView(data,item).state === "missing");
   function stats(data,req) { return req.items.filter(item => rowView(data,item).state === "ready").length; }
   function nextItem(data, req) {
     const rows = req.items.map(item => ({ item, ...rowView(data, item) }));
@@ -81,7 +83,7 @@ function createRequirementLists({ form, field, select, action, uid, record, norm
     const dueRows=[], readyRows=[];
     for (const item of req.items) {
       const {state,source,output,refs} = rowView(data,item);
-      const hint = [state==="ready" && submitted(req,itemSnapshot(data,item)) ? "已送出" : "",item.note,source && (output ? "來自" : "等") + "「" + source.title + "」",output?.note,item.stepId && data.tasks.find(s=>s.id===item.stepId && s.parentId===task.id && s.status!=="done")?.title,refs.length ? refs.length + " 份文件" : ""].filter(Boolean).join(" · ");
+      const hint = [state==="ready" && submitted(req,itemSnapshot(data,item)) ? "已送出" : "",item.note,source && (output ? "來自「" + source.title + "」" : "等「" + source.title + "」交件"),output?.note,item.stepId && data.tasks.find(s=>s.id===item.stepId && s.parentId===task.id && s.status!=="done")?.title,refs.length ? refs.length + " 份文件" : ""].filter(Boolean).join(" · ");
       const context = [task.title,req.title,item.title].join(" / ");
       const files = refs.map(ref=>refButton(data,ref,context)).join(" ");
       const documents = refs.length > 1 ? `<details class="rl-files"><summary>開啟 ${refs.length} 份文件</summary>${files}</details>` : files;
@@ -432,5 +434,5 @@ function createRequirementLists({ form, field, select, action, uid, record, norm
         record(data, task, state === "revise" ? "送出資料退回修改" : "對方已確認", [req.title, batch, reply].filter(Boolean).join(" · "), undo());
       });
   }
-  return {create,fields,card,handle,replyToRound,stats,hasUnsent,nextItem,newRows,focusRow,resultCard};
+  return {create,fields,card,handle,replyToRound,stats,unsent,hasUnsent,waitsOn,nextItem,newRows,focusRow,resultCard};
 }

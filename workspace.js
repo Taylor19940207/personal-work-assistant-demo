@@ -105,6 +105,7 @@
   // In 案件與備份, nothing until there is one.
   const logList = (kind, name, row) => { const list = deletionLog.filter(item => item.kind === kind); return !list.length ? "" : `<details class="d-work-options"><summary>${name} · ${list.length}</summary><div>${list.map(item => `<div class="d-history${item.undone ? " is-undone" : ""}"><time>${e(deliveryModel.whenOf(item))}</time><div>${row(item)}${deliveryModel.recordFacts(item)}</div></div>`).join("")}</div></details>`; };
   const deletionList = () => logList("case", "永久刪除的案件", item => `<strong>${e(item.detail)}</strong>`)
+    + logList("raw", "刪除的原始資料", item => `<strong>${e(item.detail)}</strong>`)
     + logList("restore", "還原的紀錄", item => `<strong>${e(deliveryModel.titleOf(item))}</strong><p>${e(item.detail)}</p>${item.undone ? `<p>${e(item.undone.detail)}</p>` : ""}`);
   const named = (label, names) => names.length ? label + names.join("、") : "";
   const restoreRecord = (more, detail) => ({ id: uid("restore"), kind: "restore", actor: appSettings.me(), title: "還原備份", detail, projectId: "", date: localISODate(), at: new Date().toISOString(), via: "案件與備份", ...more });
@@ -483,6 +484,14 @@
     const here = (saved.importedIds || saved.projects.map(project => project.id)).map(getProject).filter(Boolean), before = new Set(saved.projects.map(project => project.id));
     return [["會拿掉還原時帶進來的案件", here.filter(project => !before.has(project.id)).map(project => project.name)], ["回到還原前的內容", here.filter(project => before.has(project.id)).map(project => project.name)]];
   }
+  // One original that could not be read, put aside earlier. Out of the store first: a full store has no room for the record otherwise. Not stored, and it is back.
+  function deleteRaw(key, detail) {
+    const raw = keptRaws().some(item => item.key === key) && localStorage.getItem(key);
+    if (!raw) throw new Error("這一份已經不在這台裝置上，沒有刪除任何資料。請重新開啟「案件與備份」");
+    localStorage.removeItem(key);
+    try { transact(() => { deletionLog.unshift({ id: uid("deletion"), kind: "raw", actor: appSettings.me(), title: "刪除原始資料", detail, projectId: "", date: localISODate(), at: new Date().toISOString(), via: "案件與備份" }); }); }
+    catch (error) { localStorage.setItem(key, raw); throw error; }
+  }
   const savedUndo = () => { try { return JSON.parse(localStorage.getItem(undoKey) || "null"); } catch { return null; } };
   // Before a new restore: there is one way back only, and which one is given up.
   function replacesUndo() {
@@ -492,7 +501,7 @@
   }
   // The one form that takes a restore back, from 案件與備份 and from the message right after it.
   const undoForm = () => display("復原上次還原", "案件會回到上次還原之前的狀態；還原之後在這些案件做的編輯也會被復原。", namedCases(undoReach())
-    + (savedUndo()?.unreadable ? `<p class="d-help">上次還原之前的資料讀不出來，所以沒有舊案件可以放回。讀不出來的原始資料另存在這台裝置，不會刪除，可以在「案件與備份」下載。</p>` : "")
+    + (savedUndo()?.unreadable ? `<p class="d-help">上次還原之前的資料讀不出來，所以沒有舊案件可以放回。${keptRaws().length ? "讀不出來的原始資料另存在這台裝置，不會刪除，可以在「案件與備份」下載。" : "另存的原始資料已經刪除。"}</p>` : "")
     + `<p class="d-help">需要保留目前編輯時，先匯出一份完整備份。</p>`, "回到還原前", () => { undoImport(); showToast("已復原上次還原"); });
   const namedCases = groups => groups.filter(([, names]) => names.length).map(([label, names]) => `<div class="w-named-cases"><strong>${label}</strong><ul class="w-import-list">${names.map(name => `<li>${e(name)}</li>`).join("")}</ul></div>`).join("");
   function undoImport() {
@@ -574,11 +583,14 @@
         openProjectRoom(project.id, "overview"); showToast(`已建立案件「${project.name}」`);
       });
   }
+  const rawName = ({ at }) => at ? `${e(deliveryModel.whenOf({ at: new Date(at).toISOString() }))} 另存` : "另存的一份";
+  const sizeText = length => length < 1024 ? `${length} 字` : `約 ${Math.round(length / 1024).toLocaleString()} 千字`;
   // In 案件與備份 for as long as there is any: every original that could not be read, to be fetched.
   function rawSection() {
     const kept = keptRaws(); if (!kept.length && !workspaceUnreadable) return "";
-    const line = (text, extra = "") => `<div class="d-actions"><span>${text}</span>${button("下載原始資料", "download-raw", extra)}</div>`;
-    return `<section class="w-backup"><h3>讀不出來的原始資料</h3><p class="d-help">原始資料還在這台裝置，沒有刪除。下載後可以保存，或另行處理。</p>${workspaceUnreadable ? line("目前的資料") : ""}${kept.map(({ key, at }) => line(at ? `${e(deliveryModel.whenOf({ at: new Date(at).toISOString() }))} 另存` : "另存的一份", `data-raw="${e(key)}"`)).join("")}</section>`;
+    // Nothing can be stored while today's data is unreadable, the record of a deletion neither: no deleting then.
+    const line = (text, extra = "") => `<div class="d-actions"><span>${text}</span>${button("下載原始資料", "download-raw", extra)}${extra && !workspaceUnreadable ? button("刪除", "delete-raw", `${extra} aria-label="刪除：${text}"`) : ""}</div>`;
+    return `<section class="w-backup"><h3>讀不出來的原始資料</h3><p class="d-help">原始資料還在這台裝置，不會自動刪除。下載後可以保存，或另行處理${kept.length && !workspaceUnreadable ? "；確定不需要了，可以逐份刪除" : ""}。</p>${workspaceUnreadable ? line("目前的資料") : ""}${kept.map(raw => line(rawName(raw), `data-raw="${e(raw.key)}"`)).join("")}</section>`;
   }
   let managerTab = "active";
   function manager() {
@@ -670,6 +682,15 @@
         anchor.href = url; anchor.download = `personal-assistant-unreadable-${localISODate()}.json`; anchor.click();
         setTimeout(() => URL.revokeObjectURL(url), 60000);
         return showToast("已下載讀不出來的原始資料（原始內容仍保留在這台裝置）");
+      }
+      if (action === "delete-raw") {
+        const kept = keptRaws().find(item => item.key === control.dataset.raw); if (!kept) return manager();
+        const day = kept.at ? new Date(kept.at) : null, size = sizeText((localStorage.getItem(kept.key) || "").length);
+        const which = `${day ? `${localISODate(day)} ${String(day.getHours()).padStart(2, "0")}:${String(day.getMinutes()).padStart(2, "0")} 另存` : "另存的一份"}（${size}）`;
+        return display("刪除原始資料", `將刪除 ${e(which)}的那一份讀不出來的原始資料。刪除後無法復原；目前的案件和其他份不受影響。`,
+          `<p class="d-help">還沒有保存的話，先下載一份。會留下紀錄：誰、何時、刪了哪一份，不留內容。</p><div class="d-actions">${button("下載原始資料", "download-raw", `data-raw="${e(kept.key)}"`)}</div>`, "刪除", () => {
+            deleteRaw(kept.key, which); showToast(`已刪除 ${which}的原始資料`);
+          }, { danger: true });
       }
       if (action === "undo-import") return undoForm();
       if (action === "restore-subtasks") {
