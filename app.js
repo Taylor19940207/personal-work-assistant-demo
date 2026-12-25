@@ -53,6 +53,15 @@ function readDeletions(list) {
 }
 const builtInProjects = projectRegistry(); // the names of the first cases, which data from before version 6 does not hold
 let workspaceLoadError = "", workspaceUnreadable = false;
+// ---- Data that could not be read is never thrown away, and it can be fetched wherever the page would otherwise just look empty (PROJECT.md 資料讀不出來).
+// While it is unreadable it is where it always was (or under the key of an older version); a restore puts it aside under a key of its own first.
+const unreadablePrefix = workspaceStorageKey + "-unreadable-";
+function unreadableRaw() {
+  const keys = window.exampleWorkspace ? [workspaceStorageKey] : [workspaceStorageKey, legacyWorkspaceStorageKey, ...[4, 3, 2].map(version => "personal-assistant-workspaces-v" + version)];
+  return keys.map(key => localStorage.getItem(key)).find(text => text && text !== "null") || "";
+}
+// Newest first: [{ key, at }].
+const keptRaws = () => Object.keys(localStorage).filter(key => key.startsWith(unreadablePrefix)).map(key => ({ key, at: Number(key.slice(unreadablePrefix.length)) || 0 })).sort((a, b) => b.at - a.at);
 function projectDefinition(source) {
   if (!source || typeof source.id !== "string" || !/^[a-zA-Z0-9_-]+$/.test(source.id) || ["__proto__", "prototype", "constructor"].includes(source.id) || typeof source.name !== "string" || !source.name.trim()) throw new Error("專案定義不完整");
   const original = topologyProjects.find(project => project.id === source.id);
@@ -1103,7 +1112,11 @@ const exampleLink = () => window.exampleWorkspace ? "" : `<a class="d-action" hr
 // 案件、拓樸圖、時間軸 without a single live case: the same page, only what it is for differs.
 function noCasesPage(title, text) {
   const archived = topologyProjects.length;
-  return archived ? emptyPage("沒有進行中的案件", `已封存 ${archived} 個，資料都還在。`, newCaseButton + archivedCasesButton) : emptyPage(title, text, newCaseButton + exampleLink());
+  const kept = keptRaws().length > 0, rawButton = kept ? '<button type="button" class="d-action" data-workspace-action="download-raw">下載原始資料</button>' : "";
+  if (archived) return emptyPage("沒有進行中的案件", `已封存 ${archived} 個，資料都還在。${kept ? "先前讀不出來的原始資料也還在這台裝置。" : ""}`, newCaseButton + archivedCasesButton + rawButton);
+  // Never an empty workspace without a word when there was data that could not be read.
+  if (kept) return emptyPage("目前沒有案件，原始資料還在", "先前讀不出來的原始資料另存在這台裝置，沒有刪除。可以下載保存，或匯入備份把案件還原回來。", '<button type="button" class="primary-action" data-workspace-action="import">匯入備份還原</button>' + rawButton + newCaseButton.replace("primary-action", "d-action"));
+  return emptyPage(title, text, newCaseButton + exampleLink());
 }
 
 function getNode(nodeId) {

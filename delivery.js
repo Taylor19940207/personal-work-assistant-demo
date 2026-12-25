@@ -194,10 +194,10 @@
     const entry = workspaceManager.restoreRecord({ title: "還原到子任務整併前" }, [named("回到整併前的內容：", back), named(workspaceUnreadable ? "放回案件：" : "放回已刪除的案件：", returned), named("之後新增、沒有變動：", stay), workspaceUnreadable && "還原前的資料讀不出來，已另存"].filter(Boolean).join("；"));
     payload.deletionLog = [entry, ...current.deletionLog]; // what was deleted for good stays known
     payload.revision = Math.max(Number(payload.revision) || 0, readStoredRevision()) + 1;
-    const knownDocs = new Set(current.documentLibrary.documents.map(doc => doc.id)), unreadable = workspaceUnreadable && localStorage.getItem(workspaceStorageKey);
+    const knownDocs = new Set(current.documentLibrary.documents.map(doc => doc.id)), unreadable = workspaceUnreadable && unreadableRaw();
     storeTogether([
       // Unreadable data is no state to come back to: it is kept aside instead.
-      workspaceUnreadable ? [`${workspaceStorageKey}-unreadable-${Date.now()}`, unreadable || ""] : [workspaceManager.undoKey, JSON.stringify({ ...current, at: entry.at, importedIds: ids, restoreId: entry.id, held: heldProjects(), addedDocIds: payload.documentLibrary.documents.map(doc => doc.id).filter(id => !knownDocs.has(id)) })],
+      workspaceUnreadable ? [unreadablePrefix + Date.now(), unreadable] : [workspaceManager.undoKey, JSON.stringify({ ...current, at: entry.at, importedIds: ids, restoreId: entry.id, held: heldProjects(), addedDocIds: payload.documentLibrary.documents.map(doc => doc.id).filter(id => !knownDocs.has(id)) })],
       ...Object.entries(saved.entries).filter(([key]) => key !== saved.storageKey),
       [subtaskHoldKey, held.length ? JSON.stringify(held) : null],
       [saved.storageKey, JSON.stringify(payload)]
@@ -936,13 +936,18 @@
   function briefMark(request, brief, today) {
     const due = brief.check ? "" : brief.waiting ? brief.late : brief.day, [text, tone] = homeTag(due, today);
     const mark = tone === "is-overdue" ? ["urgent", text] : brief.waiting ? ["waiting", waitText(brief.contact)] : tone === "is-today" ? ["attention", text] : requestWaitsOnMe(request, brief) ? ["attention", brief.check ? "核對" : "補件"] : null;
-    return mark ? `<span class="state" data-tier="${mark[0]}">${e(mark[1])}</span> ` : "";
+    return mark && { text: mark[1], html: `<span class="state" data-tier="${mark[0]}">${mark[0] === "waiting" ? cutHTML(mark[1]) : e(mark[1])}</span> ` };
+  }
+  // One exchange beside the task list. Waiting on someone it is the same row as on home.
+  function briefHTML(task, request, brief, today) {
+    const mark = briefMark(request, brief, today), line = brief.waiting && waitingRow({ title: brief.title, who: brief.contact, label: mark.text, from: brief.from, places: [task.title], detail: brief.detail });
+    return `<strong>${e(brief.title)}</strong><span>${mark?.html || ""}${line ? waitingNoteHTML(line) : e([task.title, brief.detail].filter(Boolean).join(" · "))}</span>`;
   }
   function overview(project, data) {
     const s = summary(data);
     const today = localISODate();
     const coordination = data.tasks.filter(taskOpen).flatMap(task =>
-      outstandingRequests(data, task).flatMap(request => requestBriefs(data, request, today).map(brief => ({task, request, brief}))));
+      outstandingRequests(data, task).flatMap(request => requestBriefs(data, task, request, today).map(brief => ({task, request, brief}))));
     const risks = data.tasks.map(task => dependencyRows(data,task,true)).join("");
     const needsAttention = !frozenCase(data) && (risks || coordination.length || s.issues.length || s.overdue.length || s.changed);
     const canDeliver = data.tasks.length > 0 && !s.incomplete.length && !s.changed;
@@ -955,7 +960,7 @@
       <aside class="d-side">
         ${needsAttention ? `<section class="d-attention"><h3>要處理與跟進</h3>${risks}
           ${s.overdue.map(task => `<button type="button" class="d-context-link" data-delivery-action="open" data-work="${e(task.id)}"><strong>${e(task.title)}</strong><span><b class="d-late">${dueLabel(task.due, task.dueTime)}</b> · 原訂 ${dateLabel(task.due)} 完成</span></button>`).join("")}
-          ${coordination.map(({task, request, brief}) => `<button type="button" class="d-context-link" data-delivery-action="${brief.route === "round-reply" ? "round-reply" : "open-request"}" ${brief.roundId ? 'data-round="' + e(brief.roundId) + '"' : ""} data-work="${e(task.id)}" data-item="${e(request.id)}"${brief.rowId ? ' data-row="' + e(brief.rowId) + '"' : ""}><strong>${e(brief.title)}</strong><span>${briefMark(request, brief, today)}${e([task.title, brief.detail].filter(Boolean).join(" · "))}</span></button>`).join("")}
+          ${coordination.map(({task, request, brief}) => `<button type="button" class="d-context-link" data-delivery-action="${brief.route === "round-reply" ? "round-reply" : "open-request"}" ${brief.roundId ? 'data-round="' + e(brief.roundId) + '"' : ""} data-work="${e(task.id)}" data-item="${e(request.id)}"${brief.rowId ? ' data-row="' + e(brief.rowId) + '"' : ""}>${briefHTML(task, request, brief, today)}</button>`).join("")}
           ${s.changed ? "<p>已完成的任務中有子任務重新開啟，請確認交付進度。</p>" : ""}${s.issues.length ? action("開啟待解決問題（" + s.issues.length + "）", "issues") : ""}</section>` : ""}
         ${agenda(project, data)}
         ${data.activity.length ? `<section><h3>近期紀錄</h3><div data-recent>${recentRecords(data)}</div></section>` : ""}
@@ -1680,13 +1685,10 @@
 
   function followTiming(due, followOn, today, inbound) {
     const follow = followOn || due;
-    const dates = [];
-    if (due) {
-      const dueState = inbound && due < today ? "（" + dueLabel(due) + "）" : "";
-      dates.push((inbound ? "交件日 " : "預計回覆 ") + dayLabel(due) + dueState);
-    }
-    if (follow === today) dates.push("今天請跟進");
-    else if (follow && follow < today) dates.push("原訂 " + dayLabel(follow) + " 跟進，請確認進度");
+    // How late it is stands in the row's label; here only the dates.
+    const dates = [due ? (inbound ? "交件日 " : "預計回覆 ") + dayLabel(due) : inbound ? "交件日未定" : "回覆日未定"];
+    if (follow === today) due === today ? dates[0] += "，請跟進" : dates.push("今天請跟進");
+    else if (follow && follow < today) dates.push(follow === due ? "已過跟進日" : "原訂 " + dayLabel(follow) + " 跟進，已過");
     else if (follow && follow !== due) dates.push(dayLabel(follow) + " 跟進");
     else if (follow) dates.push("當天跟進");
     else dates.push("跟進日未定");
@@ -1697,9 +1699,26 @@
     return task.requests.filter(req => requestOutstanding(data, req));
   }
 
-  // Both the case summary and the personal briefing describe the same handoff. `title` is the whole sentence; `asks` leaves out whom one waits
-  // for, for 「我在跟進」, where the label or the line below says that (`from`: who has already done their part).
-  function requestBrief(data, req, today) {
+  // ---- A row that waits on someone, on home 「我在跟進」 and on the case page: both are written by this, so they cannot differ (用語表「等別人的那一列」).
+  // The title is the thing itself (取得謄本). Whom one waits for is in the label, or first in the line below when the label is a date. No name or word is said twice:
+  // what the title, or an earlier part of the line, already says is left out.
+  function waitingRow({ title, who, label, from = "", places = [], detail = "" }) {
+    const whom = waitText(who), said = [title];
+    const rest = [from, ...places, ...detail.split(" · ")].map(text => text && label === "今天" ? text.replace(/^今天請跟進$/, "請跟進").replace(/^(交件日|預計回覆|跟進日) 今天/, "$1當天") : text)
+      .filter(text => text && !said.some(known => known.includes(text)) && said.push(text));
+    return { title, whom: label === whom ? "" : whom, note: rest.join(" · ") };
+  }
+  const waitingNoteHTML = row => `${row.whom ? cutHTML(row.whom) + (row.note ? " · " : "") : ""}${e(row.note)}`;
+  // What something asked for is called: the task, when that already names it (「取得印章」 for 「印章」) or the request has no name of its own.
+  // Several asked for one task keep their own names, or their rows would look the same.
+  const plainKind = /^(交件|補件|回覆|確認|核對)$/;
+  function askedThing(data, task, req) {
+    const alone = outstandingRequests(data, task).length < 2;
+    return req.assignment || plainKind.test(req.title.trim()) || alone && task.title.includes(req.title) ? task.title : req.title;
+  }
+  // Both the case summary and the personal briefing describe the same handoff. The title of one that waits on someone is the thing (see waitingRow);
+  // of one that is mine to do it is a sentence. `from`: who has already done their part.
+  function requestBrief(data, task, req, today) {
     const person = req.person || "對方";
     const inbound = req.direction === "inbound";
     if (req.items) {
@@ -1707,13 +1726,13 @@
       const ready = lists.stats(data, req);
       const progress = (next ? "「" + req.title + "」" : "清單") + "已備妥 " + ready + "/" + req.items.length + " 項";
       const info = [progress,
-        req.person && "送出對象：" + req.person, req.due && "清單期限 " + dayLabel(req.due)];
+        req.person && (next || req.state !== "waiting") && "送出對象：" + req.person, req.due && "清單期限 " + dayLabel(req.due)];
       const brief = {route:"open-request", cta:"開啟清單", day:req.due, detail:info.filter(Boolean).join(" · ")};
       if (!next) {
         brief.waiting = req.state === "waiting";
-        brief.asks = "確認 · " + req.title;
         brief.contact = brief.waiting && req.person;
-        brief.title = brief.waiting ? "「" + req.title + "」已送出，等" + person + "確認。"
+        if (brief.waiting) brief.from = "已送出確認";
+        brief.title = brief.waiting ? askedThing(data, task, req)
           : "「" + req.title + "」已備妥" + (req.person ? "，可以送出給" + person : "") + "。";
         return brief;
       }
@@ -1727,8 +1746,8 @@
         brief.supply = true;
         brief.title = item + "需要補件" + (next.item.note ? "：" + next.item.note : "。");
       } else if (next.source) {
-        brief.title = item + "等「" + next.source.title + "」交件。";
-        brief.asks = "交件 · " + next.item.title; brief.from = "由「" + next.source.title + "」交回";
+        const [own, other] = [next.item.title, next.source.title], same = own.includes(other) || other.includes(own);
+        brief.title = same && other.length > own.length ? other : own; brief.from = same ? "由這項任務交件" : "由「" + other + "」交件";
         brief.waiting = true;
       } else brief.title = "請準備" + item + "。";
       return brief;
@@ -1736,8 +1755,8 @@
     if (reviewable(req)) {
       const round = req.rounds.at(-1);
       const reviewer = req.returnTo && req.returnTo !== "我" ? req.returnTo : "";
-      const title = (round.person || person) + "已交件，" + (reviewer ? "等" + reviewer : "請") + "核對" + versionInBrief(round.artifacts) + "。";
-      return {title, asks:"核對" + versionInBrief(round.artifacts) + " · " + req.title, from:(round.person || person) + "已交件", waiting:!!reviewer, check:true, contact:reviewer, day:round.receivedDate, route:"home-check",
+      const handed = (round.person || person) + "已交件，", version = versionInBrief(round.artifacts);
+      return {title:reviewer ? askedThing(data, task, req) : handed + "請核對" + version + "。", from:handed + "待核對" + version, waiting:!!reviewer, check:true, contact:reviewer, day:round.receivedDate, route:"home-check",
         cta:reviewer ? "記錄核對結果" : "核對交件", detail:"收件日 " + dayLabel(round.receivedDate), roundId:round.id};
     }
     if (req.state === "waiting" || inbound && req.state === "revise") {
@@ -1749,11 +1768,9 @@
         return {title, day:due, route:"home-receive", cta:"記錄收件",
           detail:[req.reply, due && "交件日 " + dayLabel(due)].filter(Boolean).join(" · ")};
       }
-      const title = req.state === "revise" ? "已請" + person + "補件" : "等" + person + (inbound ? "交件" : "回覆");
-      const asks = (req.state === "revise" ? "補件" : inbound ? "交件" : "回覆") + " · " + req.title;
-      return {title:title + " · " + req.title, asks, waiting:true, contact:req.person, day:follow, route:req.assignment ? "home-receive" : "home-reply",
+      return {title:askedThing(data, task, req), waiting:true, contact:req.person, day:follow, route:req.assignment ? "home-receive" : "home-reply",
         late:inbound ? due : "", cta:inbound ? "記錄收件" : "記錄對方回覆", secondary:follow && follow <= today ? "記錄跟進" : "調整跟進日",
-        detail:[req.state === "revise" && req.reply, followTiming(due, req.followOn, today, inbound)].filter(Boolean).join(" · ")};
+        detail:[req.state === "revise" && (req.reply ? "補件：" + req.reply : "補件"), followTiming(due, req.followOn, today, inbound)].filter(Boolean).join(" · ")};
     }
     const title = inbound ? "請向" + person + "索取「" + req.title + "」。" : req.state === "revise" ?
       person + "請你修改「" + req.title + "」。" : "請準備「" + req.title + "」給" + person + "。";
@@ -1761,15 +1778,15 @@
       detail:[req.reply, req.due && "期限 " + dayLabel(req.due)].filter(Boolean).join(" · ")};
   }
 
-  function requestBriefs(data, req, today) {
-    const brief = requestBrief(data, req, today);
+  function requestBriefs(data, task, req, today) {
+    const brief = requestBrief(data, task, req, today);
     if (!req.items) return [brief];
     const waiting = req.rounds.filter(round => round.state === "waiting").map(round => {
       const pending = (round.items || []).filter(row => !row.response);
       const contact = round.person || req.person || "對方";
-      return {title:"等" + contact + "確認「" + req.title + "」", asks:"確認 · " + req.title, contact, waiting:true,
+      return {title:askedThing(data, task, req), contact, waiting:true,
         day:req.followOn || req.expectedDate, route:"round-reply", roundId:round.id, cta:"記錄對方回覆",
-        detail:[round.sentDate && "送出日 " + dayLabel(round.sentDate), req.followOn ? "跟進日 " + dayLabel(req.followOn) : req.expectedDate && "預計回覆 " + dayLabel(req.expectedDate), pending.map(row => row.title).join("、")].filter(Boolean).join(" · ")};
+        detail:[round.sentDate ? dayLabel(round.sentDate) + " 送出確認" : "已送出確認", req.followOn ? "跟進日 " + dayLabel(req.followOn) : req.expectedDate && "預計回覆 " + dayLabel(req.expectedDate), pending.map(row => row.title).join("、")].filter(Boolean).join(" · ")};
     });
     if (!waiting.length) return [brief];
     const hasWork = lists.nextItem(data, req) || lists.hasUnsent(data, req);
@@ -1852,9 +1869,9 @@
           if (opts.fromRequest && !late && taskLate && !dueInfo({ due: day, status: "queue" }).overdue) { late = taskLate; detail = [detail, "任務期限 " + dayLabel(taskLate) + " 已過"].filter(Boolean).join(" · "); }
           const info = describe(group, day, opts.time, late, opts);
           // 我在跟進 says whom one waits for once: in the label, or first in the line below when the label is a date.
-          const whom = group === following && info.label.text !== info.label.action ? info.label.action : "", whoFirst = [whom, group === following && opts.from].filter(Boolean);
-          const context = [opts.lead, project.name, where(title), detail].filter(Boolean).join(" · ");
-          const said = `${tagHTML([info.label.text, info.label.tone, info.label.tier])}<span class="d-home-text"><strong>${e(title)}</strong><small>${whoFirst.map(text => cutHTML(text) + " · ").join("")}${e(context)}</small></span>`, does = `${e(cta)}${opts.names ? `<span class="d-home-cut">${e(opts.names)}</span>` : ""}`;
+          const line = group === following && waitingRow({ title, who: opts.who, label: info.label.text, from: opts.from, places: [project.name, parent && !isCancelled(parent) && parent.title, task.title], detail });
+          const context = line ? line.note : [opts.lead, project.name, where(title), detail].filter(Boolean).join(" · ");
+          const said = `${tagHTML([info.label.text, info.label.tone, info.label.tier])}<span class="d-home-text"><strong>${e(title)}</strong><small>${line ? waitingNoteHTML(line) : e(context)}</small></span>`, does = `${e(cta)}${opts.names ? `<span class="d-home-cut">${e(opts.names)}</span>` : ""}`;
           // What a row does (finish, check, receive, send, reply …) is only ever done by its own button; the rest of the row opens the task (PROJECT.md 首頁的列).
           const row = route !== "open"
             ? `<div class="d-home-row is-split" data-route="${route}" ${target}>${openArea(project.id, opts.opens || task)}${said}<button type="button" class="d-home-action" data-delivery-action="${route}" ${target}${opts.names ? "" : ` aria-label="${e(cta)}：${e(title)}"`}>${does}</button></div>`
@@ -1865,13 +1882,13 @@
             requestId:opts.requestId || "", who:opts.who || "", step:route === "home-step", covers:opts.covers || [], whole:Boolean(opts.whole), kind:opts.kind || "", label:info.label, heading:title, note:context, attTitle:opts.attTitle || title, attContext:[where(opts.attTitle || title), detail].filter(Boolean).join(" / "),
             html:opts.under ? `<div class="d-home-group">${entry}${opts.under}</div>` : entry});
         };
-        for (const req of requests) for (const brief of requestBriefs(data, req, today)) {
+        for (const req of requests) for (const brief of requestBriefs(data, task, req, today)) {
           if (brief.contact) contacts.add(brief.contact);
           const target = 'data-item="' + e(req.id) + '"' +
             (brief.roundId ? ' data-round="' + e(brief.roundId) + '"' : "") +
             (brief.rowId ? ' data-row="' + e(brief.rowId) + '"' : "");
           const needsMe = requestWaitsOnMe(req, brief);
-          add(brief.waiting ? following : mine, brief.waiting ? brief.asks : brief.title, brief.day, brief.route, brief.cta, brief.detail, target, brief.secondary,
+          add(brief.waiting ? following : mine, brief.title, brief.day, brief.route, brief.cta, brief.detail, target, brief.secondary,
             {late:brief.late, who:brief.contact, from:brief.from, received:brief.route === "home-check", fromRequest:true, needsMe, requestId:req.id, attTitle:req.title, kind:needsMe && brief.check ? "待核對" : requestName(req)});
         }
         // Something of the task's own is waiting besides its sub-tasks (a list, an assignment, a result to check or confirm): that has a row of its own.
@@ -1912,7 +1929,7 @@
           const review = task.reviewRounds.findLast(round => round.state === "waiting") || task.review;
           const mineToReview = review?.person === "我";
           if (review?.person && !mineToReview) contacts.add(review.person);
-          add(mineToReview ? mine : following, mineToReview ? "任務已交回，請核對結果。" : "確認 · " + task.title, review?.expectedDate, "open", "開啟任務", [!review?.person && "確認人未指定", review?.expectedDate && "預計回覆 " + dayLabel(review.expectedDate)].filter(Boolean).join(" · "), "", "", {needsMe:mineToReview, who:mineToReview ? "" : review?.person, kind:"待核對"});
+          add(mineToReview ? mine : following, mineToReview ? "任務已交回，請核對結果。" : task.title, review?.expectedDate, "open", "開啟任務", [!review?.person && "確認人未指定", review?.expectedDate && "預計回覆 " + dayLabel(review.expectedDate)].filter(Boolean).join(" · "), "", "", {needsMe:mineToReview, who:mineToReview ? "" : review?.person, from:review?.person ? "已送出確認" : "", kind:"待核對"});
         }
         // The task's own date and what it says stay on home even when it has sub-tasks open under it; with plain ones left, the row above has said it.
         if (!whole && (!assignment || assignment.state === "cancelled") && !requests.length && (!(openSteps.length || waitingOnChildren) || ownDue)) {

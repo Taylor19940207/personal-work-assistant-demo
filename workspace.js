@@ -412,8 +412,8 @@
     await writeBodies(records);
     // Snapshot immediately before the synchronous metadata commit, after file IO.
     const before = snapshot(), previousError = workspaceLoadError, previousUnreadable = workspaceUnreadable;
-    const previousRaw = localStorage.getItem(workspaceStorageKey);
-    const previousUndo = localStorage.getItem(undoKey), keptRaw = `${workspaceStorageKey}-unreadable-${Date.now()}`;
+    const previousRaw = unreadableRaw();
+    const previousUndo = localStorage.getItem(undoKey), keptRaw = unreadablePrefix + Date.now();
     const importedIds = [], cameIn = [], replaced = [];
     let undoTouched = false;
     try {
@@ -454,12 +454,12 @@
       const newDeletions = clone(prepared.deletionLog || []).filter(item => !deletionLog.some(known => known.id === item.id));
       deletionLog.push(...newDeletions); deletionLog.sort((a, b) => b.at.localeCompare(a.at));
       // Outside the cases: 復原上次還原 takes their own 「由備份還原」 away with them.
-      const entry = restoreRecord({}, [prepared.fileName, named("新增案件：", cameIn), named("覆蓋案件：", replaced), !importedIds.length && "只有文件"].filter(Boolean).join("；"));
+      const entry = restoreRecord({}, [prepared.fileName, named("新增案件：", cameIn), named("覆蓋案件：", replaced), !importedIds.length && "只有文件", previousUnreadable && "還原前的資料讀不出來，已另存"].filter(Boolean).join("；"));
       deletionLog.unshift(entry);
       // The way back first, the data last: once the data is stored nothing is left that could still fail.
       // It says exactly what this restore touched, so undo reverses only that; existing blob records remain available to it.
       const priorDocIds = new Set(before.documentLibrary.documents.map(doc => doc.id));
-      const undo = JSON.stringify({ ...before, at: new Date().toISOString(), importedIds, restoreId: entry.id, addedDeletionIds: newDeletions.map(item => item.id), addedDocIds: incoming.documentLibrary.documents.map(doc => doc.id).filter(id => !priorDocIds.has(id)) });
+      const undo = JSON.stringify({ ...before, at: new Date().toISOString(), ...(previousUnreadable && { unreadable: true }), importedIds, restoreId: entry.id, addedDeletionIds: newDeletions.map(item => item.id), addedDocIds: incoming.documentLibrary.documents.map(doc => doc.id).filter(id => !priorDocIds.has(id)) });
       storeTogether([...(previousError && previousRaw ? [[keptRaw, previousRaw]] : []), [undoKey, undo]]);
       undoTouched = true;
       workspaceLoadError = ""; workspaceUnreadable = false; persist();
@@ -483,6 +483,17 @@
     const here = (saved.importedIds || saved.projects.map(project => project.id)).map(getProject).filter(Boolean), before = new Set(saved.projects.map(project => project.id));
     return [["會拿掉還原時帶進來的案件", here.filter(project => !before.has(project.id)).map(project => project.name)], ["回到還原前的內容", here.filter(project => before.has(project.id)).map(project => project.name)]];
   }
+  const savedUndo = () => { try { return JSON.parse(localStorage.getItem(undoKey) || "null"); } catch { return null; } };
+  // Before a new restore: there is one way back only, and which one is given up.
+  function replacesUndo() {
+    const saved = savedUndo(); if (!saved) return "";
+    const names = undoReach().flatMap(([, list]) => list), at = saved.at ? `${e(deliveryModel.whenOf(saved))} ` : "";
+    return `<p class="d-help">復原點只有一個，這次還原會換掉它：之後「復原上次還原」只能取消這一次，不能再取消 ${at}那次還原${names.length ? `（${names.map(name => `「${e(name)}」`).join("、")}）` : ""}。</p>`;
+  }
+  // The one form that takes a restore back, from 案件與備份 and from the message right after it.
+  const undoForm = () => display("復原上次還原", "案件會回到上次還原之前的狀態；還原之後在這些案件做的編輯也會被復原。", namedCases(undoReach())
+    + (savedUndo()?.unreadable ? `<p class="d-help">上次還原之前的資料讀不出來，所以沒有舊案件可以放回。讀不出來的原始資料另存在這台裝置，不會刪除，可以在「案件與備份」下載。</p>` : "")
+    + `<p class="d-help">需要保留目前編輯時，先匯出一份完整備份。</p>`, "回到還原前", () => { undoImport(); showToast("已復原上次還原"); });
   const namedCases = groups => groups.filter(([, names]) => names.length).map(([label, names]) => `<div class="w-named-cases"><strong>${label}</strong><ul class="w-import-list">${names.map(name => `<li>${e(name)}</li>`).join("")}</ul></div>`).join("");
   function undoImport() {
     const saved = JSON.parse(localStorage.getItem(undoKey) || "null");
@@ -563,13 +574,19 @@
         openProjectRoom(project.id, "overview"); showToast(`已建立案件「${project.name}」`);
       });
   }
+  // In 案件與備份 for as long as there is any: every original that could not be read, to be fetched.
+  function rawSection() {
+    const kept = keptRaws(); if (!kept.length && !workspaceUnreadable) return "";
+    const line = (text, extra = "") => `<div class="d-actions"><span>${text}</span>${button("下載原始資料", "download-raw", extra)}</div>`;
+    return `<section class="w-backup"><h3>讀不出來的原始資料</h3><p class="d-help">原始資料還在這台裝置，沒有刪除。下載後可以保存，或另行處理。</p>${workspaceUnreadable ? line("目前的資料") : ""}${kept.map(({ key, at }) => line(at ? `${e(deliveryModel.whenOf({ at: new Date(at).toISOString() }))} 另存` : "另存的一份", `data-raw="${e(key)}"`)).join("")}</section>`;
+  }
   let managerTab = "active";
   function manager() {
     const archived = managerTab === "archived";
     const samplePage = location.protocol === "file:" && !location.pathname.includes("/dist/") ? "./dist/examples.html" : "./examples.html";
     const projects = topologyProjects.filter(project => (workspaceData[project.id].lifecycle === "archived") === archived);
     display("案件與備份", "",
-      `<div class="w-manager-tools">${button("＋ 建立案件", "new-project")}${window.exampleWorkspace ? '<a class="d-action" href="./index.html">回我的工作區</a>' : '<a class="d-action" href="'+samplePage+'" target="_blank" rel="noopener">開啟範例案件 ↗</a>'}${button(`目前案件 ${getPortfolioProjects().length}`, "active", `aria-pressed="${!archived}"`)}${button(`已封存 ${topologyProjects.length - getPortfolioProjects().length}`, "archived", `aria-pressed="${archived}"`)}</div>${projects.length ? `<label>搜尋案件<input type="search" data-project-search placeholder="案件名稱或交付目標" autocomplete="off"></label>` : ""}<div class="w-project-list">${projects.map(project => `<div class="w-project-row" data-search="${e(`${project.name} ${workspaceData[project.id].goal.title || ""}`.toLowerCase())}"><button type="button" class="d-work-link" data-workspace-action="open-project" data-project="${e(project.id)}"><strong>${e(project.name)}</strong><small>${e(workspaceData[project.id].goal.title || project.name)} · ${e(getProjectSnapshot(project).state)}</small></button>${button(archived ? "還原" : "管理", archived ? "restore-project" : "manage-project", `data-project="${e(project.id)}"`)}${archived ? button("管理", "manage-project", `data-project="${e(project.id)}"`) : ""}</div>`).join("") || `<p class="d-help">${archived ? "沒有已封存的案件。" : "沒有進行中的案件。可以建立案件，或到「已封存」還原。"}</p>`}<p class="d-help" data-project-search-empty hidden>找不到符合的案件。換個較短的字試試。</p></div>${deletionList()}<label class="w-my-name">我的名字<input data-my-name type="text" maxlength="40" autocomplete="name" placeholder="沒填時寫「我」" value="${e(appSettings.get("person").displayName)}"><small>寫在之後的每一筆紀錄上，說明是誰做的。</small></label><p><a class="d-action" href="./glossary.html" target="_blank" rel="noopener">任務用語辭典 ↗</a></p><section class="w-backup"><h3>完整備份</h3><p class="d-help">備份包含案件、文件庫、各版原檔和文件履歷。外部連結只備份網址。</p><div class="d-actions">${button("匯出完整備份", "export")}${button("從備份匯入", "import")}${localStorage.getItem(undoKey) ? button("復原上次還原", "undo-import") : ""}${localStorage.getItem(deliveryModel.subtaskBackupKey) ? button("還原到子任務整併前", "restore-subtasks") : ""}</div><p class="d-help">資料存放在目前裝置的這個瀏覽器。清除瀏覽器資料前，請先匯出備份。</p></section>`, "", null, { wide: true });
+      `<div class="w-manager-tools">${button("＋ 建立案件", "new-project")}${window.exampleWorkspace ? '<a class="d-action" href="./index.html">回我的工作區</a>' : '<a class="d-action" href="'+samplePage+'" target="_blank" rel="noopener">開啟範例案件 ↗</a>'}${button(`目前案件 ${getPortfolioProjects().length}`, "active", `aria-pressed="${!archived}"`)}${button(`已封存 ${topologyProjects.length - getPortfolioProjects().length}`, "archived", `aria-pressed="${archived}"`)}</div>${projects.length ? `<label>搜尋案件<input type="search" data-project-search placeholder="案件名稱或交付目標" autocomplete="off"></label>` : ""}<div class="w-project-list">${projects.map(project => `<div class="w-project-row" data-search="${e(`${project.name} ${workspaceData[project.id].goal.title || ""}`.toLowerCase())}"><button type="button" class="d-work-link" data-workspace-action="open-project" data-project="${e(project.id)}"><strong>${e(project.name)}</strong><small>${e(workspaceData[project.id].goal.title || project.name)} · ${e(getProjectSnapshot(project).state)}</small></button>${button(archived ? "還原" : "管理", archived ? "restore-project" : "manage-project", `data-project="${e(project.id)}"`)}${archived ? button("管理", "manage-project", `data-project="${e(project.id)}"`) : ""}</div>`).join("") || `<p class="d-help">${archived ? "沒有已封存的案件。" : "沒有進行中的案件。可以建立案件，或到「已封存」還原。"}</p>`}<p class="d-help" data-project-search-empty hidden>找不到符合的案件。換個較短的字試試。</p></div>${deletionList()}<label class="w-my-name">我的名字<input data-my-name type="text" maxlength="40" autocomplete="name" placeholder="沒填時寫「我」" value="${e(appSettings.get("person").displayName)}"><small>寫在之後的每一筆紀錄上，說明是誰做的。</small></label><p><a class="d-action" href="./glossary.html" target="_blank" rel="noopener">任務用語辭典 ↗</a></p><section class="w-backup"><h3>完整備份</h3><p class="d-help">備份包含案件、文件庫、各版原檔和文件履歷。外部連結只備份網址。</p><div class="d-actions">${button("匯出完整備份", "export")}${button("從備份匯入", "import")}${localStorage.getItem(undoKey) ? button("復原上次還原", "undo-import") : ""}${localStorage.getItem(deliveryModel.subtaskBackupKey) ? button("還原到子任務整併前", "restore-subtasks") : ""}</div><p class="d-help">資料存放在目前裝置的這個瀏覽器。清除瀏覽器資料前，請先匯出備份。</p></section>${rawSection()}`, "", null, { wide: true });
   }
   // The end of the top bar, opened: where the data is and, when something is wrong, the ways out.
   function storageDialog() {
@@ -610,9 +627,9 @@
       const matched = prepared.projects.map(existingFor), conflicts = matched.filter(Boolean).length;
       const names = prepared.projects.filter((project, index) => matched[index]).map(project => `「${e(project.name)}」`).join("、");
       display("還原備份", `已檢查 ${prepared.projects.length} 個案件與 ${prepared.records.length} 個文件版本。${conflicts ? `其中 ${names} 已存在（先前已匯入或本來就有），請選擇要覆蓋，還是另存為副本。` : ""}`,
-        `<ul class="w-import-list">${prepared.projects.map((project, index) => `<li>${e(project.name)} · ${prepared.workspaceData[project.id].tasks.length} 項任務${matched[index] ? "（已存在）" : ""}</li>`).join("")}</ul>` + (conflicts ? `<label>已存在的案件如何處理<select name="mode"><option value="replace">覆蓋：用備份取代目前的內容（之後可復原）</option><option value="copy">另存：新增一份副本，保留目前案件</option></select></label>` : `<input type="hidden" name="mode" value="copy">`) + `<p class="d-help">未出現在備份中的案件會保留。還原原案件也會還原共用文件的目前版本，所有引用案件都會看到變更；既有的額外版本與履歷保留。還原前會保存整個工作區的復原點。</p>`, "確認還原", async values => {
+        `<ul class="w-import-list">${prepared.projects.map((project, index) => `<li>${e(project.name)} · ${prepared.workspaceData[project.id].tasks.length} 項任務${matched[index] ? "（已存在）" : ""}</li>`).join("")}</ul>` + (conflicts ? `<label>已存在的案件如何處理<select name="mode"><option value="replace">覆蓋：用備份取代目前的內容（之後可復原）</option><option value="copy">另存：新增一份副本，保留目前案件</option></select></label>` : `<input type="hidden" name="mode" value="copy">`) + `<p class="d-help">未出現在備份中的案件會保留。還原原案件也會還原共用文件的目前版本，所有引用案件都會看到變更；既有的額外版本與履歷保留。${workspaceUnreadable ? "目前讀不出來的原始資料會先另存在這台裝置，不會刪除，之後可以在「案件與備份」下載。" : "還原前會保存整個工作區的復原點。"}</p>${replacesUndo()}`, "確認還原", async values => {
           const ids = await applyImport(prepared, value(values, "mode"));
-          openProjectRoom(ids[0], "overview"); showToast(`已還原 ${ids.length} 個案件與文件`, { label: "復原", run: () => { try { undoImport(); showToast("已回到還原前的資料"); } catch (error) { showToast(userMessage(error, { what: "沒有復原成功", impact: "目前的資料沒有變動", next: "請到「案件與備份」再試一次" })); } } });
+          openProjectRoom(ids[0], "overview"); showToast(`已還原 ${ids.length} 個案件與文件`, { label: "復原", run: undoForm });
         });
     } catch (error) { showToast(userMessage(error, { what: "備份沒有還原", next: "請改用另一份由這個工作台匯出的備份檔" })); }
   };
@@ -648,13 +665,13 @@
       if (action === "export") { dialog.close(); return exportWorkspaceBackup(); }
       if (action === "import") { dialog.close(); return backupInput.click(); }
       if (action === "download-raw") {
-        const raw = localStorage.getItem(workspaceStorageKey) || "";
+        const raw = localStorage.getItem(control.dataset.raw || (workspaceUnreadable ? "" : keptRaws()[0]?.key) || "") || unreadableRaw();
         const url = URL.createObjectURL(new Blob([raw], { type: "application/json" })), anchor = document.createElement("a");
         anchor.href = url; anchor.download = `personal-assistant-unreadable-${localISODate()}.json`; anchor.click();
         setTimeout(() => URL.revokeObjectURL(url), 60000);
         return showToast("已下載讀不出來的原始資料（原始內容仍保留在這台裝置）");
       }
-      if (action === "undo-import") return display("復原上次還原", "案件會回到上次還原之前的狀態；還原之後在這些案件做的編輯也會被復原。", namedCases(undoReach()) + `<p class="d-help">需要保留目前編輯時，先匯出一份完整備份。</p>`, "回到還原前", () => { undoImport(); showToast("已復原上次還原"); });
+      if (action === "undo-import") return undoForm();
       if (action === "restore-subtasks") {
         const plan = deliveryModel.beforeSubtaskMigration();
         return display("還原到子任務整併前", workspaceUnreadable ? "目前的資料讀不出來，無法列出整併之後新增的案件。還原前會把讀不出來的原始資料另存在這台裝置，不會刪除。" : `只有整併前就有的案件會回到當時的內容${plan.at ? `（${e(deliveryModel.whenOf(plan))}）` : ""}；之後新增的案件和文件都會保留。`,
@@ -763,7 +780,7 @@
     showSaveState(workspaceUnreadable ? "unreadable" : "failed");
     const notice = document.createElement("div"); notice.className = "w-load-error"; notice.setAttribute("role", "alert");
     // In the page flow (never laid over the controls). Data that is readable but cannot be written can also be exported.
-    notice.innerHTML = `<span class="state" data-tier="urgent">${workspaceUnreadable ? "資料讀不出來" : "沒有儲存"}</span><span>${e(workspaceLoadError)}</span> ${button("匯入備份", "import")}${workspaceUnreadable ? "" : button("匯出備份", "export-keep")}`; workspace.prepend(notice);
+    notice.innerHTML = `<span class="state" data-tier="urgent">${workspaceUnreadable ? "資料讀不出來" : "沒有儲存"}</span><span>${e(workspaceLoadError)}</span> ${button("匯入備份", "import")}${workspaceUnreadable ? button("下載原始資料", "download-raw") : button("匯出備份", "export-keep")}`; workspace.prepend(notice);
     toast.classList.remove("is-visible"); // the same words are in the notice, which stays
   }
   window.workspaceManager = { createProject, addProject, renameProject, archiveProject, restoreProject, deleteProject, storeFiles, fileContext, readBody, buildBackup, prepareImport, applyImport, undoImport, undoKey, restoreRecord, accessFile, snapshot, rollback, newProjectDialog };
