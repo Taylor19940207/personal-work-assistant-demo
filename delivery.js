@@ -159,23 +159,50 @@
       workspaceLoadError = "無法在整併子任務前留下備份（瀏覽器儲存空間不足），已停止寫入以保留原始資料。請先匯出備份或清出空間後重新整理。";
     }
   }
-  // One-step way back: put the stored values back as they were before the migration. The revision is moved
-  // forward so another tab holding the old revision is still refused. Run again, the migration is deterministic.
-  function restoreBeforeSubtaskMigration({ reload = true } = {}) {
+  // What 「還原到子任務整併前」 would leave, without doing it: the form names the cases from this and the action stores it, so they cannot differ.
+  // Only the cases that were there before the merge go back. A case added since has nothing to go back to: it stays, and so do all documents.
+  function beforeSubtaskMigration() {
     const saved = JSON.parse(localStorage.getItem(subtaskBackupKey) || "null");
     if (!saved?.entries) throw new Error("沒有整併子任務前的備份");
+    const current = workspaceManager.snapshot(), nameOf = (list, id) => list.find(project => project.id === id)?.name;
+    const older = Object.keys(saved.entries).filter(key => key !== saved.storageKey).sort().at(-1); // stored by a version before 6: no list of cases of its own
+    const kept = JSON.parse(saved.entries[saved.storageKey] ?? saved.entries[older] ?? "null");
+    const data = kept?.workspaceData || kept;
+    if (!data || typeof data !== "object" || Array.isArray(data)) throw new Error("整併子任務前的備份讀不出來");
+    const projects = (Array.isArray(kept.projects) ? kept.projects : Object.keys(data).map(id => [...current.projects, ...builtInProjects].find(project => project.id === id)).filter(Boolean)).filter(project => data[project.id]);
+    const old = new Set(projects.map(project => project.id)), added = current.projects.filter(project => !old.has(project.id));
+    const documents = structuredClone(current.documentLibrary.documents);
+    for (const doc of kept.documentLibrary?.documents || []) {
+      const here = documents.find(item => item.id === doc.id);
+      if (!here) { documents.push(doc); continue; }
+      for (const list of ["versions", "events"]) here[list].push(...(doc[list] || []).filter(item => !here[list].some(known => known.id === item.id)));
+    }
+    const payload = { ...(kept.workspaceData && kept), schemaVersion: workspaceSchemaVersion, projects: [...projects, ...added],
+      workspaceData: { ...Object.fromEntries(projects.map(project => [project.id, data[project.id]])), ...Object.fromEntries(added.map(project => [project.id, current.workspaceData[project.id]])) },
+      documentLibrary: { ...kept.documentLibrary, documents } };
+    return { saved, payload, current, ids: [...old], at: saved.at || "", // names: go back / come back from being deleted / stay
+      back: projects.filter(project => nameOf(current.projects, project.id)).map(project => nameOf(current.projects, project.id)), returned: projects.filter(project => !nameOf(current.projects, project.id)).map(project => project.name), stay: added.map(project => project.name) };
+  }
+  // One step back, and one step forth again: 復原上次還原 undoes it like any other restore, and it is on the same record outside the cases.
+  // The revision is moved forward so another tab holding the old revision is still refused. Run again, the migration is deterministic.
+  function restoreBeforeSubtaskMigration({ reload = true } = {}) {
+    const { saved, payload, current, ids, back, returned, stay } = beforeSubtaskMigration();
     if (otherTabAhead()) throw new Error(workspaceSaveError); // never over what another tab has just saved
-    const main = saved.entries[saved.storageKey], payload = main === undefined ? null : JSON.parse(main);
     // Put back means stay put: those projects are not merged again when the page loads.
-    const held = Object.entries(payload?.workspaceData || {}).filter(([, data]) => hasOldChecklist(data)).map(([id]) => id);
-    if (payload && deletionLog.length) payload.deletionLog = [...deletionLog]; // what was deleted for good stays known
-    if (payload) payload.revision = Math.max(Number(payload.revision) || 0, readStoredRevision()) + 1;
+    const held = Object.entries(payload.workspaceData).filter(([, data]) => hasOldChecklist(data)).map(([id]) => id);
+    const named = (label, names) => names.length && label + names.join("、");
+    const entry = workspaceManager.restoreRecord({ title: "還原到子任務整併前" }, [named("回到整併前的內容：", back), named(workspaceUnreadable ? "放回案件：" : "放回已刪除的案件：", returned), named("之後新增、沒有變動：", stay), workspaceUnreadable && "還原前的資料讀不出來，已另存"].filter(Boolean).join("；"));
+    payload.deletionLog = [entry, ...current.deletionLog]; // what was deleted for good stays known
+    payload.revision = Math.max(Number(payload.revision) || 0, readStoredRevision()) + 1;
+    const knownDocs = new Set(current.documentLibrary.documents.map(doc => doc.id)), unreadable = workspaceUnreadable && localStorage.getItem(workspaceStorageKey);
     storeTogether([
+      // Unreadable data is no state to come back to: it is kept aside instead.
+      workspaceUnreadable ? [`${workspaceStorageKey}-unreadable-${Date.now()}`, unreadable || ""] : [workspaceManager.undoKey, JSON.stringify({ ...current, at: entry.at, importedIds: ids, restoreId: entry.id, held: heldProjects(), addedDocIds: payload.documentLibrary.documents.map(doc => doc.id).filter(id => !knownDocs.has(id)) })],
       ...Object.entries(saved.entries).filter(([key]) => key !== saved.storageKey),
       [subtaskHoldKey, held.length ? JSON.stringify(held) : null],
-      [saved.storageKey, payload && JSON.stringify(payload)]
+      [saved.storageKey, JSON.stringify(payload)]
     ]);
-    if (reload) location.reload();
+    if (reload) reloadPage();
     return saved;
   }
   backupBeforeSubtaskMigration();
@@ -1518,6 +1545,8 @@
     (task.requests ||= []).unshift(target);
     return target;
   }
+  // The day something is due back from someone: changed by a new agreement, a request to complete it, or when it is asked for.
+  const handInChange = (request, due) => dueChange("交件日", dueText(request.due), dueText(due));
   function assignmentForm(data, task) {
     const priorAssignment = assignmentOf(task);
     const assignment = priorAssignment && !closedRequest(priorAssignment) ? priorAssignment : null;
@@ -1531,14 +1560,14 @@
       "儲存指派", values => {
         validateExecution(data, task, values);
         const person = requiredValue(values, "person", "請填負責人");
-        const previous = assignment?.person;
+        const previous = assignment?.person, moved = assignment && handInChange(assignment, textValue(values, "due"));
         const target = assignment || { id: uid("request"), assignment: true, direction: "inbound", state: "waiting", rounds: [], title: task.title };
         Object.assign(target, { person, returnTo: textValue(values, "returnTo") || "我", due: textValue(values, "due"), followOn: textValue(values, "followOn") });
         target.expectedDate = target.due;
         if (!assignment) task.requests.unshift(target);
         beginExecution(data, task, values);
         record(data, task, previous && previous !== person ? "改派任務" : "設定指派",
-          [previous && previous !== person ? previous + " → " + person : person, "交回給" + target.returnTo, target.due].filter(Boolean).join(" · "));
+          [previous && previous !== person ? previous + " → " + person : person, "交回給" + target.returnTo, moved ? moved.text : target.due].filter(Boolean).join(" · "), moved?.more);
       });
     if (assignment) requireFormChange();
   }
@@ -1612,12 +1641,12 @@
       "儲存核對結果", values => {
         const revise = textValue(values, "result") === "revise";
         const reason = revise ? requiredValue(values, "reason", "請說明補件內容") : "核對合格";
-        const state = revise ? "revise" : "accepted", undo = track(data, task, request);
+        const state = revise ? "revise" : "accepted", undo = track(data, task, request), moved = revise && handInChange(request, textValue(values, "due"));
         Object.assign(round, { state, reply: reason, replyDate: localISODate(), repliedAt: now() });
         Object.assign(request, { state, reply: reason });
         if (revise) Object.assign(request, { due: textValue(values, "due"), expectedDate: textValue(values, "due"), followOn: textValue(values, "followOn") });
         transition(data, task, revise || stillNeeded(data, task, request) ? "doing" : "done", reason, false, { proof: Boolean(round.note || round.artifacts?.length) });
-        record(data, task, revise ? "請補件" : "本輪核對合格", reason, undo());
+        record(data, task, revise ? "請補件" : "本輪核對合格", [reason, moved && moved.text].filter(Boolean).join(" · "), { ...undo(), ...(moved && moved.more) });
       });
     const result = dialog.querySelector('[name="result"]');
     result.addEventListener("change", () => {
@@ -1668,7 +1697,8 @@
     return task.requests.filter(req => requestOutstanding(data, req));
   }
 
-  // Both the case summary and the personal briefing describe the same handoff.
+  // Both the case summary and the personal briefing describe the same handoff. `title` is the whole sentence; `asks` leaves out whom one waits
+  // for, for 「我在跟進」, where the label or the line below says that (`from`: who has already done their part).
   function requestBrief(data, req, today) {
     const person = req.person || "對方";
     const inbound = req.direction === "inbound";
@@ -1681,6 +1711,7 @@
       const brief = {route:"open-request", cta:"開啟清單", day:req.due, detail:info.filter(Boolean).join(" · ")};
       if (!next) {
         brief.waiting = req.state === "waiting";
+        brief.asks = "確認 · " + req.title;
         brief.contact = brief.waiting && req.person;
         brief.title = brief.waiting ? "「" + req.title + "」已送出，等" + person + "確認。"
           : "「" + req.title + "」已備妥" + (req.person ? "，可以送出給" + person : "") + "。";
@@ -1697,6 +1728,7 @@
         brief.title = item + "需要補件" + (next.item.note ? "：" + next.item.note : "。");
       } else if (next.source) {
         brief.title = item + "等「" + next.source.title + "」交件。";
+        brief.asks = "交件 · " + next.item.title; brief.from = "由「" + next.source.title + "」交回";
         brief.waiting = true;
       } else brief.title = "請準備" + item + "。";
       return brief;
@@ -1705,7 +1737,7 @@
       const round = req.rounds.at(-1);
       const reviewer = req.returnTo && req.returnTo !== "我" ? req.returnTo : "";
       const title = (round.person || person) + "已交件，" + (reviewer ? "等" + reviewer : "請") + "核對" + versionInBrief(round.artifacts) + "。";
-      return {title, waiting:!!reviewer, check:true, contact:reviewer, day:round.receivedDate, route:"home-check",
+      return {title, asks:"核對" + versionInBrief(round.artifacts) + " · " + req.title, from:(round.person || person) + "已交件", waiting:!!reviewer, check:true, contact:reviewer, day:round.receivedDate, route:"home-check",
         cta:reviewer ? "記錄核對結果" : "核對交件", detail:"收件日 " + dayLabel(round.receivedDate), roundId:round.id};
     }
     if (req.state === "waiting" || inbound && req.state === "revise") {
@@ -1718,7 +1750,8 @@
           detail:[req.reply, due && "交件日 " + dayLabel(due)].filter(Boolean).join(" · ")};
       }
       const title = req.state === "revise" ? "已請" + person + "補件" : "等" + person + (inbound ? "交件" : "回覆");
-      return {title:title + " · " + req.title, waiting:true, contact:req.person, day:follow, route:req.assignment ? "home-receive" : "home-reply",
+      const asks = (req.state === "revise" ? "補件" : inbound ? "交件" : "回覆") + " · " + req.title;
+      return {title:title + " · " + req.title, asks, waiting:true, contact:req.person, day:follow, route:req.assignment ? "home-receive" : "home-reply",
         late:inbound ? due : "", cta:inbound ? "記錄收件" : "記錄對方回覆", secondary:follow && follow <= today ? "記錄跟進" : "調整跟進日",
         detail:[req.state === "revise" && req.reply, followTiming(due, req.followOn, today, inbound)].filter(Boolean).join(" · ")};
     }
@@ -1734,7 +1767,7 @@
     const waiting = req.rounds.filter(round => round.state === "waiting").map(round => {
       const pending = (round.items || []).filter(row => !row.response);
       const contact = round.person || req.person || "對方";
-      return {title:"等" + contact + "確認「" + req.title + "」", contact, waiting:true,
+      return {title:"等" + contact + "確認「" + req.title + "」", asks:"確認 · " + req.title, contact, waiting:true,
         day:req.followOn || req.expectedDate, route:"round-reply", roundId:round.id, cta:"記錄對方回覆",
         detail:[round.sentDate && "送出日 " + dayLabel(round.sentDate), req.followOn ? "跟進日 " + dayLabel(req.followOn) : req.expectedDate && "預計回覆 " + dayLabel(req.expectedDate), pending.map(row => row.title).join("、")].filter(Boolean).join(" · ")};
     });
@@ -1762,7 +1795,9 @@
   }
   // The same word has the same colour everywhere (用語表「拓樸圖節點的狀況」): late, mine to handle, waiting on someone, or just a date.
   const labelTier = (tone, action = "", waiting = false) => tone === "is-overdue" ? "urgent" : tone === "is-today" ? "attention" : waiting ? "waiting" : action ? "attention" : "normal";
-  const tagHTML = ([text, tone, tier = labelTier(tone)]) => `<span class="d-home-due${tone ? " " + tone : ""}" data-tier="${tier}">${e(text)}</span>`;
+  // 等〈對象〉 stays on one line: a long name is cut, and is whole in the title and on the task page.
+  const tagHTML = ([text, tone, tier = labelTier(tone)]) => `<span class="d-home-due${tone ? " " + tone : ""}" data-tier="${tier}"${tier === "waiting" ? ` title="${e(text)}"` : ""}>${tier === "waiting" ? `<span>${e(text)}</span>` : e(text)}</span>`;
+  const cutHTML = text => `<span class="d-home-who" title="${e(text)}">${e(text)}</span>`;
   // Decided by state only (something to check, something sent back to me), never by words a person typed into a title.
   const requestWaitsOnMe = (req, brief) => !brief.waiting && Boolean(brief.check || brief.supply || req.state === "revise");
 
@@ -1816,8 +1851,10 @@
           let late = opts.late && opts.late < today ? opts.late : "";
           if (opts.fromRequest && !late && taskLate && !dueInfo({ due: day, status: "queue" }).overdue) { late = taskLate; detail = [detail, "任務期限 " + dayLabel(taskLate) + " 已過"].filter(Boolean).join(" · "); }
           const info = describe(group, day, opts.time, late, opts);
+          // 我在跟進 says whom one waits for once: in the label, or first in the line below when the label is a date.
+          const whom = group === following && info.label.text !== info.label.action ? info.label.action : "", whoFirst = [whom, group === following && opts.from].filter(Boolean);
           const context = [opts.lead, project.name, where(title), detail].filter(Boolean).join(" · ");
-          const said = `${tagHTML([info.label.text, info.label.tone, info.label.tier])}<span class="d-home-text"><strong>${e(title)}</strong><small>${e(context)}</small></span>`, does = `${e(cta)}${opts.names ? `<span class="d-home-cut">${e(opts.names)}</span>` : ""}`;
+          const said = `${tagHTML([info.label.text, info.label.tone, info.label.tier])}<span class="d-home-text"><strong>${e(title)}</strong><small>${whoFirst.map(text => cutHTML(text) + " · ").join("")}${e(context)}</small></span>`, does = `${e(cta)}${opts.names ? `<span class="d-home-cut">${e(opts.names)}</span>` : ""}`;
           // What a row does (finish, check, receive, send, reply …) is only ever done by its own button; the rest of the row opens the task (PROJECT.md 首頁的列).
           const row = route !== "open"
             ? `<div class="d-home-row is-split" data-route="${route}" ${target}>${openArea(project.id, opts.opens || task)}${said}<button type="button" class="d-home-action" data-delivery-action="${route}" ${target}${opts.names ? "" : ` aria-label="${e(cta)}：${e(title)}"`}>${does}</button></div>`
@@ -1834,8 +1871,8 @@
             (brief.roundId ? ' data-round="' + e(brief.roundId) + '"' : "") +
             (brief.rowId ? ' data-row="' + e(brief.rowId) + '"' : "");
           const needsMe = requestWaitsOnMe(req, brief);
-          add(brief.waiting ? following : mine, brief.title, brief.day, brief.route, brief.cta, brief.detail, target, brief.secondary,
-            {late:brief.late, who:brief.contact, received:brief.route === "home-check", fromRequest:true, needsMe, requestId:req.id, attTitle:req.title, kind:needsMe && brief.check ? "待核對" : requestName(req)});
+          add(brief.waiting ? following : mine, brief.waiting ? brief.asks : brief.title, brief.day, brief.route, brief.cta, brief.detail, target, brief.secondary,
+            {late:brief.late, who:brief.contact, from:brief.from, received:brief.route === "home-check", fromRequest:true, needsMe, requestId:req.id, attTitle:req.title, kind:needsMe && brief.check ? "待核對" : requestName(req)});
         }
         // Something of the task's own is waiting besides its sub-tasks (a list, an assignment, a result to check or confirm): that has a row of its own.
         const toConfirm = !finished && assignment?.state === "accepted" && !stillNeeded(data, task, assignment);
@@ -1875,7 +1912,7 @@
           const review = task.reviewRounds.findLast(round => round.state === "waiting") || task.review;
           const mineToReview = review?.person === "我";
           if (review?.person && !mineToReview) contacts.add(review.person);
-          add(mineToReview ? mine : following, mineToReview ? "任務已交回，請核對結果。" : "任務已交回，" + (review?.person ? "等" + review.person + "確認。" : "確認人未指定。"), review?.expectedDate, "open", "開啟任務", review?.expectedDate && "預計回覆 " + dayLabel(review.expectedDate), "", "", {needsMe:mineToReview, who:mineToReview ? "" : review?.person, kind:"待核對"});
+          add(mineToReview ? mine : following, mineToReview ? "任務已交回，請核對結果。" : "確認 · " + task.title, review?.expectedDate, "open", "開啟任務", [!review?.person && "確認人未指定", review?.expectedDate && "預計回覆 " + dayLabel(review.expectedDate)].filter(Boolean).join(" · "), "", "", {needsMe:mineToReview, who:mineToReview ? "" : review?.person, kind:"待核對"});
         }
         // The task's own date and what it says stay on home even when it has sub-tasks open under it; with plain ones left, the row above has said it.
         if (!whole && (!assignment || assignment.state === "cancelled") && !requests.length && (!(openSteps.length || waitingOnChildren) || ownDue)) {
@@ -2691,13 +2728,14 @@
       `<div class="d-form-columns">${field("送出期限", "due", request?.due, "date")}${field("預計回覆", "expectedDate", request?.expectedDate, "date")}</div>` + (request ? '<details class="d-work-options" data-expand-request><summary>拆成清單項目</summary>'+field("每行一項","listLines","","textarea")+'</details>' : ""), "儲存資料往來", values => {
         const direction = request?.rounds.length ? request.direction : textValue(values, "direction");
         const updated = { direction, title: requiredValue(values, "title", "請填要送出或索取的資料"), person: requiredValue(values, "person", "請填寫往來對象"), criteria: textValue(values, "criteria"), due: textValue(values, "due"), expectedDate: direction === "inbound" ? textValue(values, "due") : textValue(values, "expectedDate") };
+        const moved = request && direction === "inbound" && request.direction === "inbound" ? handInChange(request, updated.due) : null;
         if (request) {
           Object.assign(request, updated);
           const rows=direction==="outbound" ? lists.newRows(textValue(values,"listLines")) : [];
           if(rows.length) Object.assign(request,{items:rows,state:"preparing"});
         }
         else task.requests.push({ id: uid("request"), state: "preparing", rounds: [], ...updated });
-        record(data, task, "更新資料要求", `${updated.person}：${updated.title}`);
+        record(data, task, "更新資料要求", [`${updated.person}：${updated.title}`, moved?.text].filter(Boolean).join(" · "), moved?.more);
       });
     const direction = dialog.querySelector('[name="direction"]');
     direction.disabled = Boolean(request?.rounds.length);
@@ -2723,12 +2761,12 @@
         const note = requiredValue(values, "note", "請填寫送出內容");
         validateExecution(data, task, values);
         const finish = artifacts => {
-          const undo = track(data, task, request);
+          const undo = track(data, task, request), moved = inbound ? handInChange(request, textValue(values, "expectedDate")) : null;
           beginExecution(data, task, values);
           request.rounds.push({ id: uid("round"), state: "waiting", sentDate, person: request.person, recordedAt: now(), actor: appSettings.me(), note, artifacts });
           request.state = "waiting"; request.expectedDate = textValue(values, "expectedDate"); request.followOn = ""; request.reply = "";
           if (inbound) request.due = request.expectedDate;
-          record(data, task, `${inbound ? "提出資料要求" : "送出資料"}：${request.title}`, `${request.person} · ${sentDate} · ${note}`, { ...undo(), ...(artifacts.length && { artifacts }) });
+          record(data, task, `${inbound ? "提出資料要求" : "送出資料"}：${request.title}`, [request.person, sentDate, note, moved?.text].filter(Boolean).join(" · "), { ...undo(), ...(artifacts.length && { artifacts }), ...moved?.more });
         };
         return inbound ? finish([]) : withArtifacts(data, task, values, finish);
       });
@@ -3229,5 +3267,5 @@
     const s = summary(data);
     return !s.incomplete.length && !s.changed;
   }
-  window.deliveryModel = { dueText, dueChange, takeBack, undoable, markUndone, recordUndo, needsProof, undoDone, place, titleOf, whenOf, recordFacts, addMenuItems, caseMarksHTML, caseState, bigDays, deliveryOf, mapStatusReader, taskMark, isUrgentBranch, branchLine, trunkLine, caseMarks, homeRows: () => { const { mine } = todayRows(uiState.focusProjectId), parts = homeParts(mine); return { mine, later: parts.later.length, other: parts.other.length }; }, todayCount, beyondToday, openIssues, openIssueCount, deliveredIssues, subtaskHoldKey, heldProjects, mergeHeldProject, progress, deriveStatus, dueInfo, isCancelled, isRemovable, cancelImpact, cancelWork, restoreWork, removeLightStep, readyToDeliver, normalize, migrateChecklists, isLight, lightChildren, openLight, toggleLight, backupBeforeSubtaskMigration, restoreBeforeSubtaskMigration, subtaskBackupKey, children, descendants, summary, blockers, transition, hasPath, record };
+  window.deliveryModel = { dueText, dueChange, takeBack, undoable, markUndone, recordUndo, needsProof, undoDone, place, titleOf, whenOf, recordFacts, addMenuItems, caseMarksHTML, caseState, bigDays, deliveryOf, mapStatusReader, taskMark, isUrgentBranch, branchLine, trunkLine, caseMarks, homeRows: () => { const { mine } = todayRows(uiState.focusProjectId), parts = homeParts(mine); return { mine, later: parts.later.length, other: parts.other.length }; }, todayCount, beyondToday, openIssues, openIssueCount, deliveredIssues, subtaskHoldKey, heldProjects, mergeHeldProject, progress, deriveStatus, dueInfo, isCancelled, isRemovable, cancelImpact, cancelWork, restoreWork, removeLightStep, readyToDeliver, normalize, migrateChecklists, isLight, lightChildren, openLight, toggleLight, backupBeforeSubtaskMigration, beforeSubtaskMigration, restoreBeforeSubtaskMigration, subtaskBackupKey, children, descendants, summary, blockers, transition, hasPath, record };
 })();

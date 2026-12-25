@@ -105,7 +105,7 @@
   // In 案件與備份, nothing until there is one.
   const logList = (kind, name, row) => { const list = deletionLog.filter(item => item.kind === kind); return !list.length ? "" : `<details class="d-work-options"><summary>${name} · ${list.length}</summary><div>${list.map(item => `<div class="d-history${item.undone ? " is-undone" : ""}"><time>${e(deliveryModel.whenOf(item))}</time><div>${row(item)}${deliveryModel.recordFacts(item)}</div></div>`).join("")}</div></details>`; };
   const deletionList = () => logList("case", "永久刪除的案件", item => `<strong>${e(item.detail)}</strong>`)
-    + logList("restore", "還原備份的紀錄", item => `<strong>${e(deliveryModel.titleOf(item))}</strong><p>${e(item.detail)}</p>${item.undone ? `<p>${e(item.undone.detail)}</p>` : ""}`);
+    + logList("restore", "還原的紀錄", item => `<strong>${e(deliveryModel.titleOf(item))}</strong><p>${e(item.detail)}</p>${item.undone ? `<p>${e(item.undone.detail)}</p>` : ""}`);
   const named = (label, names) => names.length ? label + names.join("、") : "";
   const restoreRecord = (more, detail) => ({ id: uid("restore"), kind: "restore", actor: appSettings.me(), title: "還原備份", detail, projectId: "", date: localISODate(), at: new Date().toISOString(), via: "案件與備份", ...more });
   function restoreProject(id) {
@@ -477,6 +477,13 @@
     document.querySelector(".w-load-error")?.remove();
     return importedIds;
   }
+  // Which cases 復原上次還原 takes out and which it puts back, for the form that asks.
+  function undoReach() {
+    const saved = JSON.parse(localStorage.getItem(undoKey) || "null"); if (!saved) return [];
+    const here = (saved.importedIds || saved.projects.map(project => project.id)).map(getProject).filter(Boolean), before = new Set(saved.projects.map(project => project.id));
+    return [["會拿掉還原時帶進來的案件", here.filter(project => !before.has(project.id)).map(project => project.name)], ["回到還原前的內容", here.filter(project => before.has(project.id)).map(project => project.name)]];
+  }
+  const namedCases = groups => groups.filter(([, names]) => names.length).map(([label, names]) => `<div class="w-named-cases"><strong>${label}</strong><ul class="w-import-list">${names.map(name => `<li>${e(name)}</li>`).join("")}</ul></div>`).join("");
   function undoImport() {
     const saved = JSON.parse(localStorage.getItem(undoKey) || "null");
     if (!saved) throw new Error("沒有可復原的還原紀錄");
@@ -503,6 +510,7 @@
       if (!entry) { const at = new Date(saved.at || Date.now()); current.deletionLog.push(entry = restoreRecord({ actor: "", via: "", at: at.toISOString(), date: localISODate(at) }, "還原當時沒有留下紀錄")); current.deletionLog.sort((a, b) => b.at.localeCompare(a.at)); }
       entry.undone = { actor: appSettings.me(), at: new Date().toISOString(), via: "案件與備份", detail: [named("拿掉案件：", wentOut), named("回到還原前的內容：", wentBack), files && `拿掉 ${files} 份文件`].filter(Boolean).join("；") || "沒有拿掉案件" };
       install(current); persist(); localStorage.removeItem(undoKey);
+      if (saved.held) localStorage.removeItem(deliveryModel.subtaskHoldKey), saved.held.length && localStorage.setItem(deliveryModel.subtaskHoldKey, JSON.stringify(saved.held)); // back from before the merge
     } catch (error) { rollback(before); refreshProjectDataSurface(); throw error; }
     uiState.focusProjectId = null;
     history.replaceState({ surface: "portfolio" }, "", "#view=map"); showPortfolioSurface();
@@ -646,8 +654,13 @@
         setTimeout(() => URL.revokeObjectURL(url), 60000);
         return showToast("已下載讀不出來的原始資料（原始內容仍保留在這台裝置）");
       }
-      if (action === "undo-import") return display("復原上次還原", "案件會回到上次還原備份之前的狀態；還原之後新增的編輯也會被復原。", `<p class="d-help">需要保留目前編輯時，先匯出一份完整備份。</p>`, "回到還原前", () => { undoImport(); showToast("已復原上次還原"); });
-      if (action === "restore-subtasks") return display("還原到子任務整併前", "把本機資料還原成「子任務整併」之前儲存的內容；整併之後新增或修改的資料會消失。", `<p class="d-help">還原後頁面會重新載入，小事項會維持原樣，不會再自動整併；要改成子任務時，在案件頁按「整併為子任務」。需要保留目前資料時，先匯出一份完整備份。</p>`, "還原並重新載入", () => { deliveryModel.restoreBeforeSubtaskMigration(); }, { danger: true });
+      if (action === "undo-import") return display("復原上次還原", "案件會回到上次還原之前的狀態；還原之後在這些案件做的編輯也會被復原。", namedCases(undoReach()) + `<p class="d-help">需要保留目前編輯時，先匯出一份完整備份。</p>`, "回到還原前", () => { undoImport(); showToast("已復原上次還原"); });
+      if (action === "restore-subtasks") {
+        const plan = deliveryModel.beforeSubtaskMigration();
+        return display("還原到子任務整併前", workspaceUnreadable ? "目前的資料讀不出來，無法列出整併之後新增的案件。還原前會把讀不出來的原始資料另存在這台裝置，不會刪除。" : `只有整併前就有的案件會回到當時的內容${plan.at ? `（${e(deliveryModel.whenOf(plan))}）` : ""}；之後新增的案件和文件都會保留。`,
+          namedCases([["回到整併前的內容，之後在這些案件做的修改會拿掉", plan.back], [workspaceUnreadable ? "會放回的案件" : "會放回已刪除的案件", plan.returned], ["之後新增，不會變動", plan.stay]])
+          + (workspaceUnreadable ? "" : `<p class="d-help">還原後可以在「案件與備份」按「復原上次還原」回到現在${localStorage.getItem(undoKey) ? "；更早那次還原就不能再復原" : ""}。</p>`) + `<p class="d-help">小事項會維持原樣，不會再自動整併；要改成子任務時，在案件頁按「整併為子任務」。</p>`, "還原並重新載入", () => { deliveryModel.restoreBeforeSubtaskMigration(); }, { danger: true });
+      }
       if (action === "open-file" || action === "download-file") return await accessFile(control.dataset.file, control.dataset.version, action === "download-file", control);
       if (action === "upload-task") return chooseEvidenceFiles("task", control.dataset.work);
       if (action === "link-task") return openLinkDialog("task", control.dataset.work);
@@ -753,6 +766,6 @@
     notice.innerHTML = `<span class="state" data-tier="urgent">${workspaceUnreadable ? "資料讀不出來" : "沒有儲存"}</span><span>${e(workspaceLoadError)}</span> ${button("匯入備份", "import")}${workspaceUnreadable ? "" : button("匯出備份", "export-keep")}`; workspace.prepend(notice);
     toast.classList.remove("is-visible"); // the same words are in the notice, which stays
   }
-  window.workspaceManager = { createProject, addProject, renameProject, archiveProject, restoreProject, deleteProject, storeFiles, fileContext, readBody, buildBackup, prepareImport, applyImport, undoImport, accessFile, snapshot, rollback, newProjectDialog };
+  window.workspaceManager = { createProject, addProject, renameProject, archiveProject, restoreProject, deleteProject, storeFiles, fileContext, readBody, buildBackup, prepareImport, applyImport, undoImport, undoKey, restoreRecord, accessFile, snapshot, rollback, newProjectDialog };
   refreshProjectDataSurface();
 })();

@@ -17,6 +17,7 @@
 .w-my-name { display: grid; gap: var(--s-1); max-width: 320px; margin-top: var(--s-4); } .w-my-name small { color: var(--text-2); font-size: var(--fs-note); }
 .w-backup { display: grid; gap: var(--s-1); margin-top: var(--s-4); }
 .w-lifecycle { display: grid; justify-items: start; gap: var(--s-2); }
+.w-named-cases strong { font-size: var(--fs-note); font-weight: var(--fw-strong); color: var(--text-2); }
 .w-import-list { margin: 0; padding-left: 20px; font-size: var(--fs-row); line-height: 1.8; color: var(--text-1); }
 .w-file-actions { margin: 0; }
 .w-drop-zone { width: 100%; margin: 0 0 var(--s-5); justify-content: space-between; }

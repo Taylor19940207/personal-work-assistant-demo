@@ -51,6 +51,7 @@ function readDeletions(list) {
     .map(({ id, kind, title, detail, at, actor, via, date, projectId, undone }) => ({ id, kind: kind === "restore" ? kind : "case", actor: String(actor || ""), title, detail, projectId: String(projectId || ""), date: String(date || at.slice(0, 10)), at, via: String(via || ""),
       ...(kind === "restore" && undone && typeof undone.detail === "string" && typeof undone.at === "string" && !isNaN(new Date(undone.at)) && { undone: { actor: String(undone.actor || ""), at: undone.at, via: String(undone.via || ""), detail: undone.detail } }) }));
 }
+const builtInProjects = projectRegistry(); // the names of the first cases, which data from before version 6 does not hold
 let workspaceLoadError = "", workspaceUnreadable = false;
 function projectDefinition(source) {
   if (!source || typeof source.id !== "string" || !/^[a-zA-Z0-9_-]+$/.test(source.id) || ["__proto__", "prototype", "constructor"].includes(source.id) || typeof source.name !== "string" || !source.name.trim()) throw new Error("專案定義不完整");
@@ -1323,6 +1324,11 @@ window.addEventListener("popstate", event => {
   }
   syncLayers();
 }, true);
+// Load the page again from a form. The form closing gives up its extra history entry, and that move would cancel a reload asked for at once
+// (the page then stays as it was, over data that is no longer the stored one).
+function reloadPage(tries = 100) {
+  if (tries && (layerOpen() || travel || readEntry().extra)) setTimeout(() => reloadPage(tries - 1), 30); else location.reload();
+}
 const layerWatch = new MutationObserver(changes => {
   for (const change of changes) {
     const dialog = change.target.closest("dialog"), form = dialog?.open && dialog.querySelector("form");
