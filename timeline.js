@@ -94,9 +94,10 @@ const workTimeline = (() => {
       if (task.listOutput) put(task.listOutput.at, "actual", "已交回任務結果", task.listOutput.note, {refs:task.listOutput.refs});
       for (const h of task.history) {
         if (!h.title) continue;
-        const previousCompletion=h.title.endsWith("→ 已完成") && (!task.completedAt || dayOf(h.at || h.date)!==dayOf(task.completedAt));
-        if (previousCompletion || ["任務紀錄","工作紀錄","更新現況","完成子任務","重新開啟子任務","完成步驟","重新開啟步驟","設定指派","改派任務","改派工作"].includes(h.title) || h.title.startsWith("跟進「") || h.title.includes(" → ") && !h.title.endsWith("已完成"))
-          put(h.at || h.date, "actual", (h.undone ? "已復原：" : "") + h.title, h.detail);
+        const move=changesIn(h,"title").find(change=>changeText(change)===h.title);
+        const previousCompletion=move?.to==="已完成" && (!task.completedAt || dayOf(h.at || h.date)!==dayOf(task.completedAt));
+        if (previousCompletion || ["任務紀錄","工作紀錄","更新現況","完成子任務","重新開啟子任務","完成步驟","重新開啟步驟","設定指派","改派任務","改派工作"].includes(h.title) || h.title.startsWith("跟進「") || move && move.to!=="已完成")
+          put(h.at || h.date, "actual", (h.undone ? "已復原：" : "") + recordWords(h,"title"), recordWords(h,"detail"));
       }
     }
     const works = new Map(data.tasks.map(task => [task.id,task]));
@@ -196,7 +197,7 @@ const workTimeline = (() => {
       names.unshift(item.title);
       parent = item.parentId;
     }
-    return names.join(" › ");
+    return names.join(" / ");
   }
   function caption(ev, showWork = true) {
     if (ev.route === "appointment") return [ev.time, ev.title].filter(Boolean).join(" ");
@@ -259,7 +260,7 @@ const workTimeline = (() => {
       const items=[...events].sort(byDateAndTime);
       const weekLink=step>1 ? `<button type="button" data-chron-week="${items[0].day}">開啟 ${short(items[0].day)} 該週</button>` : "";
       const heading = items.length === 1 ? calendarDate(iso(items[0].day)) : dateLabel(i) + " · " + items.length + " 項";
-      return `<div class="chron-detail"><header><strong>${heading}</strong><span>${weekLink}<button type="button" data-chron-close aria-label="收起事件">收起 ×</button></span></header>`+items.map(ev=>{
+      return `<div class="chron-detail"><header><strong>${heading}</strong><span>${weekLink}<button type="button" data-chron-close aria-label="收起事件">收起 ${ic("close", "sm")}</button></span></header>`+items.map(ev=>{
         const work = ev.task;
         const context = [scope === "all" && ev.project.name, work && work !== focus && workPath(ev.project, work)].filter(Boolean).join(" · ");
         const eventKey = e(JSON.stringify([ev.project.id, work?.id, ev.day, ev.kind, ev.item, ev.issue, ev.record, ev.title]));
@@ -277,15 +278,15 @@ const workTimeline = (() => {
           const docId=ref.documentId || workspaceData[ev.project.id].files.find(f=>f.id===ref.fileId)?.documentId;
           const version=docId && documentModel.find(docId)?.versions.find(v=>v.id===ref.versionId);
           if (!version) return "";
-          if (version.blobId) return '<button type="button" class="chron-file" data-workspace-action="open-file" data-file="'+e(docId)+'" data-version="'+e(version.id)+'">'+e(ref.name || version.name)+' ↗</button>';
+          if (version.blobId) return '<button type="button" class="chron-file" data-workspace-action="open-file" data-file="'+e(docId)+'" data-version="'+e(version.id)+'">'+e(ref.name || version.name)+' '+ic("out", "sm")+'</button>';
           const url=normalizeExternalUrl(version.url || "");
-          return url ? '<a class="chron-file" rel="noopener noreferrer" target="_blank" href="'+e(url)+'">'+e(ref.name || version.name)+' ↗</a>' : "";
+          return url ? '<a class="chron-file" rel="noopener noreferrer" target="_blank" href="'+e(url)+'">'+e(ref.name || version.name)+' '+ic("out", "sm")+'</a>' : "";
         }).join("");
         const title = ev.kind === "current" && work ? `${work.title} · ${ev.title}` : caption(ev);
         const label = `<i class="chron-mark ${ev.kind}${ev.route === "appointment" ? " appointment" : ""}${ev.overdue ? " is-overdue" : ""}"></i><strong>${e(title)}</strong>`;
         const body = `<div class="chron-reading"><small>${e([ev.route === "appointment" ? (ev.kind === "actual" ? "行程已舉行" : "已安排行程") : labels[ev.kind] + (ev.overdue ? " · 已逾期" : ""),context].filter(Boolean).join(" · "))}</small>${ev.note ? `<p>${e(ev.note)}</p>` : ""}${links}<div class="chron-actions">${controls.join("")}</div></div>`;
         if (items.length === 1) return `<article class="chron-event" tabindex="-1" data-event-key="${eventKey}"><div class="chron-event-title">${label}</div>${body}</article>`;
-        return `<details class="chron-event" ${ev === targetEvent ? "open" : ""} data-event-key="${eventKey}"><summary><time>${short(ev.day)}</time>${label}<span aria-hidden="true">⌄</span></summary>${body}</details>`;
+        return `<details class="chron-event" ${ev === targetEvent ? "open" : ""} data-event-key="${eventKey}"><summary><time>${short(ev.day)}</time>${label}<span>${ic("down", "sm")}</span></summary>${body}</details>`;
       }).join("")+'</div>';
     }
     const lines=rows.map((row,index)=>{
@@ -328,7 +329,7 @@ const workTimeline = (() => {
       return '<div class="' + rowClass + '"' + hierarchy + '>'+label+plot(line+marks+(!marks ? '<small class="chron-none">'+(row.events.length ? '本週無事件' : row.light && row.task.status === 'done' ? '已完成' : '尚無日期')+'</small>' : ''))+'</div>'+(selection?.row===index ? details(groups.get(selection.i)||[],selection.i,index) : "");
     }).join("");
     const allDetails=selection?.row===-1 ? details(bins[selection.i]||[],selection.i,-1) : "";
-    return '<header class="chron-head"><div><h3>'+title+'</h3><time>'+calendarDate(iso(start))+' — '+calendarDate(iso(end))+'</time></div>'+modes+'</header><div class="chron-toolbar"><div class="chron-legend">'+legend+'</div>'+(state.mode==="week" ? '<div class="chron-nav">'+btn("prev","‹","上一週")+btn("now","本週")+btn("next","›","下一週")+'</div>' : '')+'</div><div class="chron-grid" style="--cols:'+count+'"><div class="chron-row chron-axis"><div class="chron-label"><small>日期分布</small></div>'+plot(axis)+'</div>'+allDetails+lines+'</div>';
+    return '<header class="chron-head"><div><h3>'+title+'</h3><time>'+calendarDate(iso(start))+' — '+calendarDate(iso(end))+'</time></div>'+modes+'</header><div class="chron-toolbar"><div class="chron-legend">'+legend+'</div>'+(state.mode==="week" ? '<div class="chron-nav">'+btn("prev",ic("back"),"上一週")+btn("now","本週")+btn("next",ic("go"),"下一週")+'</div>' : '')+'</div><div class="chron-grid" style="--cols:'+count+'"><div class="chron-row chron-axis"><div class="chron-label"><small>日期分布</small></div>'+plot(axis)+'</div>'+allDetails+lines+'</div>';
   }
   document.addEventListener("click", event=>{
     const control=event.target.closest("[data-chron-mode],[data-chron-nav],[data-chron-close],[data-chron-week],[data-chron-bin]");

@@ -17,13 +17,13 @@
   html { overflow: auto; }
   body { overflow: visible; }
   .app-frame { display: block; height: auto; min-height: 100dvh; width: 100%; padding-top: var(--m-bar-height); }
-  .command-bar { background: var(--bg); display: block; position: fixed; top: 0; left: 0; right: 0; height: var(--m-bar-height); padding: env(safe-area-inset-top) max(16px, env(safe-area-inset-right)) 0 max(16px, env(safe-area-inset-left)); z-index: 20; }
+  .command-bar { background: var(--bg); box-shadow: inset 0 -1px 0 var(--rule); display: block; position: fixed; top: 0; left: 0; right: 0; height: var(--m-bar-height); padding: env(safe-area-inset-top) max(16px, env(safe-area-inset-right)) 0 max(16px, env(safe-area-inset-left)); z-index: 20; }
   .command-bar > :not(.m-toolbar, .command-actions), .command-actions > :not(.status-strip) { display: none !important; }
   .command-actions { display: block; }
   .status-strip { height: 44px; gap: var(--s-4); }
   .count-button { min-height: 44px; }
-  .count-scope.is-all { display: inline; white-space: nowrap; color: var(--text-2); }
-  .local-indicator { margin-left: auto; min-width: 0; }
+  .status-strip .count-scope.is-all { display: inline; white-space: nowrap; color: var(--text-2); }
+  .status-strip .local-indicator { margin-left: auto; min-width: 0; }
   .m-toolbar { display: flex; align-items: center; gap: 0; height: 52px; margin: 0 -8px; }
   .m-toolbar button, .m-toolbar select, .m-views button, .m-map-controls button, .m-map-controls summary { min-height: 44px; border: 0; padding: 0 var(--s-2); font: var(--fs-label) var(--font); color: var(--text-2); background: transparent; cursor: pointer; white-space: nowrap; }
   .m-toolbar button { min-width: 44px; }
@@ -92,7 +92,7 @@
   .d-trail .d-case-link { display: inline-flex; align-items: center; }
   .d-trail-link { min-height: 44px; padding: 0 4px; }
   /* At the bottom, clear of the page title, the tabs, the keyboard and whatever buttons are down there. */
-  .toast { inset: auto auto calc(100dvh - var(--m-visible-top, 0px) - var(--m-visible-height, 100dvh) + max(12px + var(--toast-lift, 0px), env(safe-area-inset-bottom))) calc(50% + var(--toast-x, 0px)); --toast-rest: 12px; width: max-content; }
+  .toast { inset: auto; --toast-rest: 12px; width: max-content; }
   /* The number, why, then the list: a phone is opened to see what to do. Which case is next comes after it (the 案件 tab, one tap away, is sorted by it), then what others are doing. */
   .d-home { display: flex; flex-direction: column; gap: 0; }
   .d-home-side, .d-home-side::before { display: contents; }

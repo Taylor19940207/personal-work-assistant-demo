@@ -83,7 +83,7 @@ function createRequirementLists({ form, field, select, action, uid, record, norm
     const v = file?.versions.find(v => v.id === ref.versionId);
     const label = e(ref.name || v?.name || "文件") + " · " + e(ref.versionLabel || (v ? "v"+(file.versions.indexOf(v)+1) : "已存版本"));
     if (v?.blobId) return `<button type="button" class="d-action" data-workspace-action="open-file" data-file="${e(file.documentId)}" data-version="${e(v.id)}" data-preview-context="${e(context)}">${label}</button>`;
-    if (v?.url && /^https?:\/\//i.test(v.url)) return `<a href="${e(v.url)}" target="_blank" rel="noopener noreferrer">${label} ↗</a>`;
+    if (v?.url && /^https?:\/\//i.test(v.url)) return `<a href="${e(v.url)}" target="_blank" rel="noopener noreferrer">${label} ${ic("out", "sm")}</a>`;
     return `<span>${label}</span>`;
   }
   function card(data,task,req) {
@@ -211,9 +211,9 @@ function createRequirementLists({ form, field, select, action, uid, record, norm
               sourceId:linkedId,refs:structuredClone(uniq([...updated,...(linkedOutput?.refs || [])]))});
             editable(req);
           }
-          const relationship = sourceChanged ? (source?.title || "自行準備")+" → "+(delegate ? title+"（"+assignee+"）" : newSource?.title || "自行準備") : "";
-          record(data,task,item.title+" · "+statuses[next],[relationship,note,stepTitle && "子任務："+stepTitle].filter(Boolean).join(" · "),
-            rowChanged && !delegate && !stepTitle ? undo() : {}); // a task was made along with it: that is not undone by the way
+          const relationship = sourceChanged ? changed("", source?.title || "自行準備", delegate ? title+"（"+assignee+"）" : newSource?.title || "自行準備") : null;
+          record(data,task,item.title+" · "+statuses[next],[relationship?.text,note,stepTitle && "子任務："+stepTitle].filter(Boolean).join(" · "),
+            {...allChanges(relationship),...(rowChanged && !delegate && !stepTitle ? undo() : {})}); // a task was made along with it: that is not undone by the way
         },context);
       }, () => focusRow(req.id,item.id));
     const editor = dialog.querySelector("form");
@@ -287,7 +287,7 @@ function createRequirementLists({ form, field, select, action, uid, record, norm
     }
     // Wait for the expanded row to accept focus and the mobile dialog to unlock scrolling.
     requestAnimationFrame(() => {
-      if (!row.isConnected || document.querySelector("dialog[open]")) return;
+      if (!row.isConnected || topDialog()) return;
       if (position) {
         projectRoomContent.scrollTop = position.room;
         window.scrollTo({top:position.page,behavior:"instant"});
@@ -344,7 +344,7 @@ function createRequirementLists({ form, field, select, action, uid, record, norm
     });
   }
   function batchForm(data,task,req){
-    form("加入多份文件",e(req.title),'<label>選取檔案<input type="file" name="batch" multiple></label><label>或選資料夾<input type="file" name="folder" webkitdirectory multiple></label><div data-map-files></div>',"存入清單",values=>{
+    form("加入多份文件",e(req.title),fileField({label:"檔案",name:"batch",multiple:true})+fileField({label:"或整個資料夾",name:"folder",folder:true})+'<div data-map-files></div>',"存入清單",values=>{
       const files=[...dialog.querySelector('[name="batch"]').files,...dialog.querySelector('[name="folder"]').files];
       if(!files.length) throw Error("請選擇檔案或資料夾");
       const targets=files.map((_,i)=>req.items.find(item=>item.id===values.get("map-"+i)));
@@ -403,9 +403,9 @@ function createRequirementLists({ form, field, select, action, uid, record, norm
       const was={title:req.title,person:req.person || "",due:req.due}, next={title:v.get("title").trim(),person:v.get("person").trim(),due:v.get("due")};
       if (!next.title) throw Error("請填清單名稱");
       const moved=dueChange("清單期限",dueText(was.due),dueText(next.due));
-      const changed=[was.title!==next.title && `清單名稱 ${was.title} → ${next.title}`, was.person!==next.person && `送出對象 ${was.person || "未填"} → ${next.person || "未填"}`, moved?.text].filter(Boolean);
+      const changes=[changed("清單名稱",was.title,next.title), changed("送出對象",was.person || "未填",next.person || "未填"), moved].filter(Boolean);
       Object.assign(req,next);
-      if (changed.length) record(data,task,"更新清單設定",[was.title===next.title && next.title,...changed].filter(Boolean).join(" · "),moved?.more);
+      if (changes.length) record(data,task,"更新清單設定",[was.title===next.title && next.title,...changes.map(change=>change.text)].filter(Boolean).join(" · "),allChanges(...changes));
     });
     if(name==="list-append") return form("加入清單項目",e(req.title),field("每行一項","names","","textarea",true),"加入",v=>{
       const rows=newRows(v.get("names")); if(!rows.length) throw Error("請至少填一項");

@@ -5,13 +5,13 @@
   let chosenView = null, viewScroll = {}, lastPresentation = null;
   const presentation = () => compact.matches ? uiState.view === 'mine' ? 'mine' : uiState.view === 'list' ? 'list' : (chosenView === 'tree' || chosenView === 'canvas' ? chosenView : null) || (innerWidth < 720 ? 'tree' : 'canvas') : null;
   const bar = document.createElement('div'); bar.className = 'm-toolbar';
-  bar.innerHTML = `<button type="button" class="m-back" data-action="leave-project">${backIcon} 全局</button><select class="m-case-select" aria-label="查看案件"></select><button type="button" data-action="open-command">搜尋</button><button type="button" data-doc-action="library">文件庫</button><button type="button" data-m-action="add">＋新增</button><button type="button" data-m-action="menu">更多</button>`;
-  document.querySelector('.command-bar').prepend(bar);
+  bar.innerHTML = `<button type="button" class="m-back" data-action="leave-project">${backIcon} 全局</button><select class="m-case-select" aria-label="查看案件"></select><button type="button" data-action="open-command">搜尋</button><button type="button" data-doc-action="library">文件庫</button><button type="button" data-m-action="add">${ic("plus", "sm")}新增</button><button type="button" data-m-action="menu">更多</button>`;
+  shell.bar.prepend(bar);
   const views = document.createElement('nav'); views.className = 'm-views'; views.setAttribute('aria-label', '全局檢視');
   views.innerHTML = ['mine:我的任務', 'tree:案件', 'canvas:拓樸圖', 'list:時間軸'].map(item => { const [id, name] = item.split(':'); return `<button type="button" data-m-view="${id}" aria-pressed="false">${name}</button>`; }).join('');
   workspace.prepend(views);
   const controls = document.createElement('div'); controls.className = 'm-map-controls';
-  controls.innerHTML = `<button type="button" data-action="fit">顯示全圖</button><details><summary>工具</summary><div><button type="button" data-action="zoom-in">＋ 放大</button><button type="button" data-action="zoom-out">− 縮小</button><button type="button" data-action="map-alerts" aria-pressed="false">只看要注意的</button><button type="button" data-m-action="help">操作說明</button></div></details>`;
+  controls.innerHTML = `<button type="button" data-action="fit">顯示全圖</button><details><summary>工具</summary><div><button type="button" data-action="zoom-in">${ic("plus", "sm")} 放大</button><button type="button" data-action="zoom-out">${ic("minus", "sm")} 縮小</button><button type="button" data-action="map-alerts" aria-pressed="false">只看要注意的</button><button type="button" data-m-action="help">操作說明</button></div></details>`;
   mapView.append(controls);
   const menu = document.createElement('dialog'); menu.className = 'm-menu'; menu.setAttribute('aria-labelledby', 'm-menu-title'); document.body.append(menu);
   let returnFocus = null;
@@ -28,10 +28,10 @@
   menu.addEventListener('click', event => { if (event.target.closest('button')) menu.close(); }, true);
   const item = (title, attr, description = '') => `<button type="button" ${attr}><strong>${title}</strong>${description ? `<small>${description}</small>` : ''}</button>`;
   function sync() {
-    const mobile = compact.matches, project = uiState.surface === 'project', settings = uiState.surface === 'settings', mode = presentation();
+    const mobile = compact.matches, project = uiState.surface === 'project', mode = presentation();
     document.documentElement.classList.toggle('m-layout', mobile);
-    appFrame.classList.toggle('m-canvas', mobile && !project && !settings && mode === 'canvas');
-    appFrame.classList.toggle('m-project', mobile && (project || settings)); // one level down: the way back instead of the tabs
+    appFrame.classList.toggle('m-canvas', mobile && !project && mode === 'canvas');
+    appFrame.classList.toggle('m-project', mobile && project); // one level down: the way back instead of the tabs
     const back = bar.querySelector(".m-back");
     const current = project && uiState.projectTab === "board" && workspaceData[uiState.projectId]?.tasks.find(task => task.id === uiState.focusRecordId);
     if (current) {
@@ -43,7 +43,7 @@
       back.setAttribute("aria-label", history.state?.fromWork?.timelineOrigin ? "回時間軸" : history.state?.fromWork?.listOrigin ? projectRoomHeader.querySelector(".project-back")?.title || "回到清單項目" : parent ? "返回「" + parent.title + "」" : "返回案件任務");
     } else {
       delete back.dataset.deliveryAction; delete back.dataset.work; back.removeAttribute("aria-label");
-      back.dataset.action = settings ? "leave-settings" : "leave-project"; back.innerHTML = backIcon + (settings ? " 返回" : " 全局");
+      back.dataset.action = "leave-project"; back.innerHTML = backIcon + " 全局";
     }
     const select = bar.querySelector('select');
     const selected = uiState.focusProjectId || '';
@@ -132,10 +132,10 @@
     if (action === 'menu') showMenu('工具與管理',
       item('設定', 'data-workspace-action="settings"', '外觀、我的名字、備份與還原') +
       item('管理案件', 'data-workspace-action="manager"', '建立、封存、還原、刪除') +
-      item('操作說明', 'data-m-action="help"') + '<a class="d-action" href="./glossary.html" target="_blank" rel="noopener">用語辭典 ↗</a>');
+      item('操作說明', 'data-m-action="help"') + '<a class="d-action" href="./glossary.html" target="_blank" rel="noopener">用語辭典 ' + ic("out", "sm") + '</a>');
     if (action === 'help') {
       controls.querySelector('details').open = false;
-      showMenu('操作說明', '<p>展開案件可查看任務狀態，點任務名稱開啟任務。</p><p>拓樸圖可單指拖曳、雙指縮放。點名稱先看摘要，再開啟任務或選「⋯」；點＋展開子任務。</p><p class="map-legend"><span data-tier="urgent"><i class="map-glyph"></i>緊急：逾期、問題</span> <span data-tier="attention"><i class="map-glyph"></i>要處理：今天、核對、補件</span> <span data-tier="waiting"><i class="map-glyph"></i>等對方</span> <span data-tier="normal"><i class="map-glyph"></i>正常</span></p><p>「顯示全圖」會將全部案件縮放至畫面內。</p><p>時間軸依日期顯示各案件的進度。</p>');
+      showMenu('操作說明', '<p>展開案件可查看任務狀態，點任務名稱開啟任務。</p><p>拓樸圖可單指拖曳、雙指縮放。點名稱先看摘要，再開啟任務或選「更多」（' + ic("more") + '）；點數字展開子任務。</p><p class="map-legend"><span data-tier="urgent"><i class="map-glyph"></i>緊急：逾期、問題</span> <span data-tier="attention"><i class="map-glyph"></i>要處理：今天、核對、補件</span> <span data-tier="waiting"><i class="map-glyph"></i>等對方</span> <span data-tier="normal"><i class="map-glyph"></i>正常</span></p><p>「顯示全圖」會將全部案件縮放至畫面內。</p><p>時間軸依日期顯示各案件的進度。</p>');
     }
     if (action === 'add') {
       showMenu('新增', deliveryModel.addMenuItems().map(entry => item(entry.label, entry.attrs, entry.hint)).join(''));
@@ -207,10 +207,4 @@
   });
   compact.addEventListener('change', () => { sync(); if (uiState.surface === 'project') renderProjectRoom(); });
   visualSize(); sync(); lastPresentation = compact.matches;
-  if (uiState.surface === 'project') renderProjectRoom();
-  else setView(uiState.view, { persistPreference: false });
-  // The last script: with every part there, the page is drawn. If a part did not load, index.html says so instead.
-  if (window.documentUI && window.workspaceManager && window.deliveryModel && typeof workTimeline !== 'undefined') {
-    appFrame.classList.remove('is-booting'); document.querySelector('#boot-note')?.remove();
-  }
 })();

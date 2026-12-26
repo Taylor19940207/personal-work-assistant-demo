@@ -46,11 +46,11 @@ button, [role="button"] { touch-action: manipulation; }
 :is(.primary-action, [data-primary="true"]) + .d-action, .secondary-action, :is(.dialog-actions, dialog footer) button:not(.primary-action) { min-height: var(--control-h); }
 /* 文字動作: second in its row, inside a sentence, a fold, one of many links to files. Padded 8px for the finger and pulled back by the same, so the letters keep the edge. */
 .d-action:not([data-primary]) ~ .d-action, .primary-action ~ .d-action ~ .d-action, .d-action ~ .d-action ~ .d-action, .record-state ~ .record-state, .record-delete, .d-home-follow,
-.empty > .d-action, .panel-scope .d-action, .map-legend .d-action, .d-request-dates .d-action, .w-version .d-action, .d-action[data-preview-context], .d-case-fold.d-action, .docs-mobile-back .d-action, .d-action[aria-pressed], .command-actions > .d-action:not(.add-button), .m-menu-body > a.d-action {
+.empty > .d-action, .panel-scope .d-action, .map-legend .d-action, .d-request-dates .d-action, .w-version .d-action, .d-action[data-preview-context], .d-case-fold.d-action, .docs-mobile-back .d-action, .d-action[aria-pressed], .m-menu-body > a.d-action {
   margin: 0 calc(var(--s-2) * -1); padding: 0 var(--s-2); border-color: transparent; background: transparent; color: var(--accent); text-align: left;
 }
 :is(.d-action:not([data-primary]) ~ .d-action, .primary-action ~ .d-action ~ .d-action, .d-action ~ .d-action ~ .d-action, .record-state ~ .record-state, .record-delete, .d-home-follow,
-.empty > .d-action, .panel-scope .d-action, .map-legend .d-action, .d-request-dates .d-action, .w-version .d-action, .d-action[data-preview-context], .d-case-fold.d-action, .docs-mobile-back .d-action, .d-action[aria-pressed], .command-actions > .d-action:not(.add-button)):hover { border-color: transparent; background: transparent; text-decoration: underline 1px; text-underline-offset: 5px; }
+.empty > .d-action, .panel-scope .d-action, .map-legend .d-action, .d-request-dates .d-action, .w-version .d-action, .d-action[data-preview-context], .d-case-fold.d-action, .docs-mobile-back .d-action, .d-action[aria-pressed]):hover { border-color: transparent; background: transparent; text-decoration: underline 1px; text-underline-offset: 5px; }
 .d-action[data-preview-context] { white-space: normal; }
 :is(.d-action, .secondary-action):disabled { color: var(--text-off); text-decoration: none; cursor: default; }
 /* One of two or three: the picked one is white with a blue line under it. */
@@ -59,7 +59,7 @@ button, [role="button"] { touch-action: manipulation; }
 /* Closes what floats: the same × in the same corner. */
 .dialog-close, .inspector-close, dialog header > button[aria-label^="關閉"] {
   flex: none; display: grid; place-items: center; width: var(--touch); min-height: var(--touch); margin: 0; padding: 0; border: 0; background: transparent; border-radius: var(--radius); cursor: pointer;
-  color: var(--text-2); font-size: 30px; font-weight: 300; line-height: .8;
+  color: var(--text-2);
 }
 :is(.dialog-close, .inspector-close, dialog header > button[aria-label^="關閉"]):hover { color: var(--text-1); background: var(--hover); text-decoration: none; }
 
@@ -113,8 +113,6 @@ input[type="checkbox"]:checked { border-color: var(--done); background: var(--do
 input[type="checkbox"]:checked::after { content: ""; width: 9px; height: 5px; border: solid var(--bg); border-width: 0 0 2px 2px; transform: translateY(-1px) rotate(-45deg); }
 input[type="checkbox"]:disabled { opacity: .45; cursor: default; }
 
-.icon { flex: none; pointer-events: none; width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.5; vertical-align: -3px; }
-.icon.is-dots { fill: currentColor; stroke: none; }
 
 /* ---------- 展開. One chevron for every fold. */
 summary { cursor: pointer; list-style: none; }
@@ -186,68 +184,37 @@ dialog::backdrop { background: var(--scrim); }
 }
 
 .app-frame > .w-conflict { grid-area: 2 / 1; }
-.command-bar {
-  grid-area: 1 / 1;
-  display: grid;
-  grid-template-columns: max-content max-content minmax(0, 1fr); /* the tabs follow the name: nothing on the right can move them */
-  gap: 0 var(--s-7);
-  align-items: center;
-  min-width: 0;
-  padding: 0 var(--gutter);
-  background: var(--bg);
-  box-shadow: inset 0 -1px 0 var(--rule); /* a line that takes no room, so the bar's height stays what it says */
-  z-index: 20;
-}
-
-.identity, .command-actions, .view-switch, .workspace-summary, .map-legend, .map-tools {
+.workspace-summary, .map-legend, .map-tools {
   display: flex;
   align-items: center;
 }
 
-.identity { gap: 10px; min-width: 0; }
-.identity strong { font-size: var(--fs-label); }
-.sample-flag { color: var(--text-3); font-size: var(--fs-note); }
-
-.view-switch.view-switch { gap: var(--s-6); align-items: stretch; align-self: stretch; }
-/* 分頁: words on the line under them; the page you are on is white, heavier, and its piece of the line is blue. The same for the four pages, a case's own tabs and the phone's. */
-.view-switch__button, .project-tab {
+/* 分頁: words on the line under them; the page you are on is white, heavier, and its piece of the line is blue. The same for a case's own tabs and the phone's four pages. */
+.project-tab {
   position: relative; flex: none; min-height: var(--touch); padding: 0; border: 0; background: transparent; color: var(--text-2); font-size: var(--fs-label); white-space: nowrap; cursor: pointer;
 }
-:is(.view-switch__button, .project-tab):hover { color: var(--text-1); }
-:is(.view-switch__button, .project-tab).is-active { color: var(--text-1); font-weight: var(--fw-strong); }
-:is(.view-switch__button, .project-tab).is-active::after { content: ""; position: absolute; inset: auto 0 0; height: 2px; background: var(--accent); }
+.project-tab:hover { color: var(--text-1); }
+.project-tab.is-active { color: var(--text-1); font-weight: var(--fw-strong); }
+.project-tab.is-active::after { content: ""; position: absolute; inset: auto 0 0; height: 2px; background: var(--accent); }
 
-.command-actions { justify-content: flex-end; gap: 20px; }
-/* 新增: one button on every page, the only framed action in the bar. */
-.command-actions > .add-button.add-button.add-button { order: -1; gap: 6px; margin: 0; padding: 0 12px 0 10px; border-color: var(--edge); background: var(--button); color: var(--text-1); }
-.command-actions > .add-button.add-button.add-button:hover { border-color: var(--text-2); background: var(--press); text-decoration: none; }
-.command-actions > .add-button.add-button.add-button[aria-expanded="true"] { border-color: var(--accent); }
-.command-actions > .d-action:not(.add-button) { color: var(--text-2); }
-/* 搜尋 looks like the field it opens. */
-.command-trigger { display: inline-flex; align-items: center; min-height: var(--touch); padding: 0 10px; border: 1px solid var(--line-control); border-radius: var(--radius); background: transparent; color: var(--text-2); font-size: var(--fs-label); cursor: pointer; }
-.command-trigger:hover { border-color: var(--text-1); color: var(--text-1); }
-.command-trigger { gap: var(--s-3); }
-.command-trigger kbd, .command-hints kbd { font: var(--fs-min) var(--font); color: var(--text-3); }
-
-
-/* 今日 N／問題 N and where the data is kept: the right end of the top bar, so nothing that comes and goes can move them. */
+/* The phone's top bar: 今日 N／問題 N and where the data is kept (the desktop has them in the side bar, v2.css). */
 .status-strip { display: flex; align-items: center; gap: var(--s-5); }
 .count-button { min-height: var(--touch); padding: 0; border: 0; background: transparent; color: var(--text-1); font-size: var(--fs-label); white-space: nowrap; cursor: pointer; }
 .count-face { display: inline-flex; align-items: baseline; gap: var(--s-2); }
 .count-face b { margin-left: 2px; font-size: var(--fs-section); }
-.count-late { color: var(--urgent); font-weight: var(--fw-strong); }
-.count-scope { color: var(--accent); font-size: var(--fs-note); }
-.count-scope.is-all { display: none; }
-.count-scope.is-name { display: block; min-width: 0; max-width: 9em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.status-strip .count-late { color: var(--urgent); font-weight: var(--fw-strong); }
+.status-strip .count-scope { color: var(--accent); font-size: var(--fs-note); }
+.status-strip .count-scope.is-all { display: none; }
+.status-strip .count-scope.is-name { display: block; min-width: 0; max-width: 9em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .count-button:hover .count-face { box-shadow: 0 1px 0 currentColor; }
 .count-button[aria-expanded="true"] .count-face { box-shadow: 0 2px 0 var(--accent); }
 .count-button.is-zero, .count-button.is-zero b { color: var(--text-3); font-weight: var(--fw-text); }
 /* 存了沒. Always the last thing in the bar; where the data is kept (later: whether it is in step with other devices) is said in the same place.
    As wide as its longest words, so 今日 and 問題 never move when it changes. */
-.local-indicator { justify-content: flex-end; min-width: 106px; min-height: var(--touch); padding: 0; border: 0; background: transparent; cursor: pointer; }
-.local-indicator:not([data-tier="urgent"], [data-tier="attention"]) { color: var(--text-2); font-weight: var(--fw-text); }
-.local-indicator[data-storage-state="local"]::before { width: 5px; height: 5px; margin: 0 2px; background: var(--done); }
-.local-indicator:hover { text-decoration: underline 1px; text-underline-offset: 5px; }
+.status-strip .local-indicator { justify-content: flex-end; min-width: 106px; min-height: var(--touch); padding: 0; border: 0; background: transparent; cursor: pointer; }
+.status-strip .local-indicator:not([data-tier="urgent"], [data-tier="attention"]) { color: var(--text-2); font-weight: var(--fw-text); }
+.status-strip .local-indicator[data-storage-state="local"]::before { width: 5px; height: 5px; margin: 0 2px; background: var(--done); }
+.status-strip .local-indicator:hover { text-decoration: underline 1px; text-underline-offset: 5px; }
 
 .workspace {
   grid-column: 1;
@@ -364,14 +331,6 @@ dialog::backdrop { background: var(--scrim); }
 .event-node.is-selected { color: var(--paper); }
 .event-node.is-selected .node-mark { box-shadow: 0 0 0 5px rgb(var(--signal-rgb) / .12); }
 .event-node.is-current .node-label { color: var(--paper); }
-.event-node.is-current::after {
-  content: "目前";
-  position: absolute;
-  top: -13px;
-  left: 35px;
-  color: var(--signal);
-  font: var(--fs-note) var(--font);
-}
 .node-mark {
   grid-row: 1 / 3;
   width: 12px;
@@ -386,13 +345,11 @@ dialog::backdrop { background: var(--scrim); }
 .event-node[data-type="milestone"] .node-mark { border-radius: 50%; border-color: var(--warning); box-shadow: inset 0 0 0 2px var(--canvas), inset 0 0 0 5px var(--warning); }
 .event-node[data-type="cluster"] .node-mark { width: 15px; height: 15px; border-color: var(--signal); background: var(--panel); box-shadow: inset 0 0 0 3px var(--canvas); }
 .event-node[data-type="cluster"] .node-label { color: var(--signal); }
-.event-node[data-type="cluster"] .node-date::after { content: " · 展開"; color: var(--signal); }
 .node-label { min-width: 0; font-size: var(--fs-note); font-weight: var(--fw-strong); line-height: 1.3; text-wrap: pretty; }
 .node-date { color: var(--muted); font: var(--fs-note) var(--font); }
 .event-node[data-type="issue"] .node-label { color: var(--danger-soft); }
 .event-node[data-type="issue"].is-resolved .node-mark { border-color: var(--success); background: var(--success); }
 .event-node[data-type="issue"].is-resolved .node-label { color: var(--paper-2); text-decoration: line-through; text-decoration-color: var(--success); }
-.event-node[data-type="issue"].is-resolved::after { content: "已解決"; position: absolute; top: -13px; left: 35px; color: var(--success); font: var(--fs-note) var(--font); }
 .event-node[data-type="task"].is-resolved .node-mark { border-color: var(--success); background: var(--success); }
 .event-node[data-type="task"].is-resolved .node-label { color: var(--muted); text-decoration: line-through; text-decoration-color: var(--success); }
 .event-node.is-current .node-mark {
@@ -446,7 +403,6 @@ dialog::backdrop { background: var(--scrim); }
   cursor: pointer;
   transition: color 150ms ease, transform 150ms ease;
 }
-.project-end-label button::after { content: "  ↗"; }
 .project-end-label button:hover { color: var(--paper); transform: translateX(2px); }
 
 .map-legend { flex-wrap: wrap; gap: 2px 14px; }
@@ -775,7 +731,7 @@ dialog::backdrop { background: var(--scrim); }
 .toast {
   position: fixed;
   --toast-rest: 24px;
-  inset: auto auto calc(var(--toast-rest) + var(--toast-lift, 0px)) calc(50% + var(--toast-x, 0px));
+  inset: auto; /* left and top are set by placeToast (app.js) */
   margin: 0;
   z-index: 60;
   display: flex;
@@ -784,7 +740,7 @@ dialog::backdrop { background: var(--scrim); }
   min-height: 48px;
   width: max-content;
   max-width: min(560px, calc(100vw - 32px));
-  transform: translate(-50%, 10px);
+  transform: translateY(10px);
   padding: var(--s-2) var(--s-4);
   border: 1px solid var(--edge);
   border-radius: var(--radius);
@@ -796,7 +752,7 @@ dialog::backdrop { background: var(--scrim); }
   pointer-events: none;
   transition: opacity var(--t-enter) var(--ease), transform var(--t-enter) var(--ease);
 }
-.toast.is-visible { opacity: 1; transform: translate(-50%, 0); }
+.toast.is-visible { opacity: 1; transform: none; }
 .toast.is-visible:has(.toast-action) { pointer-events: auto; }
 #toast .toast-action { flex: none; min-height: var(--touch); margin: 0 calc(var(--s-2) * -1); padding: 0 var(--s-2); border: 0; background: transparent; color: var(--accent); font-size: var(--fs-label); font-weight: var(--fw-strong); cursor: pointer; }
 #toast .toast-action:hover { text-decoration: underline 1px; text-underline-offset: 5px; }
@@ -808,21 +764,7 @@ dialog::backdrop { background: var(--scrim); }
   .project-figures > .project-status-line > .d-case-marks { flex: none; }
 }
 
-/* Too narrow for one line: 今日／問題 get their own row under the top bar, on every page alike. */
-@media (max-width: 1020px) {
-  .app-frame { grid-template-rows: auto auto minmax(0, 1fr); --bar-h: 100px; }
-  .command-bar { grid-template: 56px 44px / max-content max-content minmax(0, 1fr) repeat(3, max-content); gap: 0 var(--s-5); }
-  .command-bar > .view-switch { margin-left: var(--s-3); } .command-actions > .add-button { grid-column: 4; } .command-actions > [data-doc-action] { grid-column: 5; } .command-actions > .command-trigger { grid-column: 6; }
-  .command-actions { display: contents; }
-  .command-bar > *, .command-actions > * { grid-row: 1; }
-  .command-actions > .status-strip { grid-area: 2 / 1 / auto / -1; min-width: 0; padding: 0; border: 0; }
-  .count-button { min-height: 44px; }
-  .local-indicator { margin-left: auto; }
-}
-
 @media (max-width: 810px), (pointer: coarse) and (max-width: 900px) {
-  .command-bar { gap: 0 var(--s-3); } .view-switch.view-switch { gap: var(--s-4); } .sample-flag, .command-trigger span, .add-button span { display: none; }
-  .command-trigger { min-width: 44px; justify-content: center; }
   .workspace-summary { display: none; }
   .map-stage { --map-scale: .65; }
   .project-room-header { grid-template-columns: 1fr; gap: 12px; }
@@ -835,7 +777,6 @@ dialog::backdrop { background: var(--scrim); }
 @media (max-width: 719px) {
   html, body { overflow: auto; }
   .app-frame { min-height: var(--app-height); height: auto; display: block; background: var(--canvas); }
-  .command-bar { position: sticky; top: 0; height: 58px; display: flex; justify-content: space-between; z-index: 20; }
   .workspace { display: block; }
   .workspace.is-project-depth { display: block; }
   .map-region { display: none; }

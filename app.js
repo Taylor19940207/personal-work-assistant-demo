@@ -262,7 +262,7 @@ function loadWorkspaceData() {
       seed[project.id] = migrateProjectData(project, saved[project.id], seed[project.id]);
     }
   } catch (error) {
-    workspaceLoadError = "本機資料讀不出來。原始資料已保留，目前停止儲存任何變更。請由備份還原。";
+    workspaceLoadError = t("save.errorUnreadable");
     // The stored data could not be read: show that, never the built-in samples as if they were the person's own cases.
     workspaceUnreadable = true;
     topologyProjects.length = 0;
@@ -306,30 +306,26 @@ function saveWorkspaceData() {
 function otherTabAhead() {
   if (readStoredRevision() === workspaceRevision) return false;
   workspaceSaveCause = "otherTab";
-  workspaceSaveError = "另一個分頁已更新資料，這次變更沒有儲存。請重新載入取得最新內容後再操作。";
+  workspaceSaveError = t("save.errorOtherTab");
   showToast(workspaceSaveError);
   showTabConflict();
   return true;
 }
 
+// i18n:start
 // ---- 存了沒. The end of the top bar tells how it stands, and what went wrong stays there until it is over; a toast only tells what was done.
-// When devices are kept in step later, that is said here too: one more line in this table.
-const saveStates = { // state: [words, tier]
-  local: ["僅存本機", "normal"], saving: ["儲存中…", "normal"], saved: ["已儲存", "done"],
-  failed: ["沒有儲存", "urgent"], otherTab: ["需要重新載入", "attention"], unreadable: ["資料讀不出來", "urgent"]
-};
-const saveIndicator = document.querySelector(".local-indicator");
+// When devices are kept in step later, that is said here too: one more state in shell.js.
+// The words and marks are the shell's (shell.js): the side bar's last row, on the phone the end of the top bar.
 let saveStateTimer = 0;
 function showSaveState(state) {
   clearTimeout(saveStateTimer);
-  const [words, tier] = saveStates[state];
-  saveIndicator.dataset.storageState = state; saveIndicator.dataset.tier = tier; saveIndicator.textContent = words;
+  shell.setSave(state);
   if (state === "saved") saveStateTimer = setTimeout(() => showSaveState("local"), 2000);
 }
 // Storing files takes a moment; only when it is long enough to wonder about is it said.
 function whileSaving(work) {
-  const timer = setTimeout(() => { if (["local", "saved"].includes(saveIndicator.dataset.storageState)) showSaveState("saving"); }, 400);
-  const done = () => { clearTimeout(timer); if (saveIndicator.dataset.storageState === "saving") showSaveState("local"); };
+  const timer = setTimeout(() => { if (["local", "saved"].includes(shell.saveState)) showSaveState("saving"); }, 400);
+  const done = () => { clearTimeout(timer); if (shell.saveState === "saving") showSaveState("local"); };
   work.then(done, done);
   return work;
 }
@@ -337,21 +333,22 @@ function whileSaving(work) {
 function trySavingAgain() {
   const before = workspaceRevision, probe = workspaceStorageKey + "-probe";
   try { localStorage.setItem(probe, "x".repeat(4096)); localStorage.removeItem(probe); }
-  catch (error) { console.warn(error); return showToast("還是沒有儲存。這台裝置的儲存空間可能滿了，請先匯出備份，再清出空間。"); }
+  catch (error) { console.warn(error); return showToast(t("save.stillFailed")); }
   if (!saveWorkspaceData()) return;
   document.querySelector(".w-save-failed")?.remove();
   if (workspaceRevision === before) showSaveState("local");
-  showToast(workspaceRevision === before ? "現在可以儲存了。請把剛才的動作再做一次。" : "已儲存。");
+  showToast(workspaceRevision === before ? t("save.worksNow") : t("save.savedNow"));
 }
 function storeRefused(error) {
   console.warn("Unable to save local workspace data", error);
   workspaceSaveCause = "store";
-  workspaceSaveError = "瀏覽器未允許本機保存，這次變更沒有儲存。請檢查儲存空間後再試一次。";
+  workspaceSaveError = t("save.errorStore");
   showToast(workspaceSaveError);
   showSaveState("failed");
-  showNotice("w-save-failed", "urgent", "沒有儲存", "上次的變更沒有儲存，畫面已回到變更前。",
-    '<button type="button" class="d-action" data-w-retry>再試一次</button><button type="button" class="d-action" data-workspace-action="export-keep">匯出完整備份</button>');
+  showNotice("w-save-failed", "urgent", t("save.failed"), t("save.failedNotice"),
+    `<button type="button" class="d-action" data-w-retry>${t("save.retry")}</button><button type="button" class="d-action" data-workspace-action="export-keep">${t("data.export")}</button>`);
 }
+// i18n:end
 // Several stored values that belong together: all of them, or none. `values` is [key, text] in order, text null = remove.
 function storeTogether(values) {
   const put = ([key, text]) => text === null ? localStorage.removeItem(key) : localStorage.setItem(key, text);
@@ -382,13 +379,15 @@ function saveFromForm(form, before) {
   return false;
 }
 
+// i18n:start
 // Tell the person right away when another tab changes the data, before they edit on an old copy.
 // A visible, lasting notice (not only a toast) with the way out: reloading takes in what the other tab saved.
 function showTabConflict() {
   showSaveState("otherTab");
-  showNotice("w-tab-ahead", "attention", "需要重新載入", "另一個分頁已更新了資料。重新載入前，這個分頁的新變更不會儲存。",
-    '<button type="button" class="d-action" data-w-reload>重新載入</button>');
+  showNotice("w-tab-ahead", "attention", t("save.otherTab"), t("save.otherTabNotice"),
+    `<button type="button" class="d-action" data-w-reload>${t("save.reload")}</button>`);
 }
+// i18n:end
 // One line under the top bar: the mark, what happened, what to do. It pushes the page down and stays until it is dealt with.
 function showNotice(name, tier, words, text, buttons) {
   if (document.querySelector("." + name) || document.querySelector(".w-tab-ahead")) return; // one at a time; another tab being ahead matters most
@@ -398,7 +397,7 @@ function showNotice(name, tier, words, text, buttons) {
   notice.innerHTML = `<span class="state" data-tier="${tier}">${words}</span><span>${text}</span><div class="d-actions">${buttons}</div>`;
   notice.querySelector("[data-w-reload]")?.addEventListener("click", () => location.reload());
   notice.querySelector("[data-w-retry]")?.addEventListener("click", trySavingAgain);
-  document.querySelector(".command-bar").after(notice);
+  (shell.desk ? shell.side : shell.bar).after(notice);
   makeRoomForNotice(notice);
 }
 // Panels and toasts are placed from the top of the window: they start below the notice too, whichever one is there, and go back up with it.
@@ -409,7 +408,14 @@ window.addEventListener("storage", event => {
   if (event.key === workspaceStorageKey && readStoredRevision() !== workspaceRevision) { showTabConflict(); }
 });
 
-const initialPortfolioView = location.hash === "#view=settings" ? "mine" : location.hash ? "map" : new URLSearchParams(location.search).get("view") === "timeline" ? "list" : "mine";
+// The address says which of the pages it is (#view=cases); 設定 lies over one of them. An address that says nothing known opens 我的任務; an old link to a point on the map (#node=…) the map.
+const portfolioViews = ["mine", "cases", "map", "list", "docs"];
+const compactMapFirst = () => matchMedia("(max-width: 719px), (pointer: coarse) and (max-width: 1100px)").matches; // the phone has the cases on its map page
+const viewOf = hash => new URLSearchParams(hash.replace("#", "")).get("view");
+const initialPortfolioView = (() => {
+  const view = viewOf(location.hash), page = !portfolioViews.includes(view) ? "" : !compactMapFirst() ? view : { cases: "map", docs: "mine" }[view] || view; // 文件庫 on the phone lies over the page
+  return page || (/[#&]node=/.test(location.hash) ? "map" : !location.hash && new URLSearchParams(location.search).get("view") === "timeline" ? "list" : "mine");
+})();
 const uiState = {
   scale: 0.85,
   x: 20,
@@ -418,7 +424,7 @@ const uiState = {
   preferredView: initialPortfolioView,
   mobilePreferredView: initialPortfolioView,
   mobileExpandedProjectId: null,
-  surface: "portfolio", // portfolio (the four tabs), project (a case) or settings (設定)
+  surface: "portfolio", // portfolio (the four pages) or project (a case). 設定 is a window over either (settings-window.js)
   projectId: null,
   projectTab: "overview",
   focusRecordId: null,
@@ -448,7 +454,6 @@ const appFrame = document.querySelector(".app-frame");
 const workspace = document.querySelector("#workspace");
 const workspaceHeading = document.querySelector(".workspace-heading");
 const projectRoom = document.querySelector("#project-room");
-const settingsView = document.querySelector("#settings-view"); // drawn by renderSettings in workspace.js
 const projectRoomHeader = document.querySelector("#project-room-header");
 const projectTabs = document.querySelector("#project-tabs");
 projectTabs.setAttribute("role", "tablist");
@@ -488,12 +493,8 @@ const backupInput = document.querySelector("#backup-input");
 const commandDialog = document.querySelector("#command-dialog");
 const commandInput = document.querySelector("#command-input");
 const commandResults = document.querySelector("#command-results");
-const portfolioProjectCount = document.querySelector("#portfolio-project-count");
-const portfolioIssueCount = document.querySelector("#portfolio-issue-count");
-const portfolioNearCount = document.querySelector("#portfolio-near-count");
-const todayCountButton = document.querySelector("#today-count");
-const issueCountButton = document.querySelector("#issue-count");
-const countScopeAll = document.querySelector("#count-scope-all");
+const todayCountButton = () => document.querySelector("#today-count"), issueCountButton = () => document.querySelector("#issue-count"); // in the side bar or in the phone's top bar, whichever is there
+const countScopeAll = shell.bar.querySelector("#count-scope-all");
 const caseFilter = document.querySelector("#case-filter");
 const caseFilterSelect = document.querySelector("#case-filter-select");
 const captureTaskFields = document.querySelector("#capture-task-fields");
@@ -580,6 +581,7 @@ const capturePresets = {
 const TODAY_PANEL = "今日要處理", ISSUES_PANEL = "待解決問題";
 const openPanelName = () => inspector.classList.contains("is-open") ? inspector.getAttribute("aria-label") : "";
 let shownPanelHTML = "";
+// i18n:start
 function syncTopCounts() {
   if (!window.deliveryModel) return;
   const focused = uiState.focusProjectId ? getProject(uiState.focusProjectId) : null;
@@ -588,21 +590,16 @@ function syncTopCounts() {
   // When the filter is on another case than the open one, that tag gives the case's name, on every layout: 單案 would read as the open one.
   const inCase = uiState.surface === "project";
   const other = inCase && focused && focused.id !== uiState.projectId;
-  const scope = focused && !other ? `<small class="count-scope">單案</small>` : "";
   countScopeAll.hidden = !inCase || Boolean(focused && !other);
   countScopeAll.classList.toggle("is-name", Boolean(other));
-  countScopeAll.textContent = other ? focused.name : "全部案件";
-  countScopeAll.title = other ? `只算「${focused.name}」` : "";
-  const paint = (button, name, total, late, spoken) => {
-    const html = `<span class="count-face">${scope}<span>${name} <b>${total}</b></span>${late ? `<span class="count-late">逾期 ${late}</span>` : ""}</span>`;
-    if (button.innerHTML !== html) button.innerHTML = html;
-    button.classList.toggle("is-zero", !total);
-    button.classList.toggle("is-scoped", Boolean(focused));
-    button.setAttribute("aria-label", (focused ? `只算「${focused.name}」：` : "") + spoken + (inCase && !focused ? "，全部案件" : ""));
-    button.title = focused ? `只算「${focused.name}」` : "";
-  };
-  paint(todayCountButton, "今日", today.total, today.overdue, `今日 ${today.total} 件${today.overdue ? `，其中逾期 ${today.overdue}` : ""}`);
-  paint(issueCountButton, "問題", issues, 0, `問題 ${issues} 個`);
+  countScopeAll.textContent = other ? focused.name : t("count.allCases");
+  countScopeAll.title = other ? t("count.onlyCase", { name: focused.name }) : "";
+  const count = (total, late, said) => ({ total, late, scope: focused ? other ? focused.name : t("count.oneCase") : "", scopeApart: Boolean(other), title: focused ? t("count.onlyCase", { name: focused.name }) : "",
+    label: focused ? t("count.onlyCaseSaid", { name: focused.name, count: said }) : inCase ? t("count.allCasesSaid", { count: said }) : said });
+  shell.setCounts({
+    today: count(today.total, today.overdue, today.overdue ? t("count.todayLateSaid", { n: today.total, late: today.overdue }) : t("count.todaySaid", { n: today.total })),
+    issues: count(issues, 0, t("count.issuesSaid", { n: issues }))
+  });
   // An open panel never shows other rows than the number on its button.
   const panel = openPanelName(), html = panel === TODAY_PANEL ? todayPanelHTML() : panel === ISSUES_PANEL ? issuesPanelHTML() : "";
   if (html && html !== shownPanelHTML) {
@@ -611,18 +608,21 @@ function syncTopCounts() {
     if (held) inspector.querySelector(".inspector-close").focus();
   }
 }
+// i18n:end
 function syncTopPanels() {
   const panel = openPanelName();
-  todayCountButton.setAttribute("aria-expanded", String(panel === TODAY_PANEL));
-  issueCountButton.setAttribute("aria-expanded", String(panel === ISSUES_PANEL));
+  todayCountButton()?.setAttribute("aria-expanded", String(panel === TODAY_PANEL));
+  issueCountButton()?.setAttribute("aria-expanded", String(panel === ISSUES_PANEL));
+  listView.querySelector(".d-now-figure")?.setAttribute("aria-expanded", String(panel === TODAY_PANEL));
 }
 
 // ---- 單案篩選: one value (uiState.focusProjectId) for 案件, 拓樸圖, 時間軸 and the two counts. On a phone the toolbar holds the same list.
 // 我的任務 only shows it while a case is picked, so a shortened list always says why and can be widened there.
+// i18n:start
 function syncCaseFilter() {
   const projects = getPortfolioProjects();
   if (uiState.focusProjectId && !projects.some(project => project.id === uiState.focusProjectId)) uiState.focusProjectId = null;
-  const options = '<option value="">全部案件</option>' + projects.map(project => `<option value="${escapeHTML(project.id)}">${escapeHTML(project.name)}</option>`).join("");
+  const options = `<option value="">${t("head.allCases")}</option>` + projects.map(project => `<option value="${escapeHTML(project.id)}">${escapeHTML(project.name)}</option>`).join("");
   if (caseFilterSelect.dataset.options !== options) { caseFilterSelect.innerHTML = options; caseFilterSelect.dataset.options = options; }
   caseFilterSelect.value = uiState.focusProjectId || "";
   caseFilter.classList.toggle("is-on", Boolean(uiState.focusProjectId));
@@ -639,7 +639,11 @@ function setCaseFilter(projectId) {
   window.mobileWorkspace?.sync();
 }
 caseFilterSelect.addEventListener("change", () => setCaseFilter(caseFilterSelect.value));
+const nameWindow = () => { document.title = window.exampleWorkspace ? t("app.sampleTitle", { name: t("app.name") }) : t("app.name"); }; nameWindow();
+addEventListener("languagechange-app", () => { nameWindow(); syncCaseFilter(); syncTopCounts(); updatePortfolioSummary(); if (uiState.surface === "portfolio") document.querySelector("#workspace-title").textContent = t("nav." + (portfolioViews.includes(uiState.view) ? uiState.view : "map")); });
 
+
+// i18n:end
 function seedDeadlineFromText(value = "") {
   const match = String(value).match(/^(\d{1,2})\/(\d{1,2})(?:\s+(.+))?$/);
   if (!match) return { date: "", label: "" };
@@ -1109,7 +1113,7 @@ const emptyPage = (title, text, actions = "") => `<section class="empty-page"><h
 const emptyLine = (text, action = "") => `<p class="empty">${text}${action}</p>`;
 const newCaseButton = '<button type="button" class="primary-action" data-workspace-action="new-project">建立案件</button>';
 const archivedCasesButton = '<button type="button" class="d-action" data-workspace-action="archived">開啟已封存案件</button>';
-const exampleLink = () => window.exampleWorkspace ? "" : `<a class="d-action" href="${location.protocol === "file:" && !location.pathname.includes("/dist/") ? "./dist/examples.html" : "./examples.html"}" target="_blank" rel="noopener">開啟範例案件 ↗</a>`;
+const exampleLink = () => window.exampleWorkspace ? "" : `<a class="d-action" href="${location.protocol === "file:" && !location.pathname.includes("/dist/") ? "./dist/examples.html" : "./examples.html"}" target="_blank" rel="noopener">開啟範例案件 ${ic("out", "sm")}</a>`;
 // 案件、拓樸圖、時間軸 without a single live case: the same page, only what it is for differs.
 function noCasesPage(title, text) {
   const archived = topologyProjects.length;
@@ -1135,6 +1139,7 @@ function getNode(nodeId) {
 const technicalReason = /識別碼|格式不正確|無效項目|必須是清單|資料不完整|清單缺少|損壞/;
 function plainReason(error) {
   const text = String(error?.message || "").replace(/[。\s]+$/, "");
+  if (error?.said) return text; // ours, in the language on the screen (i18n.error)
   if (error instanceof DOMException || !/[\u4e00-\u9fff]/.test(text)) { console.warn(error); return ""; }
   if (technicalReason.test(text)) { console.warn(error); return "資料內容不完整或已損壞"; }
   return text;
@@ -1146,14 +1151,24 @@ function userMessage(error, { what = "這次操作沒有完成", impact = "現�
   const head = saysImpact ? `${what}：${reason}` : [`${what}，${impact}`, reason].filter(Boolean).join("。");
   return `${head}。${/請|可改用|可用/.test(reason) ? "" : `${next}。`}`;
 }
+// The same three parts for what is said in every language: `what` and `next` are keys of lang/*.js. What a reason already says is judged by its Chinese.
+function saidMessage(error, whatKey, nextKey = "error.next") {
+  const what = t(whatKey), damaged = !error?.said && plainReason(error) && technicalReason.test(error.message);
+  const reason = damaged ? t("error.damaged") : plainReason(error), own = error?.said ? i18n.tables["zh-Hant"][error.said] : reason;
+  const head = /沒有(變動|變更|儲存|加入|還原|刪除|移除|產生)|尚未(加入|還原|儲存)|原始資料|會保留/.test(own) ? t("error.because", { what, reason }) : t("error.unchanged", { what }) + (reason ? " " + t("error.reason", { reason }) : ""); // i18n-data
+  const said = head + (/請|可改用|可用/.test(own) ? "" : " " + t(nextKey)); // i18n-data
+  return i18n.lang === "en" ? said : said.replace(/([。]) /g, "$1");
+}
 // Inside an open form the reason sits next to the fields, so what to fix is enough; anything unexpected gets the full three parts.
+// i18n:start
 const formSaveMessages = {
-  store: "沒有儲存：瀏覽器未允許本機保存，可能是儲存空間不足。你填的內容還在這裡，現有資料沒有變動。請清出空間後再按一次。",
-  otherTab: "沒有儲存：另一個分頁已更新資料。你填的內容還在這裡，現有資料沒有變動。請先複製填寫的內容，重新載入頁面後再填一次。",
-  unreadable: "沒有儲存：本機資料讀不出來，目前停止儲存。你填的內容還在這裡，原始資料沒有變動。請先由備份還原。"
+  store: "save.formStore",
+  otherTab: "save.formOtherTab",
+  unreadable: "save.formUnreadable"
 };
+// i18n:end
 function formMessage(error) {
-  if (workspaceSaveError && error?.message === workspaceSaveError) return formSaveMessages[workspaceSaveCause];
+  if (workspaceSaveError && error?.message === workspaceSaveError) return t(formSaveMessages[workspaceSaveCause]);
   return plainReason(error) && !technicalReason.test(error.message) ? error.message
     : userMessage(error, { what: "沒有儲存成功", impact: "你填的內容還在這個視窗，現有資料沒有變動", next: "請再按一次；仍不成功時，先複製填寫內容，再重新整理頁面" });
 }
@@ -1176,41 +1191,46 @@ const caseGoneMessage = "沒有儲存：這個案件已經不在了。你填的�
 // Dialogs live in the browser's top layer, above any z-index, and make everything outside them unusable. So the toast is a
 // popover (top layer too) that sits inside whichever dialog is in front: seen, and its 復原 can be pressed.
 const openDialogs = [];
-const topDialog = () => openDialogs.findLast(dialog => dialog.open && dialog.isConnected);
-function placeToast() {
+const topDialog = () => openDialogs.findLast(dialog => dialog.matches(":modal") && dialog.isConnected);
+// What can be pressed in front of the toast: in the dialog, or on the page.
+const pressable = "button, a[href], input:not([type=hidden]), select, textarea, summary, label.d-done-file, [tabindex='0'], .is-new"; // .is-new: the row that was just added
+function placeToast(moving = false) {
   if (!toast.classList.contains("is-visible")) return;
   const home = topDialog() || document.body;
   if (toast.parentElement !== home) home.append(toast);
-  if (toast.showPopover) {
+  if (toast.showPopover && !moving) {
     if (toast.matches(":popover-open")) toast.hidePopover();
     toast.showPopover(); // last one shown is in front
   }
-  // It never lies on what can be pressed in front of it: from its place at the bottom it moves up to the first free spot. On the page itself the
-  // buttons at the end of the rows fill the whole height, so there it steps aside: middle, right or left, wherever it covers least of them. The phone's map controls are the exception, it goes above them.
-  const floor = window.visualViewport ? visualViewport.offsetTop + visualViewport.height : innerHeight; // above the keyboard
-  const height = toast.offsetHeight, half = toast.offsetWidth / 2, gap = 8, rest = parseFloat(getComputedStyle(toast).getPropertyValue("--toast-rest")) || 24;
-  const inWay = home === document.body ? [...document.querySelectorAll(".m-map-controls :is(button, summary)")] : [...home.querySelectorAll("button, a[href], input:not([type=hidden]), select, textarea, summary")];
-  const taken = inWay.filter(el => !toast.contains(el) && el.checkVisibility({ visibilityProperty: true })).map(el => ({ box: el.getBoundingClientRect(), weight: el.matches("button, a") ? 20 : 1 })) // a field can be scrolled free; a button is what one is about to press
-    .filter(({ box }) => box.width && box.right > innerWidth / 2 - half - gap && box.left < innerWidth / 2 + half + gap);
-  let aside = 0;
-  if (home === document.body && !taken.length) {
-    const top = floor - rest - height, edge = innerWidth / 2 - half - 16; // px left on either side of it
-    const buttons = [...document.querySelectorAll(".workspace :is(.d-home-action, .d-home-follow, .d-action, .primary-action, select)")].filter(el => el.checkVisibility({ visibilityProperty: true })).map(el => el.getBoundingClientRect()).filter(box => box.width && box.bottom > top - gap && box.top < floor - rest + gap);
-    const over = x => buttons.reduce((sum, box) => sum + Math.max(0, Math.min(box.right, innerWidth / 2 + x + half) - Math.max(box.left, innerWidth / 2 + x - half)), 0);
-    aside = [0, edge, -edge].reduce((best, x) => over(x) < over(best) ? x : best, 0);
-  }
-  toast.style.setProperty("--toast-x", `${aside}px`);
-  const covers = bottom => taken.reduce((sum, { box, weight }) => sum + weight * Math.max(0, Math.min(box.bottom + gap, bottom) - Math.max(box.top - gap, bottom - height)), 0);
-  let best = floor - rest, least = covers(best);
-  for (let bottom = best - 4; least && bottom - height >= gap; bottom -= 4) { const now = covers(bottom); if (now < least) { best = bottom; least = now; } }
-  toast.style.setProperty("--toast-lift", `${floor - rest - best}px`);
+  // Its place is the free end of the side bar, above 設定: the same on every page, and nothing there can be pressed. With the side bar folded, on the phone,
+  // or when a window reaches over that corner: from the middle of the bottom to the nearest spot where it lies on nothing that can be pressed.
+  const view = window.visualViewport, floor = view ? view.offsetTop + view.height : innerHeight, gap = 8; // above the keyboard
+  const taken = [...home.querySelectorAll(pressable)].filter(el => !toast.contains(el) && el.checkVisibility({ visibilityProperty: true })).map(el => {
+    // Only the part that shows: rows go on under the edge of what they scroll in.
+    let { left, right, top, bottom } = el.getBoundingClientRect();
+    for (let up = el.parentElement; up && up !== document.body; up = up.parentElement) if (getComputedStyle(up).overflowY !== "visible") { const box = up.getBoundingClientRect(); left = Math.max(left, box.left); right = Math.min(right, box.right); top = Math.max(top, box.top); bottom = Math.min(bottom, box.bottom); }
+    return { left, right, top, bottom, weight: el.closest(".d-done, .is-new, .m-views, .command-bar") ? 200 : el.matches("button, a, label") ? 20 : 1 }; // a field can be scrolled free; a button is what one is about to press, 復原 of what was just done most of all
+  }).filter(box => box.right > box.left && box.bottom > box.top && box.bottom > 0 && box.top < floor);
+  const covers = (left, top, width, height) => taken.reduce((sum, box) => sum + box.weight * Math.max(0, Math.min(box.right + 4, left + width) - Math.max(box.left - 4, left)) * Math.max(0, Math.min(box.bottom + 4, top + height) - Math.max(box.top - 4, top)), 0);
+  const put = (left, top) => { toast.style.left = `${Math.round(left)}px`; toast.style.top = `${Math.round(top)}px`; };
+  const end = shell.desk && !appFrame.classList.contains("is-rail") && shell.side.querySelector(".v-end").getBoundingClientRect();
+  toast.classList.toggle("is-side", Boolean(end));
+  if (end) { const top = end.top - gap - toast.offsetHeight; if (!covers(gap, top, toast.offsetWidth, toast.offsetHeight)) return put(gap, top); toast.classList.remove("is-side"); }
+  const width = toast.offsetWidth, height = toast.offsetHeight, rest = parseFloat(getComputedStyle(toast).getPropertyValue("--toast-rest")) || 24, middle = (innerWidth - width) / 2, bottom = floor - rest - height;
+  if (moving && !covers(toast.offsetLeft, toast.offsetTop, width, height) && toast.offsetTop + height <= floor) return; // still free where it is
+  const step = Math.max(24, (innerWidth - width - gap * 2) / 12), across = [middle]; for (let x = step; middle - x >= gap; x += step) across.push(middle + x, middle - x);
+  // A phone's page is rows from edge to edge, so there may be no such spot: then where it covers least, in the lower part of the screen, and the page scrolls free of it.
+  let best = [middle, bottom], least = Infinity, highest = shell.desk || home !== document.body ? gap : floor * .55;
+  for (let top = bottom; top >= highest && least; top -= 6) for (const left of across) { const now = covers(left, top, width, height); if (now < least) { least = now; best = [left, top]; if (!now) break; } }
+  put(...best);
 }
-// What is under it moves when the window scrolls or changes size.
+// What is under it moves when something scrolls, is drawn again, or the window changes size.
 let toastFollows = 0;
-const followToast = () => { if (toast.classList.contains("is-visible") && topDialog() && !toastFollows) toastFollows = requestAnimationFrame(() => { toastFollows = 0; placeToast(); }); };
+const followToast = () => { if (toast.classList.contains("is-visible") && !toastFollows) toastFollows = requestAnimationFrame(() => { toastFollows = 0; placeToast(true); }); };
 document.addEventListener("scroll", followToast, { capture: true, passive: true });
 addEventListener("resize", followToast);
 document.addEventListener("toggle", followToast, true);
+new MutationObserver(followToast).observe(appFrame, { subtree: true, childList: true, attributes: true, attributeFilter: ["class", "hidden"] });
 const showModalDialog = HTMLDialogElement.prototype.showModal;
 HTMLDialogElement.prototype.showModal = function(...args) {
   this.setAttribute("closedby", "none"); // Esc and the phone's own 返回 go through leaveDialog, never past it
@@ -1229,6 +1249,7 @@ new MutationObserver(changes => {
 // A form is compared with what it held when it was opened. Unchanged: it closes. Changed: it asks, in a line of its own.
 const formAtOpen = new WeakMap();
 const formContents = form => JSON.stringify([...new FormData(form)].map(([name, value]) => [name, value instanceof File ? [value.name, value.size] : value]));
+// i18n:start
 function leaveDialog(dialog) {
   if (!dialog.open || !dialog.dispatchEvent(new Event("cancel", { cancelable: true }))) return; // busy saving
   const form = dialog.querySelector("form");
@@ -1237,13 +1258,14 @@ function leaveDialog(dialog) {
   const field = form.contains(document.activeElement) ? document.activeElement : null;
   const line = document.createElement("div");
   line.className = "form-leave"; line.setAttribute("role", "alert");
-  line.innerHTML = '<span>還沒儲存，要放棄嗎？</span> <button type="button" class="d-action" data-leave-stay>繼續編輯</button> <button type="button" class="d-action" data-leave-discard>放棄</button>';
+  line.innerHTML = `<span>${t("form.leave")}</span> <button type="button" class="d-action" data-leave-stay>${t("form.stay")}</button> <button type="button" class="d-action" data-leave-discard>${t("form.discard")}</button>`;
   line.querySelector("[data-leave-stay]").onclick = () => { line.remove(); field?.focus(); };
   line.querySelector("[data-leave-discard]").onclick = () => dialog.close();
   form.querySelector(".d-form-error").after(line);
   line.scrollIntoView({ block: "center", behavior: "instant" });
   line.querySelector("[data-leave-stay]").focus({ preventScroll: true });
 }
+// i18n:end
 for (const type of ["input", "submit"]) document.addEventListener(type, event => event.target.closest("form")?.querySelector(".form-leave")?.remove(), true);
 document.addEventListener("keydown", event => {
   if (event.key !== "Escape" || event.isComposing) return; // Esc inside an input method only drops the half-typed characters
@@ -1271,7 +1293,7 @@ document.addEventListener("click", event => { if (pressedBackground && onBackgro
 const openLayers = [{ element: inspector, isOpen: () => inspector.classList.contains("is-open"), close: () => closeInspector() }]; // besides dialogs, back to front
 const layerOpen = () => Boolean(topDialog() || openLayers.some(layer => layer.isOpen()));
 const readEntry = () => ({ at: history.state?.at || 0, extra: Boolean(history.state?.extra) });
-const pageState = state => { const { at, extra, ...own } = state || {}; return own; }; // callers spread history.state, ours comes along
+const pageState = state => { const { at, extra, pageURL, ...own } = state || {}; return own; }; // callers spread history.state, ours comes along
 const pushEntry = history.pushState.bind(history), replaceEntry = history.replaceState.bind(history);
 const owed = new Map(); // what a page's own entry should say, when it was changed while the extra one was on top
 let entry = readEntry(), travel = null;
@@ -1307,15 +1329,33 @@ function goBack(steps = 1) {
   return true;
 }
 function syncLayers() {
-  if (travel) return;
+  if (travel || appFrame.classList.contains("is-booting")) return; // loaded again with 設定 open: it opens when everything is there (start.js), and only then this is asked
   entry = readEntry(); // what the browser says, not what we remember: only an entry marked as ours is ever given up
-  if (layerOpen() === entry.extra) return;
+  if (layerOpen() === entry.extra) return layerAddress();
   if (entry.extra) return moveTo(entry.at - 1);
   history.scrollRestoration = "manual"; // coming back from the extra entry is not a visit: the page stays where it is scrolled
-  pushEntry({ ...history.state, at: entry.at + 1, extra: true }, "", location.href);
+  pushEntry({ ...history.state, at: entry.at + 1, extra: true, pageURL: location.href }, "", location.href);
   entry = readEntry();
+  layerAddress();
 }
+// While 設定 is open the extra entry carries its address (#view=settings&set=…): loaded again, or sent to someone, it opens there. pageURL is the page under it.
+function layerAddress() {
+  if (travel) return; // an entry changed while a move is under way would cancel the move; it is said on arrival
+  const url = window.settingsWindow?.address();
+  if (url && readEntry().extra && !location.href.endsWith(url)) replaceEntry(history.state, "", url);
+}
+// The page the address stands for, without the window that lies over it.
+const pageHash = () => viewOf(location.hash) !== "settings" ? location.hash : history.state?.pageURL ? new URL(history.state.pageURL).hash : "";
 window.addEventListener("popstate", event => {
+  // 設定 is open and the address was changed to another of its categories: the same window, there. 
+  if (!event.state && window.settingsWindow?.isOpen && viewOf(location.hash) === "settings") {
+    event.stopImmediatePropagation();
+    // One entry is enough: back onto the one before, which takes this address (layerAddress), so one 返回 leaves 設定.
+    const to = new URLSearchParams(location.hash.slice(1)), mine = travel = { at: entry.at, page: false, next: null };
+    setTimeout(() => { if (travel === mine) { travel = null; entry = readEntry(); syncLayers(); } }, 3000);
+    settingsWindow.open(to.get("set") || "", to.get("log") || "");
+    return history.back();
+  }
   const from = entry, own = travel?.at === readEntry().at ? travel : null;
   entry = readEntry(); travel = null;
   if (!entry.extra) {
@@ -1330,7 +1370,7 @@ window.addEventListener("popstate", event => {
   if (next && !there) return moveTo(next.at, next.page);
   if (!own && !entry.extra && layerOpen()) {
     const dialog = topDialog();
-    if (dialog) leaveDialog(dialog); else openLayers.findLast(layer => layer.isOpen()).close();
+    if (dialog?.stepBack?.()) { /* one level up inside it (設定), still open */ } else if (dialog) leaveDialog(dialog); else openLayers.findLast(layer => layer.isOpen()).close();
     // Still something open (or the form is asking): back onto the extra entry. A jump further than one step returns to the page.
     // (A second 返回 can come before the first one is through; `from` is then the page itself, not the extra entry.)
     const home = pageAt(from) + (layerOpen() ? 1 : 0);
@@ -1355,8 +1395,7 @@ const layerWatch = new MutationObserver(changes => {
 layerWatch.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["open"] });
 const watchLayer = layer => layerWatch.observe(layer.element, { attributes: true, attributeFilter: ["class", "hidden", "open"] });
 openLayers.forEach(watchLayer);
-if (entry.extra) owed.set(entry.at - 1, { state: pageState(history.state), url: location.href }); // reloaded with something open
-syncLayers();
+if (entry.extra) owed.set(entry.at - 1, { state: pageState(history.state), url: history.state.pageURL || location.href }); // reloaded with something open
 
 function showToast(message, undoAction = null) {
   clearTimeout(toastTimer);
@@ -1367,7 +1406,7 @@ function showToast(message, undoAction = null) {
     const undoButton = document.createElement("button");
     undoButton.type = "button";
     undoButton.className = "toast-action";
-    undoButton.textContent = undoAction.label || "復原";
+    undoButton.textContent = undoAction.label || t("common.undo");
     undoButton.addEventListener("click", () => {
       clearTimeout(toastTimer);
       undoAction.run();
@@ -1463,16 +1502,13 @@ function renderTopology() {
   applyTransform();
 }
 
-function updatePortfolioSummary() {
-  portfolioProjectCount.textContent = topologyProjects.filter(project => getProjectSnapshot(project).lifecycle === "active").length;
-  portfolioIssueCount.textContent = topologyProjects.reduce((total, project) => total + workspaceData[project.id].issues.filter(issue => issue.status === "open").length, 0);
-  portfolioNearCount.textContent = topologyProjects.reduce((total, project) => {
-    const snapshot = getProjectSnapshot(project);
-    const projectRisk = snapshot.lifecycle === "active" && ["overdue", "today", "soon"].includes(snapshot.deadline.state) ? 1 : 0;
-    const taskRisk = workspaceData[project.id].tasks.filter(task => taskOpen(task) && ["overdue", "today", "soon"].includes(getDueMeta(task.due, task.dueTime).state)).length;
-    return total + projectRisk + taskRisk;
-  }, 0);
+// i18n:start
+// The right end of the page's heading: how many cases run, issues open, dates near. Whole sentences, so every language has its own order.
+function showSummary(counts) {
+  document.querySelector(".workspace-summary").innerHTML = Object.entries(counts).map(([name, n]) => `<span>${tx("head." + name, { n }).replace("<b>", `<b id="portfolio-${{ active: "project", issues: "issue", dates: "near" }[name]}-count">`)}</span>`).join("");
 }
+// i18n:end
+function updatePortfolioSummary() {} // workspace.js
 
 function updateFocusClasses() {
   document.querySelectorAll("[data-project-path]").forEach(path => {
@@ -1512,6 +1548,7 @@ const minMapScale = () => compactMap.matches ? .55 : .5;
 let mapCameraReady = false;
 let mapCameraSize = null;
 let mapAimPending = false;
+let mapColumnsDrawn = 0;
 let portfolioScroll = { page: 0, list: 0 };
 // Pointer coordinates and DOMRects are visual pixels. Pan, scroll and CSS
 // translations are stored in layout pixels. The page has no CSS zoom of its own, so this is 1 unless one is added.
@@ -1552,7 +1589,12 @@ function fitMap() {
 }
 
 // Point the camera at the picked case, or at everything. The filter can be set while the map is not on screen: then it waits until it is.
-function aimMap() {
+// Left as it was aimed: nobody has zoomed or dragged it since.
+let mapAimed = null;
+const mapUntouched = () => !mapAimed || ["scale", "x", "y"].every(key => Math.abs(uiState[key] - mapAimed[key]) < .01);
+const noteAim = () => { mapAimed = { scale: uiState.scale, x: uiState.x, y: uiState.y }; };
+function aimMap() { placeMap(); noteAim(); }
+function placeMap() {
   const width = mapViewport.clientWidth, height = mapViewport.clientHeight;
   if (!width || !height) { mapAimPending = true; return; }
   const project = getProject(uiState.focusProjectId);
@@ -1590,32 +1632,29 @@ function setView(view, { persistPreference = true } = {}) {
     else uiState.preferredView = view;
   }
   const presentation = window.mobileWorkspace?.presentation();
-  const away = uiState.surface === "settings"; // 設定 is on the screen: whatever is redrawn meanwhile, the four stay out of sight
-  const showMap = !away && view === "map" && (presentation ? presentation === "canvas" : !isMobile);
-  const showMobileOverview = !away && view === "map" && (presentation ? presentation === "tree" : isMobile);
-  const showList = !away && (view === "list" || view === "mine" || view === "cases");
+  const showMap = view === "map" && (presentation ? presentation === "canvas" : !isMobile);
+  const showMobileOverview = view === "map" && (presentation ? presentation === "tree" : isMobile);
+  const showList = view === "list" || view === "mine" || view === "cases";
+  workspaceHeading.hidden = view === "docs"; // 文件庫 has a head of its own (documents-ui.js)
   mapView.hidden = !showMap;
   mobileOverview.hidden = !showMobileOverview;
   listView.hidden = !showList;
   listView.setAttribute("aria-label", view === "mine" ? "任務與跟進" : view === "cases" ? "案件" : "時間軸與完整紀錄");
   appFrame.classList.toggle("is-my-work", view === "mine" && uiState.surface === "portfolio");
-  appFrame.classList.toggle("empty-home", !away && view === "mine" && !getPortfolioProjects().length);
+  appFrame.classList.toggle("empty-home", view === "mine" && !getPortfolioProjects().length);
   appFrame.classList.toggle("is-list-view", showList && uiState.surface === "portfolio");
-  document.querySelectorAll("[data-view]").forEach(button => {
-    const active = !away && button.dataset.view === view;
-    button.classList.toggle("is-active", active);
-    button.setAttribute("aria-pressed", String(active));
-    button.disabled = false;
-    button.title = "";
-    if (button.dataset.view === "map") button.textContent = "拓樸圖";
-    if (button.dataset.view === "list") button.textContent = "時間軸";
-  });
-  document.querySelector("#workspace-title").textContent = { mine: "我的任務", cases: "案件", list: "時間軸" }[view] || "拓樸圖";
+  shell.sync(); // before the page is drawn: whether the side bar is folded decides how wide it is
+  document.querySelector("#workspace-title").textContent = t("nav." + (portfolioViews.includes(view) ? view : "map"));
   syncCaseFilter();
+  window.documentUI?.sync();
   if (showList) renderList();
   if (showMobileOverview) renderMobileOverview();
   window.mobileWorkspace?.sync();
-  if (showMap) requestAnimationFrame(() => { if (!mapView.hidden && uiState.surface === "portfolio") resizeMapCamera(); });
+  if (showMap) requestAnimationFrame(() => { if (mapView.hidden || uiState.surface !== "portfolio") return;
+    const untouched = mapUntouched();
+    if (untouched && window.mapColumns && mapColumnsDrawn !== mapColumns()) { renderTopology(); return aimMap(); } // room for two cases side by side, or no longer. Someone's own zoom and place stay.
+    resizeMapCamera(); if (untouched) noteAim();
+  });
 }
 
 function renderList() {
@@ -1796,7 +1835,7 @@ function closeInspector() {
   inspector.setAttribute("aria-hidden", "true");
   inspector.inert = true;
   uiState.selectedNodeId = null;
-  if (uiState.surface === "portfolio" && wasNodeInspector) history.replaceState(null, "", location.pathname);
+  if (uiState.surface === "portfolio" && wasNodeInspector) history.replaceState(...portfolioEntry());
   renderTopology();
   if (uiState.surface === "portfolio") {
     renderList();
@@ -1804,8 +1843,10 @@ function closeInspector() {
   }
   const restoredTrigger = inspectorTrigger instanceof HTMLElement && inspectorTrigger.isConnected
     ? inspectorTrigger
+    : inspectorTrigger?.matches?.(".d-now-figure") ? listView.querySelector(".d-now-figure") // the page was drawn again meanwhile
     : document.querySelector(`[data-node-id="${inspectorTriggerNodeId}"]`);
-  restoredTrigger?.focus();
+  if (restoredTrigger?.getClientRects().length || !shell.desk) restoredTrigger?.focus();
+  else shell.side.querySelector("[aria-current]")?.focus(); // 今日 is not in the side bar on 我的任務: the page one is on, then
 }
 
 function getAttentionItems() {
@@ -1846,12 +1887,12 @@ function getAttentionCount() { return getAttentionItems().length; }
 
 // The two panels behind the top counts share one way in and out: the button toggles its own panel, Esc closes it, and focus goes back to the button.
 function showCountPanel(label, html, trigger) {
-  if (openPanelName() === label && trigger?.classList.contains("count-button")) return closeInspector();
+  if (openPanelName() === label && trigger?.matches("#today-count, #issue-count, .d-now-figure")) return closeInspector();
   inspector.setAttribute("aria-label", label);
   inspectorTrigger = trigger && !trigger.closest("dialog") ? trigger : document.activeElement;
   inspectorTriggerNodeId = null;
   uiState.selectedNodeId = null;
-  if (uiState.surface === "portfolio") history.replaceState(null, "", location.pathname);
+  if (uiState.surface === "portfolio") history.replaceState(...portfolioEntry());
   inspectorContent.innerHTML = shownPanelHTML = html;
   inspector.classList.add("is-open");
   inspector.setAttribute("aria-hidden", "false");
@@ -1910,7 +1951,7 @@ function openCapturePicker() {
   inspectorTrigger = document.activeElement;
   inspectorTriggerNodeId = null;
   uiState.selectedNodeId = null;
-  if (uiState.surface === "portfolio") history.replaceState(null, "", location.pathname);
+  if (uiState.surface === "portfolio") history.replaceState(...portfolioEntry());
   const rows = topologyProjects.map(project => {
     const snapshot = getProjectSnapshot(project);
     return `<button class="attention-row" type="button" data-capture-project="${project.id}">
@@ -1935,7 +1976,7 @@ function clearProjectFocus() {
   setCaseFilter(null);
   // The button that was pressed is gone: keep the keyboard where the person was.
   if (inPanel && openPanelName()) inspector.querySelector(".inspector-close").focus();
-  else if (inHeading) (caseFilter.hidden ? todayCountButton : caseFilterSelect).focus();
+  else if (inHeading) (caseFilter.hidden ? todayCountButton() : caseFilterSelect)?.focus();
   showToast("已顯示全部案件");
 }
 
@@ -1954,21 +1995,63 @@ function showWholeMap() {
   inspector.classList.remove("is-open");
   inspector.setAttribute("aria-hidden", "true");
   inspector.inert = true;
-  if (wasNodeInspector) { history.replaceState(null, "", location.pathname); renderTopology(); }
-  fitMap();
+  if (wasNodeInspector) { history.replaceState(...portfolioEntry()); renderTopology(); }
+  fitMap(); noteAim();
 }
 
-// The four tabs work from a case or task page too: straight to that view, whatever the depth.
+// The four pages of the side bar, from a case or task page too. Each is an entry of its own: 返回 goes to the page before, and the address opens it again.
 function openPortfolioView(view) {
-  if (uiState.surface !== "portfolio") {
-    history.replaceState({ surface: "portfolio" }, "", location.pathname);
-    portfolioScroll = view === uiState.view ? portfolioScroll : { page: 0, list: 0 };
-    if (openPanelName()) closeInspector();
-    showPortfolioSurface();
-  }
-  setView(view);
+  const inside = uiState.surface !== "portfolio";
+  if (!inside && view === uiState.view) return setView(view);
+  if (!inside) portfolioScroll = { page: window.scrollY, list: listView.scrollTop };
+  history.replaceState({ ...history.state, ...(inside ? { returnScroll: { page: window.scrollY, room: projectRoomContent.scrollTop, child: uiState.focusRecordId || "" } } : { view: uiState.view, viewScroll: portfolioScroll }) }, "");
+  if (inside && openPanelName()) closeInspector();
+  uiState.preferredView = view; portfolioScroll = { page: 0, list: 0 };
+  // A file added in 文件庫 goes to the case or task one came from; the page says so, and the entry remembers it.
+  history.pushState({ surface: "portfolio", view, ...(view === "docs" && { docs: { context: workspaceManager.fileContext() } }) }, "", "#view=" + view);
+  if (inside) showPortfolioSurface(); else { setView(view); listView.scrollTop = 0; }
 }
+// The address of the page itself, when what lay on it (a picked node, a panel) is gone.
+const portfolioEntry = () => [{ surface: "portfolio", view: uiState.view }, "", portfolioViews.includes(uiState.view) && uiState.view !== "mine" ? "#view=" + uiState.view : location.pathname + location.search];
 
+// ---- 變更怎麼記、怎麼讀. A record keeps every change it made as { name, from, to } (`changes`); its text says the same as 「期限 12/20 → 12/25」. On the screen
+// only those pieces are put into words, by the language file. An arrow someone typed (a title, a name, a note) is theirs and stays as it is.
+const changeText = ({ name = "", from, to }) => `${name ? name + " " : ""}${from} → ${to}`;
+const changed = (name, from, to) => from === to ? null : { text: changeText({ name, from, to }), more: { changes: [{ ...(name && { name }), from, to }] } };
+const allChanges = (...list) => { const kept = list.filter(Boolean); return Object.assign({}, ...kept.map(item => item.more), { changes: kept.flatMap(item => item.more.changes) }); };
+// i18n:start
+const changeSaid = change => t(change.name ? "change.named" : "change.plain", { name: change.name, from: change.from, to: change.to });
+// i18n:end
+// Records from before `changes`: only what the tool itself could have written is told apart, by its own names and dates. Anything else is left alone.
+const oldChangeForms = (() => {
+  const day = "(?:未排定|\\d{4}-\\d{2}-\\d{2}(?: \\d{2}:\\d{2})?)", state = "(?:未開始|待處理|進行中|待核對|已完成|已取消)", rank = "(?:一般|中優先|高優先)";
+  return [`(?:(期限|交件日|交付日|清單期限) )?(${day}) → (${day})`, `()(${state}) → (${state})`, `(優先順序) (${rank}) → (${rank})`].map(form => new RegExp("^" + form + "$"));
+})();
+function oldChanges(item, field) {
+  const text = String(item[field] ?? ""), one = piece => piece.split(" → ").length === 2;
+  const whole = (name, piece) => { const [from, to] = piece.split(" → "); return { name, from, to }; };
+  if (field === "detail" && item.title === "案件改名") return one(text) ? [whole("", text)] : [];
+  return text.split(/ · |；|（|）/).flatMap((piece, index) => {
+    for (const form of oldChangeForms) { const found = piece.match(form); if (found) return [{ name: found[1] || "", from: found[2], to: found[3] }]; }
+    if (field !== "detail" || !one(piece)) return [];
+    if (!index && ["改派任務", "改派工作", "設定指派"].includes(item.title)) return [whole("", piece)];
+    const name = item.title === "更新清單設定" && ["清單名稱", "送出對象"].find(label => piece.startsWith(label + " "));
+    return name ? [whole(name, piece.slice(name.length + 1))] : [];
+  });
+}
+const changesIn = (item, field) => item.changes || oldChanges(item, field);
+function recordWords(item, field) {
+  const text = String(item?.[field] ?? ""); if (!text.includes(" → ")) return text;
+  const parts = [text]; // even: still as written; odd: said
+  for (const change of changesIn(item, field)) {
+    const form = new RegExp("(^| · |；|（)" + changeText(change).replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "(?= · |；|）|$)");
+    for (let i = 0; i < parts.length; i += 2) {
+      const found = form.exec(parts[i]); if (!found) continue;
+      const start = found.index + found[1].length; parts.splice(i, 1, parts[i].slice(0, start), changeSaid(change), parts[i].slice(found.index + found[0].length)); break;
+    }
+  }
+  return parts.join("");
+}
 function escapeHTML(value = "") {
   return String(value).replace(/[&<>'"]/g, character => ({
     "&": "&amp;",
@@ -2073,13 +2156,15 @@ function openProjectRoom(projectId, tab = "overview", pushRoute = true, focusRec
     history.replaceState({ ...history.state, returnScroll: { page: scrollY, room: projectRoomContent.scrollTop, child: focusRecordId, listOrigin, timelineOrigin } }, "");
   }
   if (uiState.surface === "portfolio") portfolioScroll = { page: window.scrollY, list: listView.scrollTop };
+  // The entry one leaves says which page it was: from the case one may go on to another page, and 返回 twice must not show that one here.
+  if (pushRoute && uiState.surface === "portfolio" && shell.desk && !history.state?.view) history.replaceState({ ...history.state, surface: "portfolio", view: uiState.view }, "");
   const allowedTabs = new Set(["overview", "timeline", "board", "records", "files", "activity"]);
   if (!allowedTabs.has(tab)) tab = "overview";
   uiState.surface = "project";
   uiState.projectId = projectId;
   uiState.projectTab = tab;
   uiState.focusRecordId = focusRecordId;
-  settingsView.hidden = true;
+  window.settingsWindow?.close();
   mapView.hidden = true;
   mobileOverview.hidden = true;
   listView.hidden = true;
@@ -2087,6 +2172,7 @@ function openProjectRoom(projectId, tab = "overview", pushRoute = true, focusRec
   projectRoom.hidden = false;
   workspace.classList.add("is-project-depth");
   appFrame.classList.add("is-project-depth");
+  shell.sync(); window.documentUI?.sync();
   appFrame.classList.remove("is-list-view", "is-my-work", "empty-home");
   inspector.classList.remove("is-open");
   inspector.setAttribute("aria-hidden", "true");
@@ -2116,7 +2202,8 @@ function openProjectRoom(projectId, tab = "overview", pushRoute = true, focusRec
 function showPortfolioSurface() {
   uiState.surface = "portfolio";
   uiState.projectId = null;
-  projectRoom.hidden = settingsView.hidden = true;
+  uiState.view = window.innerWidth < 720 ? uiState.mobilePreferredView : uiState.preferredView; shell.sync(); // first: how wide the page is decides how the map is laid out
+  projectRoom.hidden = true;
   workspaceHeading.hidden = false;
   workspace.classList.remove("is-project-depth");
   appFrame.classList.remove("is-project-depth");
@@ -2127,31 +2214,9 @@ function showPortfolioSurface() {
   requestAnimationFrame(() => { if (uiState.surface === "portfolio") { window.scrollTo({ top: portfolioScroll.page, behavior: "instant" }); listView.scrollTop = portfolioScroll.list; } });
 }
 
-// ---- 設定: a page of its own (#view=settings), over whatever was open. 返回, or the arrow on it, goes back to exactly that.
-function openSettings(pushRoute = true) {
-  if (uiState.surface === "settings") return;
-  // A menu that is just closing still holds the phone's page in place: where it stood is then in --m-page-top.
-  const root = document.documentElement, page = root.classList.contains("m-modal-open") ? -parseFloat(root.style.getPropertyValue("--m-page-top")) || 0 : window.scrollY;
-  if (uiState.surface === "portfolio") portfolioScroll = { page, list: listView.scrollTop };
-  else if (pushRoute) history.replaceState({ ...history.state, returnScroll: { page, room: projectRoomContent.scrollTop, child: "" } }, "");
-  if (openPanelName()) closeInspector();
-  uiState.surface = "settings"; uiState.projectId = uiState.focusRecordId = null;
-  projectRoom.hidden = workspaceHeading.hidden = true; settingsView.hidden = false;
-  workspace.classList.remove("is-project-depth"); appFrame.classList.remove("is-project-depth");
-  if (pushRoute) history.pushState({ surface: "settings", opened: true }, "", "#view=settings");
-  setView(uiState.view, { persistPreference: false }); syncTopCounts();
-  window.renderSettings?.(); // opened straight at its address, workspace.js draws it as soon as it is there
-  requestAnimationFrame(() => { if (uiState.surface !== "settings") return; settingsView.scrollTop = 0; window.scrollTo({ top: 0, behavior: "instant" }); settingsView.querySelector("h1")?.focus({ preventScroll: true }); });
-}
-function leaveSettings() {
-  if (history.state?.opened && goBack()) return;
-  history.replaceState({ surface: "portfolio" }, "", location.pathname + location.search);
-  showPortfolioSurface();
-}
-
 function leaveProjectRoom() {
   if (!(history.state?.surface === "project" && history.state?.returnToPortfolio && goBack(history.state.projectDepth || 1))) {
-    history.replaceState({ surface: "portfolio" }, "", "#view=map");
+    history.replaceState(...portfolioEntry());
     showPortfolioSurface();
   }
 }
@@ -2181,10 +2246,18 @@ function focusProjectRecord(recordId) {
   window.setTimeout(() => target.classList.remove("is-targeted"), 1800);
 }
 
-// Drawn, not typed: ← + − ⋯ fall outside the Latin font and would come out in whatever the Chinese font makes of them.
-const icon = path => `<svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path d="${path}"/></svg>`;
-const backIcon = icon("M10 3 5 8l5 5"), openIcon = icon("m6 4 4 4-4 4"), foldIcon = icon("m4 6 4 4 4-4");
-const moreIcon = '<svg class="icon is-dots" viewBox="0 0 16 16" aria-hidden="true"><circle cx="3" cy="8" r="1.3"/><circle cx="8" cy="8" r="1.3"/><circle cx="13" cy="8" r="1.3"/></svg>';
+// Drawn, never typed (icons.js): a typed arrow or dots come out of whatever font the device has.
+const backIcon = ic("back"), openIcon = ic("go"), foldIcon = ic("down");
+const moreIcon = ic("more");
+// The name of the case comes first: where the numbers at its right would push it onto a second line, their row of states goes under them.
+function fitCaseHead() {
+  const title = projectRoomHeader.querySelector("h1"); projectRoomHeader.classList.remove("is-tight");
+  if (title && shell.desk && title.offsetHeight > parseFloat(getComputedStyle(title).lineHeight) * 1.5) projectRoomHeader.classList.add("is-tight");
+}
+let caseHeadWidth = 0;
+new ResizeObserver(([{ contentRect }]) => { if (contentRect.width !== caseHeadWidth) { caseHeadWidth = contentRect.width; fitCaseHead(); } }).observe(projectRoomHeader);
+new MutationObserver(fitCaseHead).observe(projectRoomHeader, { childList: true, subtree: true });
+
 function renderProjectRoom() {
   const project = getProject(uiState.projectId);
   const data = workspaceData[uiState.projectId];
@@ -2206,7 +2279,7 @@ function renderProjectRoom() {
     <div class="project-heading-main">
       <button class="project-back" type="button" data-action="leave-project" aria-label="返回案件列表">${backIcon}</button>
       <div class="project-heading-copy">
-        <p class="project-breadcrumb">${uiState.view === "mine" ? "我的任務" : uiState.view === "cases" ? "案件" : uiState.view === "list" ? "時間軸" : "拓樸圖"} / 案件工作區</p>
+        <p class="project-breadcrumb">${uiState.view === "mine" ? "我的任務" : uiState.view === "cases" ? "案件" : uiState.view === "list" ? "時間軸" : uiState.view === "docs" ? "文件庫" : "拓樸圖"} / 案件工作區</p>
         <h1 tabindex="-1">${escapeHTML(project.name)}</h1>
         <p>目前：${escapeHTML(snapshot.currentTask?.title || currentNode.label)} · 下一期限 ${escapeHTML(snapshot.deadline.display)}</p>
       </div>
@@ -2267,7 +2340,7 @@ function renderProjectOverview(project, data, currentNode) {
 }
 
 function renderCompactRow(item) {
-  return `<div class="compact-row ${item.kind === "issue" ? "is-issue" : ""}"><time datetime="${escapeHTML(normalizeDateValue(item.date, seedYear))}">${escapeHTML(displayDateValue(item.date))}</time><strong>${escapeHTML(item.title)}</strong><small>${kindLabel(item.kind)}</small></div>`;
+  return `<div class="compact-row ${item.kind === "issue" ? "is-issue" : ""}"><time datetime="${escapeHTML(normalizeDateValue(item.date, seedYear))}">${escapeHTML(displayDateValue(item.date))}</time><strong>${escapeHTML(recordWords(item, "title"))}</strong><small>${kindLabel(item.kind)}</small></div>`;
 }
 
 function renderProjectBoard(project, data) {
@@ -2363,7 +2436,7 @@ function renderRecordRow(item, { source = "activity", deletable = false, nested 
   const context = item.context ? `<span class="record-context">${escapeHTML(item.context)}</span>${item.taskId ? `<button type="button" class="record-state" data-open-project-tab="board" data-project-id="${escapeHTML(uiState.projectId)}" data-record-id="${escapeHTML(item.taskId)}">開啟所屬任務</button>` : ""}` : "";
   const nextTask = item.nextTaskTitle ? `<div class="record-next-task"><span>已建立下一步任務</span><p>${escapeHTML(item.nextTaskTitle)}</p></div>` : "";
   const recordId = source === "record" ? ` id="record-${escapeHTML(item.id)}" data-record-target="${escapeHTML(item.id)}"` : "";
-  return `<article class="record-row ${nested ? "is-nested" : ""}" data-kind="${escapeHTML(item.kind)}"${recordId}><time datetime="${escapeHTML(normalizeDateValue(item.date, seedYear))}">${escapeHTML(source === "activity" && item.at ? deliveryModel.whenOf(item) : displayDateValue(item.date))}</time><span class="record-kind">${kindLabel(item.kind)}</span><div class="record-copy"><strong>${escapeHTML(deliveryModel.titleOf(item))}</strong>${context}<p>${escapeHTML(item.detail)}${item.next ? ` 下一步：${escapeHTML(item.next)}` : ""}</p>${source === "activity" ? deliveryModel.recordFacts(item) : ""}${nextTask}${resolution}${actions}</div></article>`;
+  return `<article class="record-row ${nested ? "is-nested" : ""}" data-kind="${escapeHTML(item.kind)}"${recordId}><time datetime="${escapeHTML(normalizeDateValue(item.date, seedYear))}">${escapeHTML(source === "activity" && item.at ? deliveryModel.whenOf(item) : displayDateValue(item.date))}</time><span class="record-kind">${kindLabel(item.kind)}</span><div class="record-copy"><strong>${escapeHTML(deliveryModel.titleOf(item))}</strong>${context}<p>${escapeHTML(recordWords(item, "detail"))}${item.next ? ` 下一步：${escapeHTML(item.next)}` : ""}</p>${source === "activity" ? deliveryModel.recordFacts(item) : ""}${nextTask}${resolution}${actions}</div></article>`;
 }
 
 function renderEvidenceItem(file, data) {
@@ -2374,7 +2447,7 @@ function renderEvidenceItem(file, data) {
     : `<strong>${escapeHTML(file.name)}</strong>`;
   const note = file.note ? `<p class="evidence-note">${escapeHTML(file.note)}</p>` : "";
   const linkMeta = safeUrl ? `<p class="evidence-url">${escapeHTML(safeUrl)}</p>` : "";
-  const openAction = safeUrl ? `<a class="evidence-open" href="${escapeHTML(safeUrl)}" target="_blank" rel="noopener noreferrer">開啟頁面 ↗</a><button class="evidence-edit" type="button" data-edit-link="${escapeHTML(file.id)}">編輯</button>` : "";
+  const openAction = safeUrl ? `<a class="evidence-open" href="${escapeHTML(safeUrl)}" target="_blank" rel="noopener noreferrer">開啟頁面 ${ic("out", "sm")}</a><button class="evidence-edit" type="button" data-edit-link="${escapeHTML(file.id)}">編輯</button>` : "";
   return `<article id="record-${escapeHTML(file.id)}" class="evidence-item" data-record-target="${escapeHTML(file.id)}">${title}<p>${escapeHTML(file.size || "資料")} · ${escapeHTML(evidenceContextLabel(data, file))}</p>${note}${linkMeta}<small>${escapeHTML(displayDateValue(file.date))} · ${sourceLabel}</small><div class="evidence-actions">${openAction}<button type="button" data-delete-evidence="${escapeHTML(file.id)}" aria-label="移除文件：${escapeHTML(file.name)}">移除</button></div></article>`;
 }
 
@@ -2398,7 +2471,7 @@ function refreshProjectDataSurface() {
   renderList();
   renderMobileOverview();
   if (uiState.surface === "project") renderProjectRoom();
-  if (uiState.surface === "settings") window.renderSettings?.();
+  window.settingsWindow?.render();
 }
 
 function deleteRecord(kind, recordId, source) {
@@ -2927,11 +3000,11 @@ function closeScheduleDialog() {
   else scheduleDialog.removeAttribute("open");
 }
 
-// "A › B": the names above a task, so a result for a sub-task says whose it is.
+// "A / B": the names above a task, so a result for a sub-task says whose it is.
 function taskTrail(data, task) {
   const names = [];
   for (let up = data.tasks.find(item => item.id === task.parentId), guard = 0; up && guard < 64; up = data.tasks.find(item => item.id === up.parentId), guard++) names.unshift(up.title);
-  return names.join(" › ");
+  return names.join(" / ");
 }
 
 function getCommandCatalog() {
@@ -3006,10 +3079,10 @@ function executeCommand(item) {
   if (!item) return;
   closeCommandDialog();
   // Going somewhere is fine with a form open (the form keeps its own case). What would wipe that form, or swap its data, waits.
-  if ((item.captureProjectId || item.action === "import") && document.querySelector('dialog[open] form [type="submit"]'))
+  if ((item.captureProjectId || item.action === "import") && document.querySelector('dialog:modal form [type="submit"]'))
     return showToast("有一張表單還開著，這個動作沒有執行，你填的內容也沒有變動。請先儲存或取消那張表單。");
   if (item.action === "glossary") return window.open("./glossary.html", "_blank", "noopener");
-  if (item.action === "settings") return openSettings();
+  if (item.action === "settings") return settingsWindow.open();
   if (item.action === "attention") return openAttentionPanel();
   if (item.action === "export") return exportWorkspaceBackup();
   if (item.action === "import") return backupInput.click();
@@ -3086,15 +3159,26 @@ function appendTimelineNode(projectId, record, kind) {
   });
 }
 
+// #view=settings&set=data: 設定 over the page it was opened on (loaded again), or over 我的任務 (a link).
+function openSettingsAddress() {
+  const params = new URLSearchParams(location.hash.slice(1));
+  if (params.get("view") !== "settings" || !window.settingsWindow || settingsWindow.isOpen) return; // open already: see popstate
+  if (!entry.extra) history.replaceState({ surface: "portfolio", view: uiState.view }, "", location.pathname + location.search);
+  settingsWindow.open(params.get("set") || "", params.get("log") || "");
+}
 function routeFromLocation() {
-  const params = new URLSearchParams(location.hash.replace("#", ""));
+  const params = new URLSearchParams(pageHash().replace("#", ""));
   const projectId = params.get("project");
   if (projectId && getProject(projectId)) {
     openProjectRoom(projectId, params.get("tab") || "overview", false, params.get("record") || "");
-    return;
+    return openSettingsAddress();
   }
-  if (params.get("view") === "settings") return openSettings(false);
+  const view = params.get("view") || history.state?.view;
+  if (portfolioViews.includes(view)) { if (!compactMap.matches) uiState.preferredView = view; }
+  else if (location.hash.length > 1 && !params.has("node") && viewOf(location.hash) !== "settings") uiState.preferredView = uiState.mobilePreferredView = "mine"; // not an address of ours
+  if (history.state?.viewScroll) portfolioScroll = history.state.viewScroll;
   showPortfolioSurface();
+  openSettingsAddress(); window.documentUI?.openAddress();
   const nodeId = params.get("node");
   if (nodeId && getNode(nodeId)) openInspector(nodeId);
 }
@@ -3153,7 +3237,11 @@ document.addEventListener("click", event => {
   if (focusButton) return focusProject(focusButton.dataset.focusProject);
 
   const viewButton = event.target.closest("[data-view]");
-  if (viewButton) return openPortfolioView(viewButton.dataset.view);
+  if (viewButton) {
+    if (event.metaKey || event.ctrlKey || event.shiftKey) return; // a link: opens in a tab of its own
+    event.preventDefault();
+    return openPortfolioView(viewButton.dataset.view);
+  }
 
   const action = event.target.closest("[data-action]")?.dataset.action;
   if (!action) return;
@@ -3166,7 +3254,6 @@ document.addEventListener("click", event => {
   if (action === "open-command") openCommandDialog();
   if (action === "close-command") closeCommandDialog();
   if (action === "leave-project") leaveProjectRoom();
-  if (action === "leave-settings") leaveSettings();
   if (action === "open-capture") openCaptureDialog(event.target.closest("[data-capture-kind]")?.dataset.captureKind || "task");
   if (action === "close-capture") leaveDialog(captureDialog);
   if (action === "open-project-schedule") openScheduleDialog("project");
@@ -3478,7 +3565,7 @@ scheduleForm.addEventListener("submit", event => {
     const requestedPriority = String(formData.get("priority") || "normal");
     const priority = new Set(["normal", "medium", "high"]).has(requestedPriority) ? requestedPriority : "normal";
     const moved = deliveryModel.dueChange("期限", deliveryModel.dueText(task.due, task.dueTime), deliveryModel.dueText(dueDate, dueTime));
-    const ranked = priority !== (task.priority || "normal") ? `優先順序 ${priorityLabel(task.priority || "normal")} → ${priorityLabel(priority)}` : "";
+    const ranked = changed("優先順序", priorityLabel(task.priority || "normal"), priorityLabel(priority));
     task.due = dueDate || "";
     task.dueTime = dueDate ? dueTime : "";
     task.priority = priority;
@@ -3488,7 +3575,7 @@ scheduleForm.addEventListener("submit", event => {
       data.deadlineDate = dueDate;
       data.deadlineTime = dueDate ? dueTime : "";
     }
-    deliveryModel.record(data, task, moved ? "調整任務期限" : "調整優先順序", [moved?.text, ranked].filter(Boolean).join(" · "), moved?.more);
+    deliveryModel.record(data, task, moved ? "調整任務期限" : "調整優先順序", [moved?.text, ranked?.text].filter(Boolean).join(" · "), allChanges(moved, ranked));
   } else return;
 
   if (!saveFromForm(scheduleForm, before)) return;
@@ -3601,8 +3688,8 @@ document.addEventListener("keydown", event => {
     else openCommandDialog();
     return;
   }
-  if (event.target.matches("input, textarea, select")) return;
-  if (event.key === "Escape" && openPanelName() && !document.querySelector("dialog[open]")) return closeInspector();
+  if (event.target.matches?.("input, textarea, select")) return; // the document itself can be what the key goes to
+  if (event.key === "Escape" && openPanelName() && !topDialog()) return closeInspector();
   if (uiState.surface !== "portfolio") return;
   if ((event.key === "+" || event.key === "=") && !event.metaKey && !event.ctrlKey) setZoom(uiState.scale + .1);
   if (event.key === "-" && !event.metaKey && !event.ctrlKey) setZoom(uiState.scale - .1);

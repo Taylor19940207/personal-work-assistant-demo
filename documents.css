@@ -56,3 +56,4 @@
 @media (pointer: coarse) {
   body :is(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), textarea, select) { font-size: var(--fs-row); }
 }
+[data-map-files] { display: grid; gap: 10px; } [data-map-files]:empty { display: none; }

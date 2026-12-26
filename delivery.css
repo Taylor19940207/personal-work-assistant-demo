@@ -217,7 +217,7 @@ dialog form > .d-help:empty, .d-form-fields:empty { display: none; }
 .d-home h2 small { margin-left: var(--s-1); color: var(--text-2); font-size: inherit; font-weight: var(--fw-number); }
 /* The number falls apart into its reasons along the map's lines. */
 .d-now { display: flex; align-items: stretch; min-height: 112px; margin-bottom: var(--s-6); }
-.d-now-figure { flex: none; white-space: nowrap; display: flex; align-items: center; gap: var(--s-3); margin: 0; }
+.d-now-figure { flex: none; white-space: nowrap; display: flex; align-items: center; gap: var(--s-3); margin: 0; padding: 0; border: 0; border-radius: var(--radius); background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; } .d-now-figure:hover .d-now-name { text-decoration: underline 1px; text-underline-offset: 6px; } .d-now-figure:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .d-now-number { font-size: var(--fs-hero); font-weight: var(--fw-hero); }
 .d-now-name { font-size: var(--fs-section); font-weight: var(--fw-strong); line-height: 1.1; }
 .d-now.is-zero .d-now-number { color: var(--text-3); }

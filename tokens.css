@@ -2,7 +2,8 @@
    載入順序：最先。顏色以 "R G B" 三元組為準，淡色一律 rgb(var(--x-rgb) / a)，換主題只改三元組。
    主題：<html data-theme="dark|light">；「跟隨系統」由 JS 換算後寫入同一個屬性。沒有屬性時是深色。
    文字大小：<html data-text="large">；標準不寫屬性。
-   線與框的規則、每一級字的用途見 DESIGN-SYSTEM.md。 */
+   主題也可以只套在一小塊上（設定裡的預覽）：在那個元素寫 data-theme。
+   線與框的規則、每一級字的用途見 DESIGN-SYSTEM.md；第二版（檔尾）見 design/v2/DESIGN-SYSTEM-v2.md。 */
 
 /* ---------- 字體：Barlow（SIL OFL 1.1，授權檔 fonts/Barlow-OFL.txt 必須一起發布）。只含拉丁與數字，中文走系統字。 */
 @font-face { font-family: "Barlow"; font-style: normal; font-weight: 200; font-display: swap; src: url("./fonts/barlow-200.woff2") format("woff2"); }
@@ -12,7 +13,7 @@
 /* 載入前（或載不到時）的替身：系統的 Arial 類字縮到和 Barlow 同寬同高，字型換上時不會多折一行、不會跳動。數值是量出來的平均。 */
 @font-face { font-family: "Barlow Fallback"; src: local("Arial"), local("Roboto"), local("Helvetica"), local("Liberation Sans"); size-adjust: 93%; ascent-override: 107.5%; descent-override: 21.5%; line-gap-override: 0%; }
 
-:root {
+:root, [data-theme="dark"] {
   color-scheme: dark;
 
   /* ---------- 顏色：深色 */
@@ -97,7 +98,7 @@
 }
 
 /* ---------- 顏色：淺色 */
-:root[data-theme="light"] {
+:root[data-theme="light"], [data-theme="light"] {
   color-scheme: light;
   --bg-rgb: 246 248 250;       /* #F6F8FA */
   --object-rgb: 255 255 255;
@@ -122,7 +123,7 @@
 }
 
 /* ---------- 由三元組組成的顏色；元件只用這一組 */
-:root {
+:root, [data-theme] {
   --bg: rgb(var(--bg-rgb));
   --object: rgb(var(--object-rgb));
   --float: rgb(var(--float-rgb));
@@ -198,4 +199,59 @@
 
 @media (prefers-reduced-motion: reduce) {
   :root { --t-fast: 0ms; --t-enter: 0ms; --t-exit: 0ms; --t-move: 0ms; }
+}
+
+/* ==================== 第二版（design/v2/DESIGN-SYSTEM-v2.md）。只有 v2.css 用：外殼、設定、之後改版的頁面。各頁都改完後，上面沒有人用的名字再刪。 */
+:root, [data-text] {
+  /* 字：介面 13、次要 12、任務 14、頁面標題 19、視窗標題 16；數字 68／40／32／26 */
+  --t-ui: .8125rem; --t-sub: .75rem; --t-task: .875rem; --t-sec: .875rem; --t-dlg: 1rem; --t-h: 1.1875rem; --t-lead: 1.375rem;
+  --t-hero: 4.25rem; --t-near: 2.5rem; --t-due: 2rem; --t-fig: 1.625rem; --t-near2: 1.125rem;
+  --t-key: .6875rem;           /* 11，低於 12 的下限：只給鍵帽與收合時的件數 */
+  /* 高：導覽項 32、設定列 44、按鈕 28、欄位 30、頁首 48 */
+  --h-item: 32px; --h-row: 44px; --h-btn: 28px; --h-in: 30px; --h-head: 48px;
+  --r1: 5px; --r2: 8px; --r3: 12px;   /* 控制項／組／工作區與視窗 */
+  --side: 224px; --rail: 52px; --pad: 28px; --frame: 8px; --g1: 8px; --g2: 20px;
+  --v-tag: 88px;               /* 狀況標籤的最小寬，每種語言一個值 */
+}
+[data-text="large"] {
+  --t-ui: .9375rem; --t-sub: .84375rem; --t-task: 1rem; --t-sec: 1rem; --t-dlg: 1.125rem; --t-h: 1.3125rem; --t-lead: 1.5625rem;
+  --h-item: 36px; --h-row: 50px; --h-btn: 32px; --h-in: 34px; --side: 248px; --v-tag: 98px;
+}
+:root:is([lang="en"], [lang="ja"]) { --v-tag: 118px; }
+:root:is([lang="en"], [lang="ja"])[data-text="large"] { --v-tag: 134px; }
+/* 面：底與側欄 → 工作區 → 視窗 → 組 → 控制項 */
+:root, [data-theme="dark"] {
+  --f-side: rgb(6 8 12); --f-page: rgb(12 15 21); --f-dlg: rgb(17 21 30); --f-dnav: rgb(10 13 19); --f-group: rgb(25 31 43); --f-ctl: rgb(255 255 255 / .055); --f-ctl2: rgb(255 255 255 / .1);
+  --hair: rgb(176 198 226 / .11); --hair2: rgb(176 198 226 / .17);
+  --lit: inset 0 1px 0 rgb(255 255 255 / .06); --sh-ctl: 0 1px 2px rgb(0 0 0 / .4); --sh-page: var(--lit), 0 8px 32px rgb(0 0 0 / .3); --sh-pic: 0 0 0 1px var(--hair2), 0 16px 40px rgb(0 0 0 / .42);
+  --sh-dlg: 0 0 0 1px rgb(0 0 0 / .6), 0 24px 64px rgb(0 0 0 / .6), 0 4px 16px rgb(0 0 0 / .4); --veil: rgb(2 4 7 / .56);
+  --ac: rgb(156 196 255); --ac-d: rgb(92 146 232); --ur: rgb(255 107 92); --glow: rgb(86 134 214 / .15); --pri-lit: rgb(255 255 255 / .35); --late-glow: drop-shadow(0 0 5px color-mix(in srgb, var(--ur) 45%, transparent));
+  /* 下拉、日期、時間、清除：瀏覽器的零件只吃圖檔，所以同一套線條（icons.svg 的 16 格、1.5）在這裡另寫一份 */
+  --pic-down: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='rgb(169 180 194)' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3.5 6 8 10.5 12.5 6'/%3E%3C/svg%3E"); --pic-close: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='rgb(169 180 194)' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 4 12 12M12 4 4 12'/%3E%3C/svg%3E"); --pic-day: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='rgb(169 180 194)' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 3.5H12A1.5 1.5 0 0 1 13.5 5V12A1.5 1.5 0 0 1 12 13.5H4A1.5 1.5 0 0 1 2.5 12V5A1.5 1.5 0 0 1 4 3.5ZM2.5 6.75H13.5M5.5 2V4.5M10.5 2V4.5'/%3E%3C/svg%3E"); --pic-time: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='rgb(169 180 194)' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M8 2.25A5.75 5.75 0 1 1 8 13.75A5.75 5.75 0 1 1 8 2.25ZM8 5V8L10.25 9.5'/%3E%3C/svg%3E");
+}
+:root[data-theme="light"], [data-theme="light"] {
+  --f-side: rgb(229 234 241); --f-page: rgb(252 253 254); --f-dlg: rgb(248 250 252); --f-dnav: rgb(231 236 243); --f-group: rgb(255 255 255); --f-ctl: rgb(255 255 255); --f-ctl2: rgb(22 40 66 / .07);
+  --hair: rgb(22 40 66 / .12); --hair2: rgb(22 40 66 / .2);
+  --lit: inset 0 1px 0 rgb(255 255 255 / .9); --sh-ctl: 0 1px 2px rgb(22 40 66 / .1); --sh-page: 0 1px 3px rgb(22 40 66 / .1); --sh-pic: 0 0 0 1px var(--hair2), 0 14px 32px rgb(22 40 66 / .2);
+  --sh-dlg: 0 0 0 1px rgb(22 40 66 / .14), 0 24px 64px rgb(22 40 66 / .26), 0 4px 16px rgb(22 40 66 / .12); --veil: rgb(22 32 48 / .3);
+  --ac: rgb(11 87 194); --ac-d: rgb(11 87 194); --ur: rgb(190 40 26); --glow: rgb(60 120 220 / .09); --late-glow: none;
+  /* 下拉、日期、時間、清除：瀏覽器的零件只吃圖檔，所以同一套線條（icons.svg 的 16 格、1.5）在這裡另寫一份 */
+  --pic-down: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='rgb(63 74 87)' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3.5 6 8 10.5 12.5 6'/%3E%3C/svg%3E"); --pic-close: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='rgb(63 74 87)' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 4 12 12M12 4 4 12'/%3E%3C/svg%3E"); --pic-day: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='rgb(63 74 87)' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 3.5H12A1.5 1.5 0 0 1 13.5 5V12A1.5 1.5 0 0 1 12 13.5H4A1.5 1.5 0 0 1 2.5 12V5A1.5 1.5 0 0 1 4 3.5ZM2.5 6.75H13.5M5.5 2V4.5M10.5 2V4.5'/%3E%3C/svg%3E"); --pic-time: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='rgb(63 74 87)' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M8 2.25A5.75 5.75 0 1 1 8 13.75A5.75 5.75 0 1 1 8 2.25ZM8 5V8L10.25 9.5'/%3E%3C/svg%3E");
+}
+/* 選中：全產品同一種，由左往右變淡 */
+:root, [data-theme] { --sel: linear-gradient(90deg, color-mix(in srgb, var(--ac) 24%, transparent), color-mix(in srgb, var(--ac) 9%, transparent)); --sel-flat: color-mix(in srgb, var(--ac) 20%, transparent); --ico-on: var(--on-accent);
+  /* 設定裡三個主題的小色塊，顏色固定，不跟主題換 */
+  --sw-dark: linear-gradient(90deg, #05070a 32%, #141a25 32%); --sw-light: linear-gradient(90deg, #dde4ed 32%, #fff 32%); --sw-system: linear-gradient(115deg, #0c0f15 50%, #fbfcfd 50%); }
+:root[lang="ja"] { --font: "Barlow", "Barlow Fallback", "Hiragino Sans", "Yu Gothic UI", "Noto Sans JP", "Noto Sans CJK JP", sans-serif; }
+/* 還沒抽出文字的區塊仍是中文，用中文字型 */
+:root:not([lang="zh-Hant"]) [lang="zh-Hant"] { --font: "Barlow", "Barlow Fallback", "Noto Sans TC", "Noto Sans CJK TC", "PingFang TC", "Microsoft JhengHei", sans-serif; }
+
+/* 桌機外殼（mobile.css 的 compact 以外）：還沒改版的頁面放在工作區裡，底色與左緣跟著工作區，其餘照舊 */
+@media (min-width: 720px) and (pointer: fine), (min-width: 720px) and (pointer: none), (min-width: 1101px) {
+  :root { --bg-rgb: 12 15 21; --bar-h: 0px; --gutter: 28px; --col-gap: 56px; }
+  :root[data-theme="light"] { --bg-rgb: 252 253 254; }
+}
+@media (max-width: 719px), (pointer: coarse) and (max-width: 1100px) {
+  :root, [data-text] { --t-ui: .9375rem; --t-sub: .8125rem; --t-task: .9375rem; --t-sec: 1rem; --t-dlg: 1.0625rem; --t-hero: 3.75rem; --t-due: 1.875rem; --h-item: 52px; --h-row: 52px; --h-btn: 44px; --h-in: 44px; --pad: 16px; --g2: 24px; }
+  [data-text="large"] { --t-ui: 1.0625rem; --t-sub: .9375rem; --t-task: 1.0625rem; }
 }

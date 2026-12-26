@@ -1,12 +1,12 @@
 /* Choices about the tool itself, kept apart from the work data. Two records, because they travel differently:
-   person = follows the person to every device once there are accounts (theme, name); device = stays here (text size).
-   applyAppearance (in the head of the page) reads the same records before the first paint. The settings page comes in a later batch. */
+   person = follows the person to every device once there are accounts (theme, name); device = stays here (text size, language, whether the side bar is folded).
+   applyAppearance (in the head of the page) reads the same records before the first paint. The window for them is settings-window.js. */
 (() => {
-  const themes = ["dark", "light", "system"], sizes = ["standard", "large"];
+  const themes = ["dark", "light", "system"], sizes = ["standard", "large"], languages = ["zh-Hant", "system", "ja", "en"], rails = ["auto", "open", "rail"];
   const oneOf = (list, value) => list.includes(value) ? value : list[0];
   const records = {
     person: { key: "personal-assistant-person-v1", read: raw => ({ theme: oneOf(themes, raw.theme), displayName: typeof raw.displayName === "string" ? raw.displayName : "" }) },
-    device: { key: "personal-assistant-device-v1", read: raw => ({ textSize: oneOf(sizes, raw.textSize) }) }
+    device: { key: "personal-assistant-device-v1", read: raw => ({ textSize: oneOf(sizes, raw.textSize), language: oneOf(languages, raw.language), railPage: oneOf(rails, raw.railPage), railCanvas: oneOf(rails, raw.railCanvas) }) }
   };
   const stored = key => {
     try { const value = JSON.parse(localStorage.getItem(key)); return value && typeof value === "object" && !Array.isArray(value) ? value : {}; }
@@ -23,8 +23,8 @@
     dispatchEvent(new Event("appsettings"));
     return true;
   }
-  // Whose name goes on a record (紀錄的「誰」): 我的名字, or 我 while there is none. Written into the record as it is at that moment, never changed afterwards.
-  const me = () => get("person").displayName.trim() || "我";
+  // Whose name goes on a record (紀錄的「誰」): 我的名字, or 我／Me／自分, in the language of that moment, while there is none. Written into the record as it is at that moment, never changed afterwards.
+  const me = () => get("person").displayName.trim() || t("common.me");
   window.appSettings = { get, set, me };
   // For a while 我的任務 came in two strengths and the choice was stored here. There is one now: the old value is taken out, the rest of the record stays.
   const { homeFocus, ...device } = stored(records.device.key);

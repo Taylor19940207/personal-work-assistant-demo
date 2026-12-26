@@ -17,6 +17,7 @@
     return animation;
   }
   function enter(element, direction = 0) {
+    if (appFrame.classList.contains("is-booting")) return; // the first picture simply stands there
     if (matchMedia("(pointer: coarse)").matches) {
       animate(element, [{ opacity: .45 }, { opacity: 1 }]);
       return;
