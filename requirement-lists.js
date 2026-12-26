@@ -14,14 +14,12 @@ function createRequirementLists({ form, field, select, action, uid, record, norm
     return names(text).map(title => ({id:uid("item"), title, state:"missing", note:"", refs:[]}));
   }
   function fields() {
-    return field("清單項目（每行一項，可貼上多行）", "itemNames", "", "textarea") +
-      '<details class="d-work-options"><summary>清單名稱、送出對象與期限</summary><div>' +
-      field("清單名稱", "listTitle") + field("送出對象", "listPerson") + field("清單期限", "listDue", "", "date") + '</div></details>';
+    return `${field(t("say.listItems"), "itemNames", "", "textarea")}<details class="d-work-options"><summary>${t("say.listMore")}</summary><div>${field(t("say.listName"), "listTitle")}${field(t("say.sendTo"), "listPerson")}${field(t("say.listDue"), "listDue", "", "date")}</div></details>`;
   }
   function create(task, values) {
     const items = newRows(values.get("itemNames") || "");
     if (!items.length) return;
-    const list = {id:uid("request"),title:values.get("listTitle")?.trim() || "準備清單",
+    const list = {id:uid("request"),title:values.get("listTitle")?.trim() || "準備清單", // i18n-data
       person:values.get("listPerson")?.trim() || "",due:values.get("listDue") || "",state:"preparing",direction:"outbound",rounds:[],items};
     task.requests ||= []; task.requests.push(list); opened.add(list.id);
     return list;
@@ -126,7 +124,7 @@ function createRequirementLists({ form, field, select, action, uid, record, norm
   function addList(data,task) {
     form("加入清單",e(task.title),fields(),"建立清單",values=>{
       if (!create(task,values)) throw Error("請至少填一項");
-      record(data,task,"加入清單",task.requests.at(-1).title);
+      record(data,task,said("stored.listAdd"),task.requests.at(-1).title);
     });
   }
   function pin(file) {
@@ -212,7 +210,7 @@ function createRequirementLists({ form, field, select, action, uid, record, norm
             editable(req);
           }
           const relationship = sourceChanged ? changed("", source?.title || "自行準備", delegate ? title+"（"+assignee+"）" : newSource?.title || "自行準備") : null;
-          record(data,task,item.title+" · "+statuses[next],[relationship?.text,note,stepTitle && "子任務："+stepTitle].filter(Boolean).join(" · "),
+          record(data,task,listOf([item.title,said({missing:"stored.rMissing",checking:"stored.vReview",revise:"stored.rRevise",ready:"stored.rReady"}[next])],"dot"),[relationship?.piece,note,stepTitle && said("stored.subNamed",{x:stepTitle})],
             {...allChanges(relationship),...(rowChanged && !delegate && !stepTitle ? undo() : {})}); // a task was made along with it: that is not undone by the way
         },context);
       }, () => focusRow(req.id,item.id));
@@ -319,7 +317,7 @@ function createRequirementLists({ form, field, select, action, uid, record, norm
         if(url) refs.push(pin(documentModel.source({url,projectId:caseOf(data),kind:"task",id:task.id})));
         const before=task.listOutput ? structuredClone(task.listOutput) : null;
         task.listOutput={id:uid("output"),at:new Date().toISOString(),note,refs:uniq(refs)};
-        record(data,task,"交回任務結果",note || refs.map(r=>r.name).join("、"),{before:{status:task.status},undo:{status:task.status,output:{before,after:task.listOutput.id}},...(refs.length && {artifacts:uniq(refs)})});
+        record(data,task,said("stored.resultBack"),note || listOf(refs.map(r=>r.name)),{before:{status:task.status},undo:{status:task.status,output:{before,after:task.listOutput.id}},...(refs.length && {artifacts:uniq(refs)})});
       },{});
     });
   }
@@ -340,7 +338,7 @@ function createRequirementLists({ form, field, select, action, uid, record, norm
       const undo=track(data,task,req);
       req.rounds.push({id:uid("round"),state:"waiting",sentDate:date,recordedAt:new Date().toISOString(),actor:appSettings.me(),person,items,artifacts:uniq(items.flatMap(i=>i.artifacts))});
       req.state=req.items.every(item=>rowView(data,item).state==="ready" && submitted(req,itemSnapshot(data,item))) ? "waiting" : "preparing";
-      req.person=person; record(data,task,"已送出「"+req.title+"」",date+" · "+person+" · "+items.length+" 項", undo());
+      req.person=person; record(data,task,said("stored.listSent",{x:req.title}),[onDay(date),person,said("stored.nItems",{n:items.length})], undo());
     });
   }
   function batchForm(data,task,req){
@@ -356,7 +354,7 @@ function createRequirementLists({ form, field, select, action, uid, record, norm
           if(item) { item.refs=uniq([...item.refs,ref]);item.state="checking"; }
           else req.unfiled=uniq([...(req.unfiled || []),ref]);
         });
-        editable(req);record(data,task,"批次加入清單資料",keep.length+" 份文件");flushRecords();
+        editable(req);record(data,task,said("stored.listBatch"),said("stored.nDocs",{n:keep.length}));flushRecords();
       }).then(()=>saved);
     });
     const inputs=[...dialog.querySelectorAll('input[type="file"]')];
@@ -385,7 +383,7 @@ function createRequirementLists({ form, field, select, action, uid, record, norm
         req.items=req.items.filter(other=>other.id!==item.id);
         if(!req.items.length)task.requests=task.requests.filter(other=>other.id!==req.id);
         else editable(req);
-        record(data,task,"移除清單項目",item.title);
+        record(data,task,said("stored.listItemOut"),item.title);
       });
     }
     if(name==="list-submit") return submitForm(data,task,req);
@@ -396,7 +394,7 @@ function createRequirementLists({ form, field, select, action, uid, record, norm
           const item=req.items.find(row=>row.id===values.get("place-"+i));if(!item)return true;
           item.refs=uniq([...item.refs,ref]);item.state="checking";return false;
         });
-        editable(req);record(data,task,"文件已分到清單項目",req.title);
+        editable(req);record(data,task,said("stored.listFiled"),req.title);
       });
     if(name==="list-batch") return batchForm(data,task,req);
     if(name==="list-settings") return form("清單設定",e(task.title),field("清單名稱","title",req.title,"text",true)+field("送出對象","person",req.person)+field("清單期限","due",req.due,"date"),"儲存",v=>{
@@ -405,28 +403,28 @@ function createRequirementLists({ form, field, select, action, uid, record, norm
       const moved=dueChange("清單期限",dueText(was.due),dueText(next.due));
       const changes=[changed("清單名稱",was.title,next.title), changed("送出對象",was.person || "未填",next.person || "未填"), moved].filter(Boolean);
       Object.assign(req,next);
-      if (changes.length) record(data,task,"更新清單設定",[was.title===next.title && next.title,...changes.map(change=>change.text)].filter(Boolean).join(" · "),allChanges(...changes));
+      if (changes.length) record(data,task,said("stored.listUpdate"),[was.title===next.title && next.title,...changes.map(change=>change.piece)],allChanges(...changes));
     });
     if(name==="list-append") return form("加入清單項目",e(req.title),field("每行一項","names","","textarea",true),"加入",v=>{
       const rows=newRows(v.get("names")); if(!rows.length) throw Error("請至少填一項");
-      req.items.push(...rows);editable(req);record(data,task,"加入清單項目",rows.map(i=>i.title).join("、"));
+      req.items.push(...rows);editable(req);record(data,task,said("stored.listItemIn"),listOf(rows.map(i=>i.title)));
     });
 
   }
   function replyToRound(data, task, req, round, versionId) {
     const pending = (round.items || []).filter(row => !row.response);
     const chooseItems = pending.length > 1;
-    const fields = chooseItems ? '<fieldset><legend>本次回覆涉及的項目</legend>' + pending.map(row =>
-      `<label class="d-check"><input type="checkbox" name="row" value="${e(row.itemId)}" ${!versionId || row.artifacts.some(ref => ref.versionId === versionId) ? "checked" : ""}><span>${e(row.title)}</span></label>`).join("") + '</fieldset>' : "";
-    form("記錄對方回覆", e([req.title, round.person, round.sentDate && "送出日 " + dayLabel(round.sentDate), pending.length === 1 && pending[0].title].filter(Boolean).join(" · ")),
-      fields + select("回覆結果", "state", [["accepted","對方已確認"],["revise","退回修改"]], "accepted") +
-      field("實際回覆日", "date", localISODate(), "date", true) + field("回覆說明", "reply", "", "textarea"), "儲存回覆", values => {
+    const fields = chooseItems ? `<fieldset><legend>${t("say.repliedItems")}</legend>${pending.map(row =>
+      `<label class="d-check"><input type="checkbox" name="row" value="${e(row.itemId)}" ${!versionId || row.artifacts.some(ref => ref.versionId === versionId) ? "checked" : ""}><span>${e(row.title)}</span></label>`).join("")}</fieldset>` : "";
+    form(t("do.reply"), e([req.title, round.person, round.sentDate && t("say.sentDay", { day: dayLabel(round.sentDate) }), pending.length === 1 && pending[0].title].filter(Boolean).join(" · ")),
+      fields + select(t("say.replyResult"), "state", [["accepted",t("say.theyConfirmed")],["revise",t("say.sentBack")]], "accepted") +
+      field(t("say.replyOn"), "date", localISODate(), "date", true) + field(t("say.replyNote"), "reply", "", "textarea"), t("say.saveReply"), values => {
         const state = values.get("state"), date = values.get("date"), reply = values.get("reply").trim();
         const rows = chooseItems ? pending.filter(row => values.getAll("row").includes(row.itemId)) : pending;
-        if (chooseItems && !rows.length) throw Error("請選擇這次收到回覆的項目");
-        if (round.state !== "waiting" || rows.some(row => row.response)) throw Error("這次送出已有回覆，請重新開啟");
-        if (!date || date > localISODate() || date < round.sentDate) throw Error("請確認回覆日介於送出日與今天之間");
-        if (state === "revise" && !reply) throw Error("請記下需要修改的內容");
+        if (chooseItems && !rows.length) throw i18n.error("say.pickReplied");
+        if (round.state !== "waiting" || rows.some(row => row.response)) throw i18n.error("say.repliedReopen");
+        if (!date || date > localISODate() || date < round.sentDate) throw i18n.error("say.replyBetween");
+        if (state === "revise" && !reply) throw i18n.error("say.noteChange");
         const at = new Date().toISOString(), undo = track(data, task, req);
         for (const row of rows) {
           const item = req.items.find(item => item.id === row.itemId);
@@ -445,7 +443,7 @@ function createRequirementLists({ form, field, select, action, uid, record, norm
         const batch = rows.map(row => row.title).join("、") || req.title;
         const submittedRows = req.items.map(item => rowView(data,item).state === "ready" && submitted(req,itemSnapshot(data,item)));
         req.state = submittedRows.every(r => r?.state === "accepted") ? "accepted" : submittedRows.every(Boolean) ? "waiting" : "preparing";
-        record(data, task, state === "revise" ? "送出資料退回修改" : "對方已確認", [req.title, batch, reply].filter(Boolean).join(" · "), undo());
+        record(data, task, said(state === "revise" ? "stored.sentBack" : "stored.confirmed"), [req.title, batch, reply], undo());
       });
   }
   return {create,fields,card,handle,replyToRound,stats,unsent,hasUnsent,hasNewer,waitsOn,nextItem,newRows,focusRow,resultCard};

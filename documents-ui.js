@@ -8,15 +8,16 @@
   let selectedId = "", term = "", historyMode = "document", handler, busy = false, previousFocus;
   let libraryContext = {}, pendingIntakeContext = null;
   const contextLabel = () => libraryContext.kind === "task" ? workspaceData[libraryContext.projectId]?.tasks.find(task => task.id === libraryContext.id)?.title : libraryContext.projectId ? getProject(libraryContext.projectId)?.name : "";
-  const addLabel = () => libraryContext.kind === "task" ? ic("plus", "sm") + "加入此任務" : libraryContext.projectId ? ic("plus", "sm") + "加入此案件" : ic("plus", "sm") + "加入文件";
+  const addLabel = () => libraryContext.kind === "task" ? `${ic("plus", "sm")}${t("say.addToTask")}` : libraryContext.projectId ? `${ic("plus", "sm")}${t("say.addToCase")}` : `${ic("plus", "sm")}${t("rec.addDoc")}`;
   const button = (title, action, id = "", extra = "") => `<button type="button" class="d-action" data-doc-action="${action}" data-document="${e(id)}" ${extra}>${title}</button>`;
   const field = (label, name, value = "", type = "text") => `<label>${label}${type === "textarea" ? `<textarea name="${name}" rows="3">${e(value)}</textarea>` : `<input name="${name}" type="${type}" value="${e(value)}">`}</label>`;
   const val = (values, name) => String(values.get(name) || "").trim();
   const versionNumber = (doc, id) => doc.versions.findIndex(v => v.id === id) + 1;
-  function showForm(title, intro, body, submit, callback) {
+  function showForm(title, intro, body, submit, callback, edits = false) {
     previousFocus = document.activeElement; handler = callback;
-    modal.innerHTML = `<form><header><h2 id="docs-form-title">${title}</h2><button type="button" data-doc-close aria-label="關閉">${ic("close")}</button></header><p class="d-help">${intro}</p><div class="d-form-fields">${body}</div><p class="d-form-error" role="alert"></p><footer><button type="button" data-doc-close>取消</button><button type="submit" class="primary-action">${submit}</button></footer></form>`;
+    modal.innerHTML = `<form><header><h2 id="docs-form-title">${title}</h2><button type="button" data-doc-close aria-label="${t("common.close")}">${ic("close")}</button></header><p class="d-help">${intro}</p><div class="d-form-fields">${body}</div><p class="d-form-error" role="alert"></p><footer><button type="button" data-doc-close>${t("common.cancel")}</button><button type="submit" class="primary-action">${submit}</button></footer></form>`;
     if (!modal.open) modal.showModal();
+    if (edits) needsChange(modal.querySelector("form"));
     modal.querySelector("input:not([type=hidden]),select,textarea")?.focus();
   }
   modal.addEventListener("click", event => { if (event.target.closest("[data-doc-close]")) leaveDialog(modal); });
@@ -95,8 +96,8 @@
   }
   library.addEventListener("input", event => { if (event.target.matches("[data-doc-search]")) { term = event.target.value; renderList(); } });
   async function intake(files, context = { ...libraryContext }) {
-    try { const result = await workspaceManager.storeFiles([...files], context); selectedId = result[0]?.documentId || result[0]?.id || selectedId; if (isPage()) remember(); render(); showToast(context.kind === "task" ? "文件已加入任務並存入文件庫" : context.projectId ? "文件已加入案件並存入文件庫" : "文件已存入文件庫，相同內容會沿用既有文件"); }
-    catch (error) { showToast(userMessage(error, { what: "文件沒有加入", next: "請重新選擇檔案再試一次" })); }
+    try { const result = await workspaceManager.storeFiles([...files], context); selectedId = result[0]?.documentId || result[0]?.id || selectedId; if (isPage()) remember(); render(); showToast(context.kind === "task" ? t("say.docToTask") : context.projectId ? t("say.docToCase") : t("say.docToLibrary")); }
+    catch (error) { showToast(userMessage(error, { what: t("say.docNotAdded"), next: t("say.pickAgain") })); }
   }
   input.addEventListener("change", () => { const files = [...input.files]; input.value = ""; const context = pendingIntakeContext || { ...libraryContext }; pendingIntakeContext = null; if (files.length) intake(files, context); });
   input.addEventListener("cancel", () => { pendingIntakeContext = null; });
@@ -105,26 +106,26 @@
   function choose(projectId, taskId = "") {
     const data = workspaceData[projectId]; if (!data) return;
     const existing = id => data.files.some(file => file.documentId === id && (!taskId || file.workIds.includes(taskId)));
-    showForm("從文件庫加入", `${e(getProject(projectId).name)}${taskId ? ` / ${e(data.tasks.find(t => t.id === taskId)?.title || "")}` : ""}。加入後，這項任務或案件就能開啟同一份文件。`, `<label>搜尋文件<input type="search" data-doc-pick-search placeholder="名稱、對象或日期"></label><div class="docs-picker">${documentLibrary.documents.filter(doc => !doc.archived).map(doc => `<label class="d-check" data-doc-match="${e(searchText(doc))}"><input type="checkbox" name="documents" value="${e(doc.id)}" ${existing(doc.id) ? "checked disabled" : ""}><span>${e(doc.name)}<small>${e(doc.subject || usageText(doc))}${existing(doc.id) ? " · 已選用" : ""}</small></span></label>`).join("") || `<p class="d-help">文件庫還沒有資料，可以直接加入檔案。</p>`}</div>`, "加入選用文件", values => model.mutate(() => values.getAll("documents").forEach(id => model.link(id, projectId, taskId))));
+    showForm(t("file.fromLibrary"), tx("say.pickHelp", { name: getProject(projectId).name, name2: taskId ? ` / ${data.tasks.find(t => t.id === taskId)?.title || ""}` : "" }), `<label>${t("say.findDocs")}<input type="search" data-doc-pick-search placeholder="${t("say.pickHint")}"></label><div class="docs-picker">${documentLibrary.documents.filter(doc => !doc.archived).map(doc => `<label class="d-check" data-doc-match="${e(searchText(doc))}"><input type="checkbox" name="documents" value="${e(doc.id)}" ${existing(doc.id) ? "checked disabled" : ""}><span>${e(doc.name)}<small>${e(doc.subject || usageText(doc))}${existing(doc.id) ? ` · ${t("say.picked")}` : ""}</small></span></label>`).join("") || `<p class="d-help">${t("say.libraryEmpty")}</p>`}</div>`, t("say.pickGo"), values => model.mutate(() => values.getAll("documents").forEach(id => model.link(id, projectId, taskId))));
   }
   modal.addEventListener("input", event => { if (event.target.matches("[data-doc-pick-search]")) modal.querySelectorAll("[data-doc-match]").forEach(row => { row.hidden = !row.dataset.docMatch.includes(event.target.value.trim().toLowerCase()); }); });
   function update(doc) {
     const baseVersionId = model.current(doc)?.id;
-    if (model.current(doc)?.url && !model.current(doc)?.blobId) return showForm("更新來源連結", "系統會保留歷次網址。若需留存當時的網頁內容，請加入檔案副本。", field("來源網址", "url", model.current(doc).url, "url") + field("更新說明（選填）", "note", "", "textarea"), "儲存更新", values => model.mutate(() => {
+    if (model.current(doc)?.url && !model.current(doc)?.blobId) return showForm(t("say.updateLink"), t("say.updateLinkHelp"), field(t("say.sourceUrl"), "url", model.current(doc).url, "url") + field(t("say.updateNote"), "note", "", "textarea"), t("say.saveUpdate"), values => model.mutate(() => {
       const live = model.find(doc.id), url = safeURL(val(values, "url"));
-      if (!url) throw new Error("請填有效的 http 或 https 網址");
-      if (model.current(live)?.id !== baseVersionId) throw new Error("來源已有更新，請重新開啟表單");
+      if (!url) throw i18n.error("say.badUrl");
+      if (model.current(live)?.id !== baseVersionId) throw i18n.error("say.sourceChanged");
       if (url !== model.current(live).url) { const version = { id: `version-${crypto.randomUUID()}`, name: live.name, url, source: "link", date: localISODate(), note: val(values, "note") }; live.versions.push(version); Object.assign(live, { currentVersionId: version.id, url, date: version.date }); model.event(live, "updated", { note: version.note }); }
-    }));
-    showForm("更新文件", `${e(doc.name)}${model.usages(doc.id).length > 1 ? " · " + model.usages(doc.id).length + " 個案件共用" : ""}。歷次提供紀錄保留當時版本。`, fileField({ label: "更新後的檔案（必填）", name: "versionFile" }) + field("修改說明（選填）", "note", "", "textarea") + `<details><summary>補充來源或日期（選填）</summary><div class="d-form-fields"><label>這次更新<select name="eventType"><option value="updated">我已更新文件</option><option value="received">收到對方的更新</option></select></label>${field("實際日期", "date", localISODate(), "date")}${field("對象", "person")}</div></details>`, "儲存更新", async values => {
-      const file = values.get("versionFile"); if (!(file instanceof File) || !file.name) throw new Error("請選擇更新檔案");
+    }), true);
+    showForm(t("file.update"), tx("say.updateDocHelp", { name: doc.name, n: model.usages(doc.id).length > 1 ? ` · ${t("say.sharedBy", { n: model.usages(doc.id).length })}` : "" }), `${fileField({ label: t("say.updatedFile"), name: "versionFile" })}${field(t("say.changeNote"), "note", "", "textarea")}<details><summary>${t("say.moreSource")}</summary><div class="d-form-fields"><label>${t("say.thisUpdate")}<select name="eventType"><option value="updated">${t("say.iUpdated")}</option><option value="received">${t("say.theyUpdated")}</option></select></label>${field(t("say.actualDate"), "date", localISODate(), "date")}${field(t("say.person"), "person")}</div></details>`, t("say.saveUpdate"), async values => {
+      const file = values.get("versionFile"); if (!(file instanceof File) || !file.name) throw i18n.error("say.needUpdated");
       await workspaceManager.storeFiles([file], { documentId: doc.id, baseVersionId, note: val(values, "note"), date: val(values, "date") || localISODate(), person: val(values, "person"), eventType: val(values, "eventType") || "updated" });
-      showToast("文件已更新，共用案件同步；原有送出版本保留");
+      showToast(t("say.docUpdated"));
     });
   }
   function recordForm(doc, kind = "received", versionId = "", related, correction) {
     const v = versionId || correction?.versionId || related?.versionId || model.current(doc).id;
-    const kinds = related ? [["returned", "被退回／要求修改"], ["confirmed", "對方已確認"]] : [["received", "收到文件"], ["provided", "已送出給對方"], ["returned", "被退回／要求修改"], ["confirmed", "對方已確認"], ["note", "補充說明"]];
+    const kinds = related ? [["returned", t("say.returned")], ["confirmed", t("say.theyConfirmed")]] : [["received", t("say.received")], ["provided", t("say.provided")], ["returned", t("say.returned")], ["confirmed", t("say.theyConfirmed")], ["note", t("done.add")]];
     if (correction && !kinds.some(([key]) => key === correction.type)) kinds.push([correction.type, labels[correction.type] || correction.type]);
     const origin = correction || related;
     const original = origin || {};
@@ -135,14 +136,14 @@
     const contacts = [...new Set((work?.requests || []).filter(request => request.state !== "cancelled" && request.direction === (kind === "received" ? "inbound" : "outbound")).map(request => request.person).filter(Boolean))];
     const suggestions = [...new Set([...contacts, work?.owner].filter(Boolean))];
     const person = origin ? original.person || "" : contacts.length === 1 ? contacts[0] : "";
-    const contextSummary = contextProject ? `<p class="d-help">記錄於：${e(getProject(contextProject)?.name || "")}${work ? ` / ${e(work.title)}` : ""}</p>` : "";
-    showForm(correction ? "更正往來紀錄" : kind === "provided" ? "記錄送出" : related ? "記錄對方回覆" : "補登文件往來", kind === "provided" ? "選擇版本後可下載或分享檔案。送出後，請登記送出日期與對象。" : "可補登先前的往來，並附上回條或郵件作為憑證。",
-      `${contextSummary}${kind === "provided" ? `<div class="d-actions" data-provision-actions ${available(doc.versions.find(item => item.id === v)) ? "" : "hidden"}>${button(doc.versions.find(item => item.id === v)?.blobId ? "下載所選版本" : "開啟來源網址", "prepare", doc.id)}${navigator.share ? button("分享檔案", "share", doc.id) : ""}</div>` : ""}${kind === "provided" && !correction ? `<input type="hidden" name="type" value="provided">` : `<label>紀錄類型<select name="type">${kinds.map(([value, title]) => `<option value="${value}" ${value === (correction?.type || kind) ? "selected" : ""}>${title}</option>`).join("")}</select></label>`}<label>文件版本<select name="versionId" ${related ? "disabled" : ""}>${doc.versions.map((version, index) => `<option value="${e(version.id)}" ${version.id === v ? "selected" : ""}>v${index + 1} · ${e(version.name)}</option>`).join("")}</select></label>${field("實際日期", "date", correction?.date || localISODate(), "date")}${field("對象（選填）", "person", person).replace('name="person"', 'name="person" list="docs-known-people"')}<datalist id="docs-known-people">${suggestions.map(name => `<option value="${e(name)}"></option>`).join("")}</datalist>${field("說明（選填）", "note", correction?.note || "", "textarea")}<details><summary>管道、案件與憑證（選填）</summary><div class="d-form-fields">${field("管道", "channel", original.channel || "")}<label>使用的案件<select name="projectId"><option value="">未指定</option>${topologyProjects.map(project => `<option value="${e(project.id)}" ${project.id === contextProject ? "selected" : ""}>${e(project.name)}</option>`).join("")}</select></label>${field("信件／對話／回條連結", "proofURL", correction?.proofURL || "", "url")}${fileField({ label: "或附上憑證檔案", name: "proofFile" })}</div></details>`, "儲存紀錄", async values => {
+    const contextSummary = contextProject ? `<p class="d-help">${tx("say.loggedIn", { name: getProject(contextProject)?.name || "" })}${work ? ` / ${e(work.title)}` : ""}</p>` : "";
+    showForm(correction ? t("say.correctEntry") : kind === "provided" ? t("do.sent") : related ? t("do.reply") : t("say.addEntry"), kind === "provided" ? t("say.provideHelp") : t("say.entryHelp"),
+      `${contextSummary}${kind === "provided" ? `<div class="d-actions" data-provision-actions ${available(doc.versions.find(item => item.id === v)) ? "" : "hidden"}>${button(doc.versions.find(item => item.id === v)?.blobId ? t("say.downloadPicked") : t("say.openSource"), "prepare", doc.id)}${navigator.share ? button(t("say.share"), "share", doc.id) : ""}</div>` : ""}${kind === "provided" && !correction ? `<input type="hidden" name="type" value="provided">` : `<label>${t("say.entryKind")}<select name="type">${kinds.map(([value, title]) => `<option value="${value}" ${value === (correction?.type || kind) ? "selected" : ""}>${title}</option>`).join("")}</select></label>`}<label>${t("say.docVersion")}<select name="versionId" ${related ? "disabled" : ""}>${doc.versions.map((version, index) => `<option value="${e(version.id)}" ${version.id === v ? "selected" : ""}>v${index + 1} · ${e(version.name)}</option>`).join("")}</select></label>${field(t("say.actualDate"), "date", correction?.date || localISODate(), "date")}${field(t("say.personOptional"), "person", person).replace('name="person"', 'name="person" list="docs-known-people"')}<datalist id="docs-known-people">${suggestions.map(name => `<option value="${e(name)}"></option>`).join("")}</datalist>${field(t("say.noteOptional"), "note", correction?.note || "", "textarea")}<details><summary>${t("say.channelMore")}</summary><div class="d-form-fields">${field(t("say.channel"), "channel", original.channel || "")}<label>${t("say.usedIn")}<select name="projectId"><option value="">${t("say.notSet")}</option>${topologyProjects.map(project => `<option value="${e(project.id)}" ${project.id === contextProject ? "selected" : ""}>${e(project.name)}</option>`).join("")}</select></label>${field(t("say.proofUrl"), "proofURL", correction?.proofURL || "", "url")}${fileField({ label: t("say.proofFile"), name: "proofFile" })}</div></details>`, t("say.saveEntry"), async values => {
       const date = val(values, "date") || localISODate(), selectedVersion = related?.versionId || val(values, "versionId"), type = val(values, "type"), proofURL = val(values, "proofURL");
-      if (date > localISODate() || !parseDueValue(date)) throw new Error("請填有效的實際日期，不能在未來");
-      if (related && date < related.date) throw new Error("回覆日期不能早於這次送出日期");
-      if (proofURL && !safeURL(proofURL)) throw new Error("憑證連結需使用 http 或 https");
-      if (!kinds.some(([value]) => value === type)) throw new Error("紀錄類型不正確");
+      if (date > localISODate() || !parseDueValue(date)) throw i18n.error("say.badDate");
+      if (related && date < related.date) throw i18n.error("say.replyBeforeSent");
+      if (proofURL && !safeURL(proofURL)) throw i18n.error("say.proofHttp");
+      if (!kinds.some(([value]) => value === type)) throw i18n.error("say.badKind");
       const proof = values.get("proofFile");
       const write = proofDoc => {
         const live = model.find(doc.id);
@@ -153,8 +154,8 @@
       // The proof and the entry are one write: a failure must not leave the proof behind in the library.
       if (proof instanceof File && proof.name) await workspaceManager.storeFiles([proof], {}, ([proofDoc]) => write(proofDoc));
       else model.mutate(() => write(null));
-      showToast("已更新文件履歷");
-    });
+      showToast(t("say.historyUpdated"));
+    }, Boolean(correction));
     modal.dataset.version = v;
     if (!origin) {
       let suggestedPerson = person;
@@ -170,15 +171,15 @@
     const versionSelect = modal.querySelector('[name="versionId"]');
     versionSelect.addEventListener("change", () => {
       const actions = modal.querySelector("[data-provision-actions]"), chosen = doc.versions.find(item => item.id === versionSelect.value);
-      if (actions) { actions.hidden = !available(chosen); actions.querySelector('[data-doc-action="prepare"]').textContent = chosen?.blobId ? "下載所選版本" : "開啟來源網址"; }
+      if (actions) { actions.hidden = !available(chosen); actions.querySelector('[data-doc-action="prepare"]').textContent = chosen?.blobId ? t("say.downloadPicked") : t("say.openSource"); }
     });
   }
   async function openVersion(doc, versionId, download = false) {
     const version = versionId ? doc.versions.find(v => v.id === versionId) : model.current(doc);
-    if (!version) throw new Error("找不到紀錄中的版本，請從完整備份還原");
+    if (!version) throw i18n.error("say.entryVersionGone");
     if (version.blobId) return workspaceManager.accessFile(doc.id, version.id, download);
     if (safeURL(version.url)) { const a = document.createElement("a"); a.href = safeURL(version.url); a.target = "_blank"; a.rel = "noopener noreferrer"; a.click(); return; }
-    throw new Error("這份文件只記了檔名，可用「更新文件」補上檔案");
+    throw i18n.error("say.nameOnlyHint");
   }
   document.addEventListener("click", async event => {
     const control = event.target.closest("[data-doc-action]"); if (!control || control.disabled) return;
@@ -194,11 +195,11 @@
       if (action === "case") { if (!isPage()) library.close(); return openProjectRoom(control.dataset.project, "files", true, control.dataset.file); }
       if (action === "source") {
         const context = { ...libraryContext };
-        return showForm("加入來源連結", contextLabel() ? `來源會自動加入「${e(contextLabel())}」。` : "來源可以先獨立保存，已有相同網址會直接沿用。", field("來源網址", "url", "", "url") + field("名稱（選填）", "name"), "加入來源", values => model.mutate(() => {
+        return showForm(t("say.addSource"), contextLabel() ? tx("say.sourceGoesTo", { name: contextLabel() }) : t("say.sourceAlone"), field(t("say.sourceUrl"), "url", "", "url") + field(t("say.nameOptional"), "name"), t("say.addSourceGo"), values => model.mutate(() => {
           const item = model.source({ ...context, url: val(values, "url"), name: val(values, "name") }); selectedId = item.documentId || item.id; if (isPage()) remember();
         }));
       }
-      if (!doc) throw new Error("這份文件已經不在文件庫，請重新開啟文件庫確認");
+      if (!doc) throw i18n.error("say.docGone");
       if (action === "select") return open(doc.id);
       if (action === "update") return update(doc);
       if (action === "open") return await openVersion(doc, control.dataset.version);
@@ -209,27 +210,27 @@
       if (action === "prepare") return await openVersion(doc, modal.querySelector('[name="versionId"]').value, true);
       if (action === "share") {
         const version = doc.versions.find(v => v.id === modal.querySelector('[name="versionId"]').value);
-        if (version.blobId) { const body = await workspaceManager.readBody(version.blobId); if (!body?.blob) throw new Error("找不到這份文件的原始檔案，請從完整備份還原"); const digest = [...new Uint8Array(await crypto.subtle.digest("SHA-256", await body.blob.arrayBuffer()))].map(n => n.toString(16).padStart(2, "0")).join(""); if (version.sha256 && digest !== version.sha256) throw new Error("這份文件的內容和儲存時不同，已停止分享。請從完整備份還原"); const file = new File([body.blob], version.name, { type: body.type }); if (!navigator.canShare?.({ files: [file] })) throw new Error("此裝置不支援直接分享檔案，可改用下載所選版本"); await navigator.share({ files: [file], title: doc.name }); }
+        if (version.blobId) { const body = await workspaceManager.readBody(version.blobId); if (!body?.blob) throw i18n.error("say.docFileMissing"); const digest = [...new Uint8Array(await crypto.subtle.digest("SHA-256", await body.blob.arrayBuffer()))].map(n => n.toString(16).padStart(2, "0")).join(""); if (version.sha256 && digest !== version.sha256) throw i18n.error("say.shareStopped"); const file = new File([body.blob], version.name, { type: body.type }); if (!navigator.canShare?.({ files: [file] })) throw i18n.error("say.cantShare"); await navigator.share({ files: [file], title: doc.name }); }
         else if (safeURL(version.url)) await navigator.share({ url: safeURL(version.url), title: doc.name });
         return;
       }
-      if (action === "edit") return showForm("文件資訊", "修改顯示名稱不會改動檔案內容或歷次收發紀錄。", field("文件名稱", "name", doc.name) + field("公司／對象／年度（選填）", "subject", doc.subject || "") + field("備註（選填）", "note", doc.note || "", "textarea"), "儲存資訊", values => model.mutate(() => { const name = val(values, "name"); if (!name) throw new Error("請保留文件名稱"); const live = model.find(doc.id); live.aliases = [...new Set([...live.aliases, live.name, name])]; live.name = name; live.subject = val(values, "subject"); live.note = val(values, "note"); model.event(live, "renamed", { note: "更新顯示名稱或文件資訊" }); }));
-      if (action === "link") return showForm("共用至其他案件", "選擇也要使用這份文件的案件，各案件會共用同一份文件。", `<div class="docs-picker">${topologyProjects.map(project => { const exists = model.usages(doc.id).some(use => use.projectId === project.id); return `<label class="d-check"><input type="checkbox" name="projects" value="${e(project.id)}" ${exists ? "checked disabled" : ""}><span>${e(project.name)}${exists ? " · 已選用" : ""}</span></label>`; }).join("")}</div>`, "加入選用案件", values => model.mutate(() => values.getAll("projects").forEach(id => model.link(doc.id, id))));
-    } catch (error) { if (error.name !== "AbortError") showToast(userMessage(error, { what: "文件操作沒有完成", impact: "文件與紀錄沒有變動" })); }
+      if (action === "edit") return showForm(t("say.docInfo"), t("say.docInfoHelp"), field(t("say.docName"), "name", doc.name) + field(t("say.docSubject"), "subject", doc.subject || "") + field(t("say.remarkOptional"), "note", doc.note || "", "textarea"), t("say.saveInfo"), values => model.mutate(() => { const name = val(values, "name"); if (!name) throw i18n.error("say.needDocName"); const live = model.find(doc.id); live.aliases = [...new Set([...live.aliases, live.name, name])]; live.name = name; live.subject = val(values, "subject"); live.note = val(values, "note"); model.event(live, "renamed", { note: "更新顯示名稱或文件資訊" }); }), true);
+      if (action === "link") return showForm(t("say.shareCases"), t("say.shareCasesHelp"), `<div class="docs-picker">${topologyProjects.map(project => { const exists = model.usages(doc.id).some(use => use.projectId === project.id); return `<label class="d-check"><input type="checkbox" name="projects" value="${e(project.id)}" ${exists ? "checked disabled" : ""}><span>${e(project.name)}${exists ? ` · ${t("say.picked")}` : ""}</span></label>`; }).join("")}</div>`, t("say.shareGo"), values => model.mutate(() => values.getAll("projects").forEach(id => model.link(doc.id, id))));
+    } catch (error) { if (error.name !== "AbortError") showToast(userMessage(error, { what: t("say.docNotDone"), impact: t("say.docSame") })); }
   });
   deleteEvidence = function(fileId) {
     const projectId = uiState.projectId, data = workspaceData[projectId], file = data?.files.find(item => item.id === fileId);
     if (!file) return;
-    if (data.tasks.some(task => workUsesFile(task, fileId))) return showToast("沒有移除：清單、任務結果或送出紀錄還在使用這份文件。請先到使用它的任務移除，再回來操作。");
+    if (data.tasks.some(task => workUsesFile(task, fileId))) return showToast(t("say.docInUse"));
     try {
       const position = data.files.indexOf(file), docId = file.documentId, name = file.name; let entry;
       model.mutate(() => {
         data.files.splice(position, 1); model.event(model.find(docId), "unlinked", { projectId, note: "移出案件，文件與歷史仍保留" });
         // Its own record in the case, with what the case knew of it, so that it can be put back from there as well.
-        entry = deliveryModel.record(data, null, "從案件移除文件：" + name, "文件庫仍保留", { kind: "note", undo: { file: { file: JSON.parse(JSON.stringify(file)), index: position } } });
+        entry = deliveryModel.record(data, null, said("stored.fileOut", { x: name }), said("stored.fileStays"), { kind: "note", undo: { file: { file: JSON.parse(JSON.stringify(file)), index: position } } });
       });
-      showToast("已從案件移除「" + name + "」，文件庫仍保留", { label: "復原", run: () => deliveryModel.takeBack(projectId, entry.id) });
-    } catch (error) { showToast(userMessage(error, { what: "文件沒有從案件移除" })); }
+      showToast(t("say.docOffCase", { name }), { label: t("common.undo"), run: () => deliveryModel.takeBack(projectId, entry.id) });
+    } catch (error) { showToast(userMessage(error, { what: t("say.docStillCase") })); }
   };
   const previousRefresh = refreshProjectDataSurface;
   refreshProjectDataSurface = function(...args) { model.sync(); const result = previousRefresh(...args); render(); return result; };

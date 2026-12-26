@@ -7,12 +7,12 @@
   const undoKey = window.exampleWorkspace ? "personal-assistant-examples-before-restore" : "personal-assistant-before-restore-v6";
   const snapshot = () => documentModel.snapshot();
   const activity = (data, title, detail = "", taskId = "", more = {}) => {
-    const entry = { id: uid("activity"), kind: "note", title, detail, taskId, date: localISODate(), at: new Date().toISOString(), actor: appSettings.me(), via: deliveryModel.place(), ...more };
+    const entry = { id: uid("activity"), kind: "note", ...recordText(title, detail), taskId, date: localISODate(), at: new Date().toISOString(), actor: appSettings.me(), via: deliveryModel.place(), ...more };
     data.activity.unshift(entry);
     const task = data.tasks.find(item => item.id === taskId);
     if (task) { task.history ||= []; task.history.unshift({ ...entry }); }
   };
-  function persist() { if (!saveWorkspaceData()) throw new Error(workspaceSaveError || "變更尚未儲存。請檢查瀏覽器的儲存空間與權限，再試一次。"); }
+  function persist() { if (!saveWorkspaceData()) throw new Error(workspaceSaveError || t("say.storeFull")); }
   function install(state) {
     const definitions = state.projects.map(projectDefinition);
     topologyProjects.splice(0, topologyProjects.length, ...definitions);
@@ -57,7 +57,7 @@
   }
   // Adds the case to memory only: for a caller that has more to change and stores all of it once.
   function addProject({ name, goal, criteria = "", due = "", color = "#83e8d3" }) {
-    if (!String(name || "").trim() || !String(goal || "").trim()) throw new Error("請填寫案件名稱與交付目標");
+    if (!String(name || "").trim() || !String(goal || "").trim()) throw i18n.error("say.needCaseBoth");
     const project = projectDefinition({ id: uid("project"), name, color, isSample: false });
     topologyProjects.push(project);
     const data = emptyWorkspaceData();
@@ -65,17 +65,17 @@
     data.deadlineDate = normalizeDateValue(due);
     workspaceData[project.id] = data;
     deliveryModel.normalize(data);
-    activity(data, "建立案件", project.name === data.goal.title ? project.name : `${project.name} / ${data.goal.title}`);
+    activity(data, said("stored.caseAdd"), listOf([project.name, project.name !== data.goal.title && data.goal.title], "slash"));
     return project;
   }
   const createProject = values => transact(() => addProject(values));
   function renameProject(id, name) {
     const project = getProject(id), nextName = String(name || "").trim();
-    if (!project || !nextName) throw new Error("請填寫案件名稱");
-    const previous = project.name;
+    if (!project || !nextName) throw i18n.error("say.needCaseName");
+    const previous = project.name; if (nextName === previous) return previous; // the same name: nothing is stored or written down
     transact(() => {
       project.name = nextName; const change = changed("", previous, nextName);
-      activity(workspaceData[id], "案件改名", change?.text || nextName, "", change?.more);
+      activity(workspaceData[id], said("stored.caseRename"), change.piece, "", change.more);
       // Cases extended from this one remember it by id; the name they show follows the rename.
       for (const other of Object.values(workspaceData)) if (other?.origin?.projectId === id) other.origin.name = nextName;
     });
@@ -85,16 +85,16 @@
     const data = workspaceData[id]; if (!data || data.lifecycle === "archived") return;
     transact(() => {
       data.archivedFrom = data.lifecycle; data.lifecycle = "archived"; data.archivedAt = new Date().toISOString();
-      activity(data, "封存案件", "移出日常總覽與今日要處理；任務、問題與文件保留。");
+      activity(data, said("stored.caseArchive"), said("stored.caseArchiveText"));
     });
     if (uiState.focusProjectId === id) uiState.focusProjectId = null;
   }
   // Gone for good. Only an archived case can be deleted, and the caller must have typed its exact name.
   function deleteProject(id, typedName) {
     const project = getProject(id), data = workspaceData[id];
-    if (!project || !data) throw new Error("找不到這個案件");
-    if (data.lifecycle !== "archived") throw new Error("請先封存案件，封存後才能永久刪除");
-    if (String(typedName || "").trim() !== project.name) throw new Error("輸入的名稱與案件名稱不同，沒有刪除");
+    if (!project || !data) throw i18n.error("say.caseMissing");
+    if (data.lifecycle !== "archived") throw i18n.error("say.archiveFirst");
+    if (String(typedName || "").trim() !== project.name) throw i18n.error("say.nameDiffers");
     transact(() => {
       topologyProjects.splice(topologyProjects.indexOf(project), 1);
       delete workspaceData[id];
@@ -109,7 +109,7 @@
     const data = workspaceData[id]; if (!data || data.lifecycle !== "archived") return;
     transact(() => {
       data.lifecycle = ["active", "paused", "completed"].includes(data.archivedFrom) ? data.archivedFrom : "active";
-      data.archivedAt = ""; activity(data, "還原封存案件", "恢復封存前的案件狀態。");
+      data.archivedAt = ""; activity(data, said("stored.caseRestore"), said("stored.caseRestoreText"));
     });
   }
 
@@ -119,8 +119,8 @@
       const request = indexedDB.open(window.exampleWorkspace ? "personal-assistant-example-attachments" : "personal-assistant-attachments", 1);
       request.onupgradeneeded = () => request.result.createObjectStore("bodies", { keyPath: "id" });
       request.onsuccess = () => { request.result.onversionchange = () => request.result.close(); resolve(request.result); };
-      request.onerror = () => { databasePromise = null; reject(new Error("無法開啟本機的文件儲存空間。請確認瀏覽器允許儲存資料，再重新整理頁面")); };
-      request.onblocked = () => reject(new Error("文件儲存空間被另一個頁面占用，請關閉其他工作台分頁後再試"));
+      request.onerror = () => { databasePromise = null; reject(i18n.error("say.noDatabase")); };
+      request.onblocked = () => reject(i18n.error("say.databaseBusy"));
     });
     return databasePromise;
   }
@@ -129,7 +129,7 @@
     return new Promise((resolve, reject) => {
       const request = db.transaction("bodies", "readonly").objectStore("bodies").get(id);
       request.onsuccess = () => resolve(request.result);
-      request.onerror = () => reject(new Error("文件讀不出來。請重新整理頁面後再試一次"));
+      request.onerror = () => reject(i18n.error("say.docUnreadable"));
     });
   }
   async function writeBodies(records) {
@@ -138,10 +138,10 @@
     return new Promise((resolve, reject) => {
       const transaction = db.transaction("bodies", "readwrite");
       transaction.oncomplete = resolve;
-      transaction.onerror = () => reject(new Error("文件沒有儲存，可能是本機空間不足；原有資料沒有變動。請清出空間後再試一次"));
-      transaction.onabort = () => reject(new Error("文件儲存中斷，原有資料沒有變動。請再試一次"));
+      transaction.onerror = () => reject(i18n.error("say.docNotStored"));
+      transaction.onabort = () => reject(i18n.error("say.docStopped"));
       try { records.forEach(record => transaction.objectStore("bodies").add(record)); }
-      catch { transaction.abort(); reject(new Error("這批文件都沒有儲存，原有資料沒有變動。請重新選擇檔案")); }
+      catch { transaction.abort(); reject(i18n.error("say.docsNotStored")); }
     });
   }
   async function removeBodies(ids) {
@@ -159,7 +159,7 @@
   }
   function base64(blob) {
     return new Promise((resolve, reject) => {
-      const reader = new FileReader(); reader.onerror = () => reject(new Error("這個檔案讀不出來，沒有加入。請確認檔案可以開啟，再重新選擇"));
+      const reader = new FileReader(); reader.onerror = () => reject(i18n.error("say.fileUnreadable"));
       reader.onload = () => resolve(String(reader.result).split(",")[1]); reader.readAsDataURL(blob);
     });
   }
@@ -187,9 +187,9 @@
   async function storeFilesNow(files, context, onStored) {
     const selected = Array.from(files), projectId = context.projectId;
     const data = workspaceData[projectId];
-    if (projectId && !data) throw new Error("這個案件已經不在了，請回案件頁確認");
+    if (projectId && !data) throw i18n.error("say.caseGoneCheck");
     if (!selected.length) return [];
-    if ((context.fileId || context.documentId) && selected.length !== 1) throw new Error("每個版本限選一個檔案");
+    if ((context.fileId || context.documentId) && selected.length !== 1) throw i18n.error("say.oneFile");
     if (workspaceLoadError) throw new Error(workspaceLoadError);
     const records = [];
     for (const file of selected) records.push({ id: uid("blob"), name: file.name, type: file.type || "application/octet-stream", size: file.size, sha256: await hash(file), blob: file, createdAt: new Date().toISOString() });
@@ -205,13 +205,13 @@
     await writeBodies(newRecords);
     if (projectId && workspaceData[projectId] !== data) {
       await removeBodies(newRecords.map(record => record.id));
-      throw new Error("案件剛被還原或重新載入，這次的文件尚未加入，請重新選擇檔案");
+      throw i18n.error("say.caseReloaded");
     }
     const before = snapshot();
     let results;
     try {
       results = documentModel.ingest(records, context);
-      if (data && !context.quiet) results.forEach(file => activity(data, `保存文件：${file.name}`, "文件庫保存內容，案件引用同一份文件", context.kind === "task" ? context.id : context.kind === "issue" ? data.issues.find(issue => issue.id === context.id)?.taskId || "" : ""));
+      if (data && !context.quiet) results.forEach(file => activity(data, said("stored.fileKept", { x: file.name }), said("stored.fileKeptText"), context.kind === "task" ? context.id : context.kind === "issue" ? data.issues.find(issue => issue.id === context.id)?.taskId || "" : ""));
       onStored?.(results);
       persist();
     } catch (error) {
@@ -228,51 +228,51 @@
     uploadContext = null;
     context.kind ||= evidenceTarget.kind || "project"; context.id ||= evidenceTarget.id;
     if (!selected.length) return;
-    showToast(`正在儲存 ${selected.length} 份文件…`);
-    try { await storeFiles(selected, context); showToast(context.kind === "task" ? `已加入此任務，${selected.length} 份文件已存入文件庫` : `已加入此案件，${selected.length} 份文件已存入文件庫`); }
-    catch (error) { showToast(userMessage(error, { what: "文件沒有加入", next: "請重新選擇檔案再試一次" })); }
+    showToast(t("say.storing", { n: selected.length }));
+    try { await storeFiles(selected, context); showToast(context.kind === "task" ? t("say.storedTask", { n: selected.length }) : t("say.storedCase", { n: selected.length })); }
+    catch (error) { showToast(userMessage(error, { what: t("say.docNotAdded"), next: t("say.pickAgain") })); }
     evidenceTarget = { kind: "project", id: null };
   };
   // Drop events must use the surface they actually landed on, not an old file-picker target.
   document.addEventListener("drop", event => { if (event.target.closest(".evidence-drop")) uploadContext = null; }, true);
   const safeURL = value => { try { const url = new URL(value); return ["http:", "https:"].includes(url.protocol) ? url.href : ""; } catch { return ""; } };
   function fileActions(file, version = documentModel.current(file)) {
-    if (version?.blobId) return `<button type="button" class="d-action" data-workspace-action="open-file" data-file="${e(file.id)}" data-version="${e(version.id)}">開啟</button><button type="button" class="d-action" data-workspace-action="download-file" data-file="${e(file.id)}" data-version="${e(version.id)}">下載</button>`;
-    if (safeURL(version?.url)) return `<a href="${e(safeURL(version.url))}" target="_blank" rel="noopener noreferrer">開啟來源 ${ic("out", "sm")}</a>`;
-    return `<small>只有檔名，還沒有原檔</small>`;
+    if (version?.blobId) return `<button type="button" class="d-action" data-workspace-action="open-file" data-file="${e(file.id)}" data-version="${e(version.id)}">${t("file.open")}</button><button type="button" class="d-action" data-workspace-action="download-file" data-file="${e(file.id)}" data-version="${e(version.id)}">${t("file.download")}</button>`;
+    if (safeURL(version?.url)) return `<a href="${e(safeURL(version.url))}" target="_blank" rel="noopener noreferrer">${t("file.source")} ${ic("out", "sm")}</a>`;
+    return `<small>${t("file.nameOnly")}</small>`;
   }
   let activePreview = null;
   async function accessFile(fileId, versionId, download = false, trigger = document.activeElement) {
     const data = workspaceData[uiState.projectId];
     const file = data?.files.find(item => item.id === fileId) || documentModel.find(fileId);
     const version = versionId ? file?.versions.find(item => item.id === versionId) : documentModel.current(file);
-    if (!version) throw new Error("找不到指定版本，請從完整備份還原");
+    if (!version) throw i18n.error("say.versionMissing");
     if (!version.blobId && safeURL(version.url)) return void window.open(safeURL(version.url), "_blank", "noopener"); // a record names links as well
-    if (!version.blobId) throw new Error("這個版本只記了來源，尚未加入檔案");
+    if (!version.blobId) throw i18n.error("say.sourceOnly");
     const route = location.href;
     const record = await readBody(version.blobId);
-    if (!record?.blob) throw new Error("找不到原始檔案，可能已清除瀏覽器資料。請由完整備份還原。");
-    if (await hash(record.blob) !== version.sha256) throw new Error("文件內容與儲存時不同，請從完整備份還原");
+    if (!record?.blob) throw i18n.error("say.originalMissing");
+    if (await hash(record.blob) !== version.sha256) throw i18n.error("say.docDiffers");
     const mime = String(record.type || "").split(";")[0].trim().toLowerCase();
     const previewable = /^(application\/pdf|image\/(png|jpeg|gif|webp)|text\/plain|audio\/[\w.+-]+|video\/[\w.+-]+)$/.test(mime);
     if (download || !previewable) {
       const url = URL.createObjectURL(record.blob);
       const anchor = document.createElement("a");
       anchor.href = url; anchor.download = version.name; anchor.click();
-      if (!download) showToast("這個格式無法預覽，已改為下載原檔：" + version.name);
+      if (!download) showToast(t("say.noPreview", { name: version.name }));
       setTimeout(() => URL.revokeObjectURL(url),60000);
       return;
     }
     if (location.href !== route || (trigger && !trigger.isConnected) || activePreview?.open) return;
     const work = data?.tasks.find(work=>work.id===uiState.focusRecordId);
-    const source = trigger?.closest(".docs-library") ? "文件庫" :
+    const source = trigger?.closest(".docs-library") ? t("nav.docs") :
       [getProject(uiState.projectId)?.name,trigger?.dataset.previewContext || work?.title].filter(Boolean).join(" / ");
-    const back = (trigger?.closest(".rl-list") || trigger?.closest(".d-dialog")?.querySelector('[name="rowState"]')) ? "回到清單項目" : trigger?.closest(".d-work-detail") ? "回到任務" : "關閉預覽";
+    const back = (trigger?.closest(".rl-list") || trigger?.closest(".d-dialog")?.querySelector('[name="rowState"]')) ? t("mob.toListItem") : trigger?.closest(".d-work-detail") ? t("say.backToTask") : t("say.closePreview");
     const preview = document.createElement("dialog");
     preview.className = "w-file-preview";
     preview.setAttribute("aria-labelledby","file-preview-name");
     const versionLabel = "v" + (file.versions.findIndex(v=>v.id===version.id)+1);
-    preview.innerHTML = `<header><div><small>${e(source)}</small><h2 id="file-preview-name">${e(version.name)}</h2><span>${e(versionLabel)}${version.date ? " · "+e(dayLabel(version.date)) : ""}</span></div><button type="button" class="dialog-close" data-preview-close autofocus aria-label="${back}" title="${back}">${ic("close")}</button></header><div class="w-preview-body"></div><footer><a download="${e(version.name)}">下載這個版本</a></footer>`;
+    preview.innerHTML = `<header><div><small>${e(source)}</small><h2 id="file-preview-name">${e(version.name)}</h2><span>${e(versionLabel)}${version.date ? " · "+e(dayLabel(version.date)) : ""}</span></div><button type="button" class="dialog-close" data-preview-close autofocus aria-label="${back}" title="${back}">${ic("close")}</button></header><div class="w-preview-body"></div><footer><a download="${e(version.name)}">${t("say.downloadThis")}</a></footer>`;
     const url = URL.createObjectURL(record.blob.slice(0,record.blob.size,mime));
     preview.querySelector("a").href = url;
     const body = preview.querySelector(".w-preview-body");
@@ -298,16 +298,18 @@
     preview.showModal();
   }
   window.addEventListener("popstate",()=>{if(activePreview?.open) activePreview.close();});
+// i18n:start
   function renderFile(file, data, compact = false, extra = "") {
     const version = documentModel.current(file);
     const consumers = (file.workIds || []).map(id => data.tasks.find(task => task.id === id)?.title).filter(Boolean);
     const submitted = data.tasks.some(task => workUsesFile(task, file.id));
-    return `<article class="${compact ? "d-evidence" : "evidence-item"}" data-record-target="${e(file.id)}"><div class="w-file-identity"><button type="button" class="d-context-link" data-doc-action="select" data-document="${e(file.documentId)}"><strong>${e(file.name)}</strong><small>開啟文件履歷</small></button><small>${e(file.size || "來源文件")} · ${file.versions.length} 個版本 · ${consumers.length ? e(consumers.join("、")) : e(evidenceContextLabel(data, file))}</small></div><div class="w-file-actions">${fileActions(file, version)}<button type="button" class="d-action" data-workspace-action="file-version" data-file="${e(file.id)}">更新文件</button><button type="button" class="d-action" data-doc-action="provide" data-document="${e(file.documentId)}">記錄送出</button>${!compact && !submitted ? `<button type="button" class="d-action" data-delete-evidence="${e(file.id)}">從案件移除</button>` : ""}${extra}</div>${file.versions.length > 1 ? `<details><summary>查看 ${file.versions.length} 個版本</summary>${file.versions.map((item, index) => `<div class="w-version"><span>v${index + 1} · ${e(item.name)}<small>${e(item.date ? dayLabel(item.date) : "")} ${e(item.note || "")}</small></span><div class="w-file-actions">${fileActions(file, item)}</div></div>`).join("")}</details>` : ""}${submitted && !compact ? `<small>清單、任務結果或送出紀錄仍使用這份文件</small>` : ""}</article>`;
+    return `<article class="${compact ? "d-evidence" : "evidence-item"}" data-record-target="${e(file.id)}"><div class="w-file-identity"><button type="button" class="d-context-link" data-doc-action="select" data-document="${e(file.documentId)}"><strong>${e(file.name)}</strong><small>${t("file.trail")}</small></button><small>${e(i18n.constant(file.size) || t("file.sourceDoc"))} · ${t("file.versions", { n: file.versions.length })} · ${consumers.length ? e(consumers.join(t("list.comma"))) : e(evidenceContextLabel(data, file))}</small></div><div class="w-file-actions">${fileActions(file, version)}<button type="button" class="d-action" data-workspace-action="file-version" data-file="${e(file.id)}">${t("file.update")}</button><button type="button" class="d-action" data-doc-action="provide" data-document="${e(file.documentId)}">${t("file.provide")}</button>${!compact && !submitted ? `<button type="button" class="d-action" data-delete-evidence="${e(file.id)}">${t("file.removeCase")}</button>` : ""}${extra}</div>${file.versions.length > 1 ? `<details><summary>${t("file.showVersions", { n: file.versions.length })}</summary>${file.versions.map((item, index) => `<div class="w-version"><span>v${index + 1} · ${e(item.name)}<small>${e(item.date ? dayLabel(item.date) : "")} ${e(item.note || "")}</small></span><div class="w-file-actions">${fileActions(file, item)}</div></div>`).join("")}</details>` : ""}${submitted && !compact ? `<small>${t("file.inUse")}</small>` : ""}</article>`;
   }
   renderEvidenceItem = (file, data) => renderFile(file, data);
   renderProjectFiles = function(data) {
-    return `<div class="project-surface w-files-surface"><div class="surface-heading"><div><h2>文件與連結</h2><p>新增的文件會存入文件庫，並連結至本案件。</p></div><div class="surface-actions"><button type="button" class="secondary-action" data-doc-action="choose">從文件庫加入</button><button type="button" class="secondary-action" data-action="open-link">新增連結</button><button type="button" class="primary-action" data-action="choose-files">加入文件</button></div></div><button type="button" class="evidence-drop w-drop-zone" data-action="choose-files"><strong>${matchMedia("(pointer: coarse)").matches ? "選擇檔案" : "拖入檔案或選擇檔案"}</strong><span>檔案留在本機瀏覽器，不會上傳到網路。</span></button><div class="evidence-list w-evidence-library">${data.files.map(file => renderFile(file, data)).join("") || emptyLine("還沒有文件。加入後會連結到這個案件，也存入文件庫。")}</div></div>`;
+    return `<div class="project-surface w-files-surface"><div class="surface-heading"><div><h2>${t("tab.files")}</h2><p>${t("file.intro")}</p></div><div class="surface-actions"><button type="button" class="secondary-action" data-doc-action="choose">${t("file.fromLibrary")}</button><button type="button" class="secondary-action" data-action="open-link">${t("rec.addLink")}</button><button type="button" class="primary-action" data-action="choose-files">${t("rec.addDoc")}</button></div></div><button type="button" class="evidence-drop w-drop-zone" data-action="choose-files"><strong>${t(matchMedia("(pointer: coarse)").matches ? "file.choose" : "file.drop")}</strong><span>${t("file.dropText")}</span></button><div class="evidence-list w-evidence-library">${data.files.map(file => renderFile(file, data)).join("") || emptyLine(t("file.noneYet"))}</div></div>`;
   };
+// i18n:end
 
   function bodyReferences(data, library = documentLibrary) {
     const ids = new Map();
@@ -336,32 +338,32 @@
     if (!incoming || typeof incoming !== "object" || Array.isArray(incoming)) throw i18n.error("error.noCases");
     const definitions = Array.isArray(parsed.projects) ? parsed.projects : Object.keys(incoming).map(id => {
       const known = getProject(id);
-      if (!known) throw new Error(`備份缺少案件 ${id} 的名稱定義`);
+      if (!known) throw i18n.error("say.backupNoName", { x: id });
       return { id, name: known.name, color: known.color, isSample: known.isSample !== false };
     });
     const projects = definitions.map(projectDefinition);
-    if (new Set(projects.map(project => project.id)).size !== projects.length) throw new Error("備份含有重複的案件識別碼");
-    if (Object.keys(incoming).some(id => !projects.some(project => project.id === id))) throw new Error("備份有案件資料但缺少相對應的案件定義");
+    if (new Set(projects.map(project => project.id)).size !== projects.length) throw i18n.error("say.backupSameCase");
+    if (Object.keys(incoming).some(id => !projects.some(project => project.id === id))) throw i18n.error("say.backupNoCase");
     const imported = {}, library = clone(parsed.documentLibrary || { documents: [] });
     documentModel.validate(library);
     for (const project of projects) {
       const candidate = incoming[project.id];
-      if (!candidate || !["tasks", "issues", "decisions", "files", "activity"].every(key => Array.isArray(candidate[key]))) throw new Error(`案件「${project.name}」的資料不完整`);
+      if (!candidate || !["tasks", "issues", "decisions", "files", "activity"].every(key => Array.isArray(candidate[key]))) throw i18n.error("say.backupCasePart", { name: project.name });
       imported[project.id] = migrateProjectData(project, clone(candidate), emptyWorkspaceData());
       documentModel.hydrate({ [project.id]: imported[project.id] }, library);
       deliveryModel.normalize(imported[project.id]);
       const data = imported[project.id];
-      if (new Set(data.tasks.map(task => task.id)).size !== data.tasks.length || new Set(data.files.map(item => item.id)).size !== data.files.length) throw new Error(`案件「${project.name}」有重複任務或文件識別碼`);
+      if (new Set(data.tasks.map(task => task.id)).size !== data.tasks.length || new Set(data.files.map(item => item.id)).size !== data.files.length) throw i18n.error("say.backupCaseDouble", { name: project.name });
     }
     const deletions = readDeletions(parsed.deletionLog);
     if (!projects.length && !library.documents.length && !deletions.length) throw i18n.error("error.nothingInside");
     const records = [], seen = new Set();
-    if (parsed.attachments != null && !Array.isArray(parsed.attachments)) throw new Error("備份的文件清單格式不正確");
+    if (parsed.attachments != null && !Array.isArray(parsed.attachments)) throw i18n.error("say.backupDocs");
     for (const entry of parsed.attachments || []) {
-      if (!entry || typeof entry.id !== "string" || seen.has(entry.id) || typeof entry.data !== "string" || !/^[a-f0-9]{64}$/i.test(entry.sha256 || "")) throw new Error("備份的文件識別碼不完整或重複");
+      if (!entry || typeof entry.id !== "string" || seen.has(entry.id) || typeof entry.data !== "string" || !/^[a-f0-9]{64}$/i.test(entry.sha256 || "")) throw i18n.error("say.backupDocIds");
       seen.add(entry.id);
       let bytes;
-      try { bytes = Uint8Array.from(atob(entry.data), char => char.charCodeAt(0)); } catch { throw new Error(`備份內的文件「${entry.name}」內容損壞`); }
+      try { bytes = Uint8Array.from(atob(entry.data), char => char.charCodeAt(0)); } catch { throw i18n.error("say.backupDocBroken", { name: entry.name }); }
       const blob = new Blob([bytes], { type: entry.type || "application/octet-stream" });
       if (blob.size !== entry.size || await hash(blob) !== entry.sha256) throw i18n.error("error.fileChanged", { name: entry.name });
       records.push({ id: entry.id, blob, name: entry.name, type: blob.type, size: blob.size, sha256: entry.sha256, createdAt: new Date().toISOString() });
@@ -437,7 +439,7 @@
       for (const [index, source] of incoming.projects.entries()) {
         const existing = getProject(source.id);
         const duplicate = mode === "copy" && Boolean(matches[index]);
-        const definition = projectDefinition({ ...source, name: duplicate ? `${source.name}（匯入副本）` : source.name, isSample: false });
+        const definition = projectDefinition({ ...source, name: duplicate ? `${source.name}（匯入副本）` : source.name, isSample: false }); // i18n-data
         const data = incoming.workspaceData[source.id];
         // Remember which backup case a fresh copy came from, so importing that backup again says "already here".
         if (mode === "copy" && matches.some(Boolean)) data.importedFrom = { projectId: originalIds[index], at: now2() };
@@ -445,7 +447,7 @@
         documentModel.hydrate({ [source.id]: data });
         (existing ? replaced : cameIn).push(definition.name);
         if (existing) Object.assign(existing, definition); else topologyProjects.push(definition);
-        workspaceData[definition.id] = data; activity(data, "由備份還原", prepared.fileName);
+        workspaceData[definition.id] = data; activity(data, said("stored.fromBackup"), prepared.fileName);
         importedIds.push(definition.id);
       }
       const newDeletions = clone(prepared.deletionLog || []).filter(item => !deletionLog.some(known => known.id === item.id));
@@ -527,7 +529,7 @@
       // On the record of that restore, as every 復原. One from before restores were written down gets its record now; who did it is not known.
       let entry = current.deletionLog.find(item => item.id === saved.restoreId);
       if (!entry) { const at = new Date(saved.at || Date.now()); current.deletionLog.push(entry = restoreRecord({ actor: "", via: "", at: at.toISOString(), date: localISODate(at) }, "還原當時沒有留下紀錄")); current.deletionLog.sort((a, b) => b.at.localeCompare(a.at)); }
-      entry.undone = { actor: appSettings.me(), at: new Date().toISOString(), via: "設定", detail: [named("拿掉案件：", wentOut), named("回到還原前的內容：", wentBack), files && `拿掉 ${files} 份文件`].filter(Boolean).join("；") || "沒有拿掉案件" };
+      entry.undone = { actor: appSettings.me(), at: new Date().toISOString(), via: "設定", detail: [named("拿掉案件：", wentOut), named("回到還原前的內容：", wentBack), files && `拿掉 ${files} 份文件`].filter(Boolean).join("；") || "沒有拿掉案件" }; // i18n-data
       install(current); persist(); localStorage.removeItem(undoKey);
       if (saved.held) localStorage.removeItem(deliveryModel.subtaskHoldKey), saved.held.length && localStorage.setItem(deliveryModel.subtaskHoldKey, JSON.stringify(saved.held)); // back from before the merge
     } catch (error) { rollback(before); refreshProjectDataSurface(); throw error; }
@@ -554,7 +556,7 @@
   let handler, busy = false, previousFocus;
   const button = (label, action, extra = "") => `<button type="button" class="d-action" data-workspace-action="${action}" ${extra}>${label}</button>`;
 // i18n:end
-  const field = (label, name, value = "", type = "text", required = false) => `<label>${label}${required && !/必填/.test(label) ? "（必填）" : ""}${type === "textarea" ? `<textarea name="${name}" rows="3" ${required ? "required" : ""}>${e(value)}</textarea>` : `<input name="${name}" type="${type}" value="${e(value)}" ${required ? "required" : ""}>`}</label>`;
+  const field = (label, name, value = "", type = "text", required = false) => `<label>${required && !/必填/.test(label) ? t("manage.required", { label }) : label}${type === "textarea" ? `<textarea name="${name}" rows="3" ${required ? "required" : ""}>${e(value)}</textarea>` : `<input name="${name}" type="${type}" value="${e(value)}" ${required ? "required" : ""}>`}</label>`;
   function display(title, intro, content, submit = "", onSubmit = null, { danger = false, wide = false } = {}) {
     previousFocus = document.activeElement; handler = onSubmit;
     dialog.classList.toggle("is-wide", wide);
@@ -576,25 +578,29 @@
     finally { busy = false; dialog.querySelectorAll("button").forEach(element => { element.disabled = false; }); }
   });
   const value = (values, key) => { const text = String(values.get(key) || "").trim(); return text.replace(/[\u200B-\u200D\u2060\uFEFF]/g, "").trim() ? text : ""; };
+// i18n:start
   function newProjectDialog() {
-    display("建立案件", "預設以案件名稱作為交付目標。",
-      field("案件名稱", "name", "", "text", true) + field("預計交付日（選填）", "due", "", "date") +
-      '<details class="d-work-options"><summary>自訂交付目標與完成標準</summary><div>' + field("交付目標", "goal") + field("完成標準", "criteria", "", "textarea") + '</div></details>', "建立案件", values => {
+    display(t("manage.create"), t("manage.createIntro"),
+      field(t("manage.name"), "name", "", "text", true) + field(t("manage.due"), "due", "", "date") +
+      `<details class="d-work-options"><summary>${t("manage.options")}</summary><div>` + field(t("case.goal"), "goal") + field(t("manage.criteria"), "criteria", "", "textarea") + "</div></details>", t("manage.create"), values => {
         const project = createProject({ name: value(values, "name"), goal: value(values, "goal") || value(values, "name"), criteria: value(values, "criteria"), due: value(values, "due") });
-        openProjectRoom(project.id, "overview"); showToast(`已建立案件「${project.name}」`);
+        openProjectRoom(project.id, "overview"); showToast(t("manage.created", { name: project.name }));
       });
   }
   const rawSize = length => length < 1024 ? t("raw.size", { n: length }) : t("raw.sizeK", { n: Math.round(length / 1024) });
   const sizeText = length => length < 1024 ? `${length} 字` : `約 ${Math.round(length / 1024).toLocaleString()} 千字`; // i18n-data: as it stands on the record of a deletion
+// i18n:start
   let managerTab = "active";
   function manager() {
     const archived = managerTab === "archived";
     const samplePage = location.protocol === "file:" && !location.pathname.includes("/dist/") ? "./dist/examples.html" : "./examples.html";
     const projects = topologyProjects.filter(project => (workspaceData[project.id].lifecycle === "archived") === archived);
-    display("管理案件", "",
-      `<div class="w-manager-tools">${button(ic("plus", "sm") + "建立案件", "new-project")}${window.exampleWorkspace ? '<a class="d-action" href="./index.html">回我的工作區</a>' : '<a class="d-action" href="'+samplePage+'" target="_blank" rel="noopener">開啟範例案件 ' + ic("out", "sm") + '</a>'}${button(`目前案件 ${getPortfolioProjects().length}`, "active", `aria-pressed="${!archived}"`)}${button(`已封存 ${topologyProjects.length - getPortfolioProjects().length}`, "archived", `aria-pressed="${archived}"`)}</div>${projects.length ? `<label>搜尋案件<input type="search" data-project-search placeholder="案件名稱或交付目標" autocomplete="off"></label>` : ""}<div class="w-project-list">${projects.map(project => `<div class="w-project-row" data-search="${e(`${project.name} ${workspaceData[project.id].goal.title || ""}`.toLowerCase())}"><button type="button" class="d-work-link" data-workspace-action="open-project" data-project="${e(project.id)}"><strong>${e(project.name)}</strong><small>${e(workspaceData[project.id].goal.title || project.name)} · ${e(getProjectSnapshot(project).state)}</small></button>${button(archived ? "還原" : "管理", archived ? "restore-project" : "manage-project", `data-project="${e(project.id)}"`)}${archived ? button("管理", "manage-project", `data-project="${e(project.id)}"`) : ""}</div>`).join("") || `<p class="d-help">${archived ? "沒有已封存的案件。" : "沒有進行中的案件。可以建立案件，或到「已封存」還原。"}</p>`}<p class="d-help" data-project-search-empty hidden>找不到符合的案件。換個較短的字試試。</p></div><p class="d-help w-elsewhere">備份、還原與刪除紀錄在 ${button("設定", "settings", 'data-set="data"')}</p>`, "", null, { wide: true });
+    display(t("head.manage"), "",
+      `<div class="w-manager-tools">${button(ic("plus", "sm") + t("manage.create"), "new-project")}${window.exampleWorkspace ? `<a class="d-action" href="./index.html">${t("manage.mine")}</a>` : `<a class="d-action" href="${samplePage}" target="_blank" rel="noopener">${t("case.openExample")} ${ic("out", "sm")}</a>`}${button(t("manage.current", { n: getPortfolioProjects().length }), "active", `aria-pressed="${!archived}"`)}${button(t("manage.archived", { n: topologyProjects.length - getPortfolioProjects().length }), "archived", `aria-pressed="${archived}"`)}</div>
+      ${projects.length ? `<label>${t("manage.search")}<input type="search" data-project-search placeholder="${t("manage.placeholder")}" autocomplete="off"></label>` : ""}
+      <div class="w-project-list">${projects.map(project => `<div class="w-project-row" data-search="${e(`${project.name} ${workspaceData[project.id].goal.title || ""}`.toLowerCase())}"><button type="button" class="d-work-link" data-workspace-action="open-project" data-project="${e(project.id)}"><strong>${e(project.name)}</strong><small>${e(workspaceData[project.id].goal.title || project.name)} · ${e(getProjectSnapshot(project).state)}</small></button>${button(t(archived ? "manage.restore" : "manage.manage"), archived ? "restore-project" : "manage-project", `data-project="${e(project.id)}"`)}${archived ? button(t("manage.manage"), "manage-project", `data-project="${e(project.id)}"`) : ""}</div>`).join("") || `<p class="d-help">${t(archived ? "manage.noneArchived" : "manage.noneActive")}</p>`}<p class="d-help" data-project-search-empty hidden>${t("manage.noMatch")}</p></div>
+      <p class="d-help w-elsewhere">${t("manage.elsewhere", { link: button(t("nav.settings"), "settings", 'data-set="data"') })}</p>`, "", null, { wide: true });
   }
-// i18n:start
   // The end of the top bar, opened: where the data is and, when something is wrong, the ways out.
   function storageDialog() {
     const [title, text, actions] = {
@@ -612,15 +618,17 @@
     rows.forEach(row => { row.hidden = !row.dataset.search.includes(term); });
     dialog.querySelector("[data-project-search-empty]").hidden = !term || rows.some(row => !row.hidden);
   });
+// i18n:start
   function manageProject(id) {
     const project = getProject(id), data = workspaceData[id]; if (!project || !data) return;
-    display(`管理「${e(project.name)}」`, "修改案件名稱，或調整封存狀態。",
-      field("案件名稱", "name", project.name, "text", true) + `<div class="w-lifecycle"><p class="d-help">${data.lifecycle === "archived" ? "此案件已封存，還原後會回到封存前的狀態。" : "封存後，案件會自日常清單移至封存區。"}</p>${button(data.lifecycle === "archived" ? "還原案件" : "封存案件", data.lifecycle === "archived" ? "restore-project" : "archive-project", `data-project="${e(id)}"`)}</div>${data.lifecycle === "archived" ? `<div class="w-lifecycle w-danger"><p class="d-help">不再需要這個案件時，可以永久刪除。刪除後無法復原，請先匯出備份。</p>${button("永久刪除…", "delete-project", `data-project="${e(id)}"`).replace('class="d-action"', 'class="d-action is-danger"')}</div>` : ""}`, "儲存名稱", values => {
+    const archived = data.lifecycle === "archived";
+    display(tx("manage.title", { name: project.name }), t("manage.intro"),
+      field(t("manage.name"), "name", project.name, "text", true) + `<div class="w-lifecycle"><p class="d-help">${t(archived ? "manage.archivedText" : "manage.archiveText")}</p>${button(t(archived ? "manage.restoreCase" : "manage.archiveCase"), archived ? "restore-project" : "archive-project", `data-project="${e(id)}"`)}</div>${archived ? `<div class="w-lifecycle w-danger"><p class="d-help">${t("manage.deleteText")}</p>${button(t("manage.delete"), "delete-project", `data-project="${e(id)}"`).replace('class="d-action"', 'class="d-action is-danger"')}</div>` : ""}`, t("manage.saveName"), values => {
         const previous = renameProject(id, value(values, "name"));
-        showToast("案件名稱已更新", { label: "復原改名", run: () => { renameProject(id, previous); showToast("已復原案件名稱"); } });
+        showToast(t("manage.renamed"), { label: t("manage.undoRename"), run: () => { renameProject(id, previous); showToast(t("manage.renamedBack")); } });
       });
+    needsChange(dialog.querySelector("form"));
   }
-// i18n:start
   importWorkspaceBackup = async function(file) {
     showToast(t("toast.checking"));
     try {
@@ -653,20 +661,19 @@
       if (action === "archive-project") {
         archiveProject(id); dialog.close(); uiState.focusProjectId = null;
         history.replaceState(...portfolioEntry()); showPortfolioSurface();
-        return showToast(`已封存「${getProject(id)?.name || "案件"}」，資料保留在「管理案件」`, { label: "復原", run: () => { restoreProject(id); refreshProjectDataSurface(); showToast("已還原案件，回到封存前的狀態"); } });
+        return showToast(t("manage.archivedSaid", { name: getProject(id)?.name || t("find.case") }), { label: t("common.undo"), run: () => { restoreProject(id); refreshProjectDataSurface(); showToast(t("manage.restoredSaid")); } });
       }
       if (action === "delete-project") {
-        const project = getProject(id), data = workspaceData[id]; if (!project || data?.lifecycle !== "archived") throw new Error("請先封存案件，封存後才能永久刪除");
-        const parts = [`${data.tasks.length} 項任務`, `${data.issues.length} 個問題`, `${data.files.length} 份文件連結`, `${data.appointments.length} 筆行程`];
-        return display("永久刪除案件", `將永久刪除「${e(project.name)}」：${parts.join("、")}，以及全部紀錄。刪除後無法復原。`,
-          `<p class="d-help">文件庫裡的文件本身會保留。建議先匯出一份完整備份。</p><div class="d-actions">${button("先匯出完整備份", "export-keep")}</div>` + field(`請輸入案件名稱「${e(project.name)}」以確認`, "confirm", "", "text", true), "永久刪除", values => {
+        const project = getProject(id), data = workspaceData[id]; if (!project || data?.lifecycle !== "archived") throw i18n.error("say.archiveFirst");
+        return display(t("manage.deleteTitle"), tx("manage.deleteIntro", { name: project.name, tasks: data.tasks.length, issues: data.issues.length, docs: data.files.length, events: data.appointments.length }),
+          `<p class="d-help">${t("manage.deleteKeeps")}</p><div class="d-actions">${button(t("manage.exportFirst"), "export-keep")}</div>` + field(tx("manage.typeName", { name: project.name }), "confirm", "", "text", true), t("manage.deleteNow"), values => {
             deleteProject(id, value(values, "confirm"));
             history.replaceState(...portfolioEntry()); showPortfolioSurface();
-            showToast(`已永久刪除「${project.name}」，文件庫裡的文件仍保留`);
+            showToast(t("manage.deleted", { name: project.name }));
           }, { danger: true });
       }
       if (action === "export-keep") return exportWorkspaceBackup();
-      if (action === "restore-project") { restoreProject(id); dialog.close(); openProjectRoom(id, "overview"); return showToast(`已還原「${getProject(id)?.name || "案件"}」，回到封存前的狀態`); }
+      if (action === "restore-project") { restoreProject(id); dialog.close(); openProjectRoom(id, "overview"); return showToast(t("manage.restoredNamed", { name: getProject(id)?.name || t("find.case") })); }
       if (action === "export") { dialog.close(); return exportWorkspaceBackup(); }
       if (action === "import") { dialog.close(); return backupInput.click(); }
 // i18n:start
@@ -700,14 +707,14 @@
       if (action === "link-task") return openLinkDialog("task", control.dataset.work);
       if (action === "file-version") {
         const file = workspaceData[id]?.files.find(item => item.id === control.dataset.file);
-        if (!file) throw new Error("這份文件已經不在這個案件，請重新開啟案件確認");
+        if (!file) throw i18n.error("say.docLeftCase");
         if (window.documentUI) return documentUI.update(documentModel.find(file.documentId));
-        return display("加入檔案新版本", `為「${e(file.name)}」加入新版本。原版本及已送出紀錄保持原樣。`, fileField({ label: "新版本檔案（必填）", name: "versionFile" }) + field("版本變更說明", "note", "", "textarea", true), "儲存新版本", async values => {
-          const note = value(values, "note"); if (!note) throw new Error("請留下版本變更說明");
+        return display(t("say.newFileVersion"), tx("say.newFileHelp", { name: file.name }), fileField({ label: t("say.newFileField"), name: "versionFile" }) + field(t("say.versionNote"), "note", "", "textarea", true), t("say.saveVersion"), async values => {
+          const note = value(values, "note"); if (!note) throw i18n.error("say.needWhatChanged");
           const selected = values.get("versionFile");
-          if (!(selected instanceof File) || !selected.name) throw new Error("請選擇新版本檔案");
+          if (!(selected instanceof File) || !selected.name) throw i18n.error("say.needNewFile");
           await storeFiles([selected], { projectId: id, fileId: file.id, kind: "project", note });
-          showToast("已儲存新版本，先前送出的版本仍然保留");
+          showToast(t("say.versionSaved"));
         });
       }
     } catch (error) { showToast(userMessage(error)); }
@@ -717,7 +724,7 @@
   // moving about stay; a line that tells something but would open a form stays as plain text; a status list becomes the status it shows.
   const readOnlyLine = document.createElement("div");
   readOnlyLine.className = "read-only-line"; readOnlyLine.hidden = true; readOnlyLine.setAttribute("role", "status");
-  readOnlyLine.innerHTML = `<p><strong>已封存</strong>，只能查看。任務、文件與紀錄都保留。</p>${button("還原案件", "restore-project")}`;
+  const frozenWords = () => { readOnlyLine.innerHTML = `<p>${t("manage.frozen")}</p>${button(t("manage.restoreCase"), "restore-project")}`; }; frozenWords(); addEventListener("languagechange-app", frozenWords);
   projectRoomHeader.after(readOnlyLine);
   const stillWorks = ["open", "expand", "work-up", "issues", "show-delivery", "restore-work", "list-visit"].map(name => `[data-delivery-action="${name}"]`)
     .concat(["open-file", "download-file", "manage-project"].map(name => `[data-workspace-action="${name}"]`),
@@ -725,7 +732,7 @@
   function readOnly(root, data) {
     for (const select of root.querySelectorAll("select[data-task-move]")) {
       const work = data.tasks.find(task => task.id === select.dataset.taskMove), shown = document.createElement("span");
-      shown.className = "d-status"; shown.dataset.status = work.status; shown.textContent = taskStatusLabel(work.status);
+      shown.className = "d-status v-tg is-calm"; shown.dataset.status = work.status; shown.textContent = statusWord(work.status);
       (select.closest(".d-state-control") || select).replaceWith(shown);
     }
     for (const control of root.querySelectorAll("button, .d-file-more")) {
@@ -740,7 +747,7 @@
     const data = workspaceData[uiState.projectId]; if (!data) return;
     projectRoom.classList.toggle("d-frozen", data.lifecycle === "archived");
     const heading = projectRoomHeader.querySelector(".project-heading-copy");
-    if (!projectRoom.classList.contains("reading-work")) heading?.insertAdjacentHTML("beforeend", `<div class="w-project-tools">${button("管理這個案件", "manage-project")}${uiState.projectTab === "overview" && !data.tasks.length && data.lifecycle === "active" ? '<button type="button" class="d-action" data-delivery-action="goal">設定目標</button>' : ""}</div>`);
+    if (!projectRoom.classList.contains("reading-work")) heading?.insertAdjacentHTML("beforeend", `<div class="w-project-tools">${button(t("case.manageThis"), "manage-project")}${uiState.projectTab === "overview" && !data.tasks.length && data.lifecycle === "active" ? '<button type="button" class="d-action" data-delivery-action="goal">' + t("case.setGoal") + '</button>' : ""}</div>`);
     const archived = data.lifecycle === "archived";
     readOnlyLine.hidden = !archived;
     const work = data.tasks.find(task => task.id === uiState.focusRecordId);
@@ -750,9 +757,9 @@
       if (section) {
         section.dataset.workSection = "files";
         const files = data.files.filter(file => file.workIds?.includes(work.id) || file.linkedType === "task" && file.linkedId === work.id);
-        section.innerHTML = `<div class="d-section-title"><h3>任務文件</h3><button type="button" class="d-action primary-action evidence-drop" title="選擇或拖入檔案" data-workspace-action="upload-task" data-work="${e(work.id)}" data-evidence-kind="task" data-evidence-id="${e(work.id)}">加入文件</button></div>
-          ${files.map(file => renderFile(file, data, true, `<button type="button" class="d-action" data-delivery-action="unlink" data-work="${e(work.id)}" data-item="${e(file.id)}">從任務移除</button>`)).join("")}`;
-        section.insertAdjacentHTML("beforeend",`<details class="d-file-more"><summary>從文件庫或連結加入</summary><div class="d-actions"><button type="button" class="d-action" data-doc-action="choose" data-work="${e(work.id)}">從文件庫加入</button><button type="button" class="d-action" data-workspace-action="link-task" data-work="${e(work.id)}">加入連結</button></div></details>`);
+        section.innerHTML = `<div class="d-section-title"><h3>${t("say.taskDocs")}</h3><button type="button" class="d-action primary-action evidence-drop" title="${t("say.dropHere")}" data-workspace-action="upload-task" data-work="${e(work.id)}" data-evidence-kind="task" data-evidence-id="${e(work.id)}">${t("rec.addDoc")}</button></div>
+          ${files.map(file => renderFile(file, data, true, `<button type="button" class="d-action" data-delivery-action="unlink" data-work="${e(work.id)}" data-item="${e(file.id)}">${t("say.takeOff")}</button>`)).join("")}`;
+        section.insertAdjacentHTML("beforeend",`<details class="d-file-more"><summary>${t("say.fromElsewhere")}</summary><div class="d-actions"><button type="button" class="d-action" data-doc-action="choose" data-work="${e(work.id)}">${t("file.fromLibrary")}</button><button type="button" class="d-action" data-workspace-action="link-task" data-work="${e(work.id)}">${t("say.addLink")}</button></div></details>`);
       }
       // Submission history opens its pinned version, not today's current version.
       projectRoomContent.querySelectorAll(".d-request").forEach(card => {
@@ -771,7 +778,7 @@
     const inScope = id => !uiState.focusProjectId || uiState.focusProjectId === id;
     const projects = getPortfolioProjects().filter(project => inScope(project.id));
     showSummary({ active: projects.filter(project => workspaceData[project.id].lifecycle === "active").length, issues: deliveryModel.openIssueCount(uiState.focusProjectId),
-      dates: getAttentionItems().filter(item => inScope(item.projectId) && ["逾期", "期限", "案件逾期", "案件期限", "重要日期", "行程"].includes(item.kind)).length });
+      dates: getAttentionItems().filter(item => inScope(item.projectId) && (["case", "event", "milestone"].includes(item.type) || item.type === "task" && !item.requestId && item.dated)).length });
   };
   const mapEmpty = document.createElement("div"); mapEmpty.className = "map-empty"; mapEmpty.hidden = true; mapView.append(mapEmpty);
   const previousTopology = renderTopology;
@@ -783,7 +790,7 @@
     const nothing = workspaceUnreadable || !getPortfolioProjects().length;
     mapView.classList.toggle("is-empty", nothing); appFrame.classList.toggle("no-cases", nothing);
     mapEmpty.hidden = !nothing;
-    mapEmpty.innerHTML = !nothing ? "" : workspaceUnreadable ? window.unreadableCard() : noCasesPage("還沒有案件", "建立後，這裡會畫出任務怎麼通往交付。");
+    mapEmpty.innerHTML = !nothing ? "" : workspaceUnreadable ? window.unreadableCard() : noCasesPage(t("case.none"), t("say.mapEmpty"));
     if (nothing) { topologyLayout = { width: 800, height: 380, projectY: new Map() }; mapStage.style.width = "800px"; mapStage.style.height = "380px"; mapStage.innerHTML = ""; }
   };
   const controls = document.createElement("div"); controls.className = "w-overview-actions";

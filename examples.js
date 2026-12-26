@@ -2,7 +2,7 @@
 (async function startExamples() {
   const store = "personal-assistant-examples-v1";
   // Bump when the examples change. Someone who opened the examples before keeps what they have, and is told a newer set exists.
-  const exampleVersion = "2026-12-24.1", versionKey = store + "-version";
+  const exampleVersion = "2026-12-26.1", versionKey = store + "-version";
   window.exampleWorkspace = true;
   try {
     if (!localStorage.getItem(store)) {
@@ -70,7 +70,7 @@
       const sendSigned={...work("寄出簽署頁給客戶"),status:"queue",parentId:setup.id,due:"",dueTime:"",detail:"",owner:"",criteria:""};company.tasks.push(sendSigned);
       // One task, several plain sub-tasks, and it is late: on home this is one row that unfolds.
       const basics=work("整理公司基本資料");company.tasks.push(basics);
-      for(const title of ["確認營業地址","核對負責人姓名","列出股東名單"]) company.tasks.push({...work(title),status:"queue",parentId:basics.id,due:"",dueTime:"",detail:"",owner:"",criteria:""});
+      const steps=["確認營業地址","核對負責人姓名","列出股東名單"].map(title=>({...work(title),status:"queue",parentId:basics.id,due:"",dueTime:"",detail:"",owner:"",criteria:""}));company.tasks.push(...steps);
       const seal=work("取得印鑑證明");company.tasks.push(seal);
       seal.requests.push({id:id(),assignment:true,title:"取得印鑑證明",person:"行政書士",returnTo:"我",direction:"inbound",state:"checking",due:"",expectedDate:"",rounds:[{id:id(),state:"checking",receivedDate:"",recordedAt:new Date().toISOString(),actor:"範例",person:"行政書士",artifacts:[await document(company,seal,"印鑑證明.txt","行政書士交回的印鑑證明示例")]}]});
       seal.status="review";
@@ -107,6 +107,10 @@
       call.due=relativeDay(-11);   // overdue 10+ days: the call to confirm the signer was never made
       admin.due=relativeDay(-4);   // overdue 3+ days
       basics.due=relativeDay(-6);   // overdue, with three plain sub-tasks still open
+      steps[0].due=relativeDay(3);steps[1].due=relativeDay(4); // on home they stay in the one row of their task (操作規則 14)
+      // Tasks of their own for 之後到期 and 其他任務: one with a day to come, one without a date and with nobody waiting.
+      site.tasks.push({...work("更新常見問題頁"),status:"queue",required:false,due:relativeDay(3)});
+      tax.tasks.push({...work("整理年度收據夾"),status:"queue",required:false});
       photo.due=relativeDay(1);    // waiting on the photographer, who promised tomorrow
       photo.requests[0].due=relativeDay(1);photo.requests[0].expectedDate=relativeDay(1);
       sendSigned.due=relativeDay(0); // due today

@@ -63,51 +63,56 @@ function unreadableRaw() {
 // Newest first: [{ key, at }].
 const keptRaws = () => Object.keys(localStorage).filter(key => key.startsWith(unreadablePrefix)).map(key => ({ key, at: Number(key.slice(unreadablePrefix.length)) || 0 })).sort((a, b) => b.at - a.at);
 function projectDefinition(source) {
-  if (!source || typeof source.id !== "string" || !/^[a-zA-Z0-9_-]+$/.test(source.id) || ["__proto__", "prototype", "constructor"].includes(source.id) || typeof source.name !== "string" || !source.name.trim()) throw new Error("專案定義不完整");
+  if (!source || typeof source.id !== "string" || !/^[a-zA-Z0-9_-]+$/.test(source.id) || ["__proto__", "prototype", "constructor"].includes(source.id) || typeof source.name !== "string" || !source.name.trim()) throw i18n.error("say.projectBad");
   const original = topologyProjects.find(project => project.id === source.id);
-  return { id: source.id, name: source.name.trim(), color: /^#[0-9a-f]{6}$/i.test(source.color || "") ? source.color : "#83e8d3", state: "進行中", tone: "success", pattern: "solid", y: 170, progress: 0, deadline: "尚未排定", nodes: original?.nodes || [], isSample: source.isSample === true };
+  return { id: source.id, name: source.name.trim(), color: /^#[0-9a-f]{6}$/i.test(source.color || "") ? source.color : "#83e8d3", state: "進行中", tone: "success", pattern: "solid", y: 170, progress: 0, deadline: "尚未排定", nodes: original?.nodes || [], isSample: source.isSample === true }; // i18n-data
 }
 function projectRegistry() { return topologyProjects.map(({ id, name, color, isSample }) => ({ id, name, color, isSample: isSample !== false })); }
 // 等〈對象〉: the one way to say that something is in someone else's hands (用語表). Nobody named: 等對方. Here, for the time line is drawn before delivery.js has run.
-const waitText = (...names) => "等" + ([...new Set(names.filter(Boolean))].join("、") || "對方");
-function emptyWorkspaceData() { return { lifecycle: "active", deadlineDate: "", deadlineTime: "", deadlineLabel: "交付目標", appointments: [], tasks: [], issues: [], decisions: [], files: [], activity: [], timeline: [] }; }
+const waitText = (...names) => "等" + ([...new Set(names.filter(Boolean))].join("、") || "對方"); // i18n-data
+// What the date of a case is called: our own two names are stored as what they are (GOAL_NAME, and nothing for 案件期限), only a name someone typed is stored as words.
+const GOAL_NAME = "@goal";
+const deadlineName = data => data?.deadlineLabel === GOAL_NAME ? t("case.goal") : data?.deadlineLabel || t("case.dueKind");
+// Before, the word itself was stored, in the language of that moment. In any of them it is ours.
+const deadlineCode = own => i18n.isAny(own, "case.goal") ? GOAL_NAME : i18n.isAny(own, "case.dueKind") ? "" : own;
+function emptyWorkspaceData() { return { lifecycle: "active", deadlineDate: "", deadlineTime: "", deadlineLabel: GOAL_NAME, appointments: [], tasks: [], issues: [], decisions: [], files: [], activity: [], timeline: [] }; }
 function getPortfolioProjects() { return topologyProjects.filter(project => workspaceData[project.id]?.lifecycle !== "archived"); }
 function validateWorkspaceStructure(data) {
-  if (!data || typeof data !== "object" || Array.isArray(data)) throw new Error("案件資料格式不正確");
-  const list = (value, label) => { if (value != null && !Array.isArray(value)) throw new Error(`${label}必須是清單`); return value || []; };
-  const objects = (value, label) => { const items = list(value, label); if (items.some(item => !item || typeof item !== "object" || Array.isArray(item))) throw new Error(`${label}含有無效項目`); return items; };
-  if (data.goal != null && (typeof data.goal !== "object" || Array.isArray(data.goal))) throw new Error("交付目標格式不正確");
+  if (!data || typeof data !== "object" || Array.isArray(data)) throw i18n.error("say.caseBad");
+  const list = (value, label) => { if (value != null && !Array.isArray(value)) throw i18n.error("say.mustBeList", { name: label }); return value || []; };
+  const objects = (value, label) => { const items = list(value, label); if (items.some(item => !item || typeof item !== "object" || Array.isArray(item))) throw i18n.error("say.badItems", { name: label }); return items; };
+  if (data.goal != null && (typeof data.goal !== "object" || Array.isArray(data.goal))) throw i18n.error("say.goalBad");
   for (const key of ["tasks", "issues", "decisions", "files", "activity", "timeline"]) objects(data[key], key);
-  const appointments = objects(data.appointments, "行程");
+  const appointments = objects(data.appointments, t("panel.event"));
   const appointmentIds = new Set();
   for (const item of appointments) {
     if (!item.id || typeof item.id !== "string" || appointmentIds.has(item.id) || typeof item.title !== "string" ||
-        !/^\d{4}-\d{2}-\d{2}$/.test(item.date) || !["scheduled","held","cancelled"].includes(item.status)) throw Error("行程資料不完整或識別碼重複");
+        !/^\d{4}-\d{2}-\d{2}$/.test(item.date) || !["scheduled","held","cancelled"].includes(item.status)) throw i18n.error("say.eventsBad");
     if (item.time && !/^([01]\d|2[0-3]):[0-5]\d$/.test(item.time) ||
-        ["place","note","time","taskId"].some(key => item[key] != null && typeof item[key] !== "string")) throw Error("行程時間或內容格式不正確");
+        ["place","note","time","taskId"].some(key => item[key] != null && typeof item[key] !== "string")) throw i18n.error("say.eventBad");
     appointmentIds.add(item.id);
   }
   for (const task of data.tasks || []) {
-    if (typeof task.id !== "string" || typeof task.title !== "string") throw new Error("任務缺少名稱或識別碼");
+    if (typeof task.id !== "string" || typeof task.title !== "string") throw i18n.error("say.taskBad");
     for (const key of ["checklist", "reviewRounds", "conditions", "history", "milestones"]) objects(task[key], key);
-    list(task.dependsOn, "任務關係"); list(task.legacyDependencies, "舊版任務關係");
-    for (const request of objects(task.requests, "資料要求")) {
-      if (typeof request.id !== "string" || !Array.isArray(request.rounds)) throw new Error("資料要求缺少往返紀錄清單");
+    list(task.dependsOn, t("say.taskLinks")); list(task.legacyDependencies, t("say.taskLinksOld"));
+    for (const request of objects(task.requests, t("say.requests"))) {
+      if (typeof request.id !== "string" || !Array.isArray(request.rounds)) throw i18n.error("say.requestBad");
       if (request.items != null) {
-        if (!Array.isArray(request.items) || !request.items.length || new Set(request.items.map(item=>item?.id)).size!==request.items.length) throw Error("清單缺少項目或有重複識別碼");
-        for (const item of objects(request.items,"清單項目")) {
-          if (typeof item.id!=="string" || typeof item.title!=="string" || !["missing","checking","revise","ready"].includes(item.state) || !Array.isArray(item.refs)) throw Error("清單項目格式不正確");
-          objects(item.refs,"清單版本"); objects(item.history,"項目紀錄");
+        if (!Array.isArray(request.items) || !request.items.length || new Set(request.items.map(item=>item?.id)).size!==request.items.length) throw i18n.error("say.listBad");
+        for (const item of objects(request.items,t("say.listItem"))) {
+          if (typeof item.id!=="string" || typeof item.title!=="string" || !["missing","checking","revise","ready"].includes(item.state) || !Array.isArray(item.refs)) throw i18n.error("say.listItemBad");
+          objects(item.refs,t("say.listVersions")); objects(item.history,t("say.itemHistory"));
         }
-        objects(request.unfiled,"待整理的文件");
+        objects(request.unfiled,t("say.unfiled"));
       }
-      for (const round of objects(request.rounds, "往返紀錄")) objects(round.artifacts, "送出資料");
+      for (const round of objects(request.rounds, t("say.rounds"))) objects(round.artifacts, t("say.sendDocs"));
     }
   }
   for (const file of data.files || []) {
-    if (typeof file.id !== "string" || !file.documentId && typeof file.name !== "string") throw new Error("文件缺少名稱或識別碼");
-    list(file.workIds, "文件關聯");
-    for (const version of objects(file.versions, "文件版本")) if (typeof version.id !== "string") throw new Error("附件版本缺少識別碼");
+    if (typeof file.id !== "string" || !file.documentId && typeof file.name !== "string") throw i18n.error("say.docBad");
+    list(file.workIds, t("say.docLinks"));
+    for (const version of objects(file.versions, t("say.docVersion"))) if (typeof version.id !== "string") throw i18n.error("say.versionNoId");
   }
 }
 const seedYear = 2026;
@@ -115,12 +120,12 @@ const seedYear = 2026;
 const taskOpen = task => task.status !== "done" && task.status !== "cancelled";
 // The cards the task board really shows: top-level tasks that are not cancelled (cancelled ones sit in a folded list).
 const boardTasks = data => data.tasks.filter(task => !task.parentId && task.status !== "cancelled");
-const taskStatusLabel = status => status === "cancelled" ? "已取消" : boardColumns.find(column => column.id === status)?.label || status;
+const taskStatusLabel = status => status === "cancelled" ? t("status.cancelled") : boardColumns.find(column => column.id === status)?.label || status;
 const boardColumns = [
-  { id: "queue", label: "未開始", color: "var(--text-3)" },
-  { id: "doing", label: "進行中", color: "var(--text-2)" },
-  { id: "review", label: "待核對", color: "var(--attention)" },
-  { id: "done", label: "已完成", color: "var(--done)" }
+  { id: "queue", get label() { return t("status.queue"); }, color: "var(--text-3)" },
+  { id: "doing", get label() { return t("status.doing"); }, color: "var(--text-2)" },
+  { id: "review", get label() { return t("status.review"); }, color: "var(--attention)" },
+  { id: "done", get label() { return t("status.done"); }, color: "var(--done)" }
 ];
 
 function createWorkspaceSeed() {
@@ -232,17 +237,17 @@ function loadWorkspaceData() {
     const payload = currentPayload || legacyPayload;
     const saved = payload?.workspaceData || payload;
     if (payload?.documentLibrary) {
-      if (!Array.isArray(payload.documentLibrary.documents)) throw new Error("文件庫格式不正確");
+      if (!Array.isArray(payload.documentLibrary.documents)) throw i18n.error("say.libraryBad");
       documentLibrary.documents = payload.documentLibrary.documents;
     }
     deletionLog.push(...readDeletions(payload?.deletionLog));
-    if (payload != null && (!saved || typeof saved !== "object" || Array.isArray(saved))) throw Error("工作區資料格式不正確");
+    if (payload != null && (!saved || typeof saved !== "object" || Array.isArray(saved))) throw i18n.error("say.spaceBad");
     if (!saved) {
       topologyProjects.length = 0;
       return {};
     }
     if (Array.isArray(payload.projects)) {
-      if (payload.projects.some(project => !Object.hasOwn(saved, project.id))) throw Error("工作區缺少登記案件的資料");
+      if (payload.projects.some(project => !Object.hasOwn(saved, project.id))) throw i18n.error("say.spaceGap");
       const definitions = payload.projects.map(projectDefinition);
       for (const definition of definitions) {
         const existing = topologyProjects.find(project => project.id === definition.id);
@@ -520,65 +525,66 @@ let evidenceTarget = { kind: "project", id: null };
 let linkTarget = { kind: "project", id: null };
 let linkFlow = { evidenceId: null };
 
-const capturePresets = {
+const capturePresets = () => ({
   task: {
-    kicker: "任務",
-    title: "新增任務",
-    intro: "期限與優先順序可稍後設定。",
-    titleLabel: "任務名稱",
-    titlePlaceholder: "例如：整理客戶檢視版本",
-    detailLabel: "完成標準或備註",
-    detailPlaceholder: "例如：客戶已核對並確認定稿",
+    kicker: t("rec.task"),
+    title: t("add.task"),
+    intro: t("say.dueAndPriorityLater"),
+    titleLabel: t("say.taskName"),
+    titlePlaceholder: t("say.egTask"),
+    detailLabel: t("say.standardOrNote"),
+    detailPlaceholder: t("say.egStandard"),
     detailHelp: "",
-    submit: "新增任務"
+    submit: t("add.task")
   },
   issue: {
-    kicker: "問題",
-    title: "記錄問題",
+    kicker: t("nav.issues"),
+    title: t("add.issue"),
     intro: "",
-    titleLabel: "問題名稱",
-    titlePlaceholder: "例如：商品攝影仍缺 4 張",
-    detailLabel: "問題說明",
-    detailPlaceholder: "描述影響、阻礙或已知原因",
+    titleLabel: t("say.issueName"),
+    titlePlaceholder: t("say.egIssue"),
+    detailLabel: t("say.issueText"),
+    detailPlaceholder: t("say.issueTextHint"),
     detailHelp: "",
-    followupLabel: "目前處理方式或下一步（選填）",
-    followupPlaceholder: "例如：先用灰階佔位，10/27 前仍未收到就縮小檢視範圍",
+    followupLabel: t("say.issueNext"),
+    followupPlaceholder: t("say.egIssueNext"),
     followupHelp: "",
-    submit: "記錄問題"
+    submit: t("add.issue")
   },
   decision: {
-    kicker: "決策",
-    title: "記錄決策",
-    intro: "請選擇這項決策所對應的問題。",
-    titleLabel: "決策內容",
-    titlePlaceholder: "例如：首頁保留案例入口",
-    detailLabel: "決策理由",
-    detailPlaceholder: "記錄考量、被捨棄的方案或判斷依據",
+    kicker: t("rec.decision"),
+    title: t("rec.addDecision"),
+    intro: t("say.decisionHelp"),
+    titleLabel: t("say.decisionText"),
+    titlePlaceholder: t("say.egDecision"),
+    detailLabel: t("say.decisionWhy"),
+    detailPlaceholder: t("say.decisionWhyHint"),
     detailHelp: "",
-    followupLabel: "影響與下一步（選填）",
-    followupPlaceholder: "哪些任務或交付需要跟著調整？",
+    followupLabel: t("say.decisionNext"),
+    followupPlaceholder: t("say.decisionNextHint"),
     followupHelp: "",
-    submit: "記錄決策"
+    submit: t("rec.addDecision")
   },
   note: {
-    kicker: "任務進度",
-    title: "新增紀錄",
+    kicker: t("say.progress"),
+    title: t("add.note"),
     intro: "",
-    titleLabel: "進度摘要",
-    titlePlaceholder: "例如：完成首頁手機版檢查",
-    detailLabel: "辦理情形",
-    detailPlaceholder: "例如：已核對手機版首頁，兩處文案待修正",
+    titleLabel: t("say.progressTitle"),
+    titlePlaceholder: t("say.egProgress"),
+    detailLabel: t("say.progressText"),
+    detailPlaceholder: t("say.egProgressText"),
     detailHelp: "",
-    followupLabel: "下一步（選填）",
-    followupPlaceholder: "例如：將修訂稿交給客戶確認",
+    followupLabel: t("say.nextOptional"),
+    followupPlaceholder: t("say.egNext"),
     followupHelp: "",
-    submit: "新增紀錄"
+    submit: t("add.note")
   }
-};
+});
 
 // ---- 頂列「今日 N」「問題 N」 (every screen, same place). The numbers are deliveryModel.todayCount / openIssueCount and nothing else;
 // the panels list exactly those rows. With one case picked, both count that case only and say so on the button.
-const TODAY_PANEL = "今日要處理", ISSUES_PANEL = "待解決問題";
+const TODAY_PANEL = "today", ISSUES_PANEL = "issues"; // which of the two is open; what it is called is its aria-label
+const openPanel = () => inspector.classList.contains("is-open") ? inspector.dataset.panel || "" : "";
 const openPanelName = () => inspector.classList.contains("is-open") ? inspector.getAttribute("aria-label") : "";
 let shownPanelHTML = "";
 // i18n:start
@@ -601,16 +607,16 @@ function syncTopCounts() {
     issues: count(issues, 0, t("count.issuesSaid", { n: issues }))
   });
   // An open panel never shows other rows than the number on its button.
-  const panel = openPanelName(), html = panel === TODAY_PANEL ? todayPanelHTML() : panel === ISSUES_PANEL ? issuesPanelHTML() : "";
+  const panel = openPanel(), html = panel === TODAY_PANEL ? todayPanelHTML() : panel === ISSUES_PANEL ? issuesPanelHTML() : "";
   if (html && html !== shownPanelHTML) {
     const held = inspectorContent.contains(document.activeElement);
-    inspectorContent.innerHTML = shownPanelHTML = html;
+    inspectorContent.innerHTML = shownPanelHTML = html; inspector.setAttribute("aria-label", t("panel." + panel));
     if (held) inspector.querySelector(".inspector-close").focus();
   }
 }
 // i18n:end
 function syncTopPanels() {
-  const panel = openPanelName();
+  const panel = openPanel();
   todayCountButton()?.setAttribute("aria-expanded", String(panel === TODAY_PANEL));
   issueCountButton()?.setAttribute("aria-expanded", String(panel === ISSUES_PANEL));
   listView.querySelector(".d-now-figure")?.setAttribute("aria-expanded", String(panel === TODAY_PANEL));
@@ -640,7 +646,11 @@ function setCaseFilter(projectId) {
 }
 caseFilterSelect.addEventListener("change", () => setCaseFilter(caseFilterSelect.value));
 const nameWindow = () => { document.title = window.exampleWorkspace ? t("app.sampleTitle", { name: t("app.name") }) : t("app.name"); }; nameWindow();
-addEventListener("languagechange-app", () => { nameWindow(); syncCaseFilter(); syncTopCounts(); updatePortfolioSummary(); if (uiState.surface === "portfolio") document.querySelector("#workspace-title").textContent = t("nav." + (portfolioViews.includes(uiState.view) ? uiState.view : "map")); });
+addEventListener("languagechange-app", () => { // every page draws itself again, where it is; a message is already said, in the other language: it goes
+  clearTimeout(toastTimer); toast.classList.remove("is-visible"); if (!openPanel()) { inspectorContent.innerHTML = ""; inspector.removeAttribute("aria-label"); }
+  nameWindow(); syncCaseFilter(); if (uiState.surface === "portfolio") document.querySelector("#workspace-title").textContent = t("nav." + (portfolioViews.includes(uiState.view) ? uiState.view : "map"));
+  refreshProjectDataSurface(); syncTopCounts(); updatePortfolioSummary(); if (commandDialog.open) renderCommandResults(commandInput.value);
+});
 
 
 // i18n:end
@@ -676,21 +686,27 @@ function normalizeDateValue(value = "", fallbackYear = new Date().getFullYear())
 // Stored history text and form fields keep the full YYYY-MM-DD: a relative word would go stale there.
 function calendarDate(value, time = "") {
   const parsed = parseDueValue(value, time);
-  if (!parsed) return String(value || "未排定");
-  const [year, month, day] = parsed.normalized.split("-");
-  const text = `${Number(year) === new Date().getFullYear() ? "" : `${year}/`}${month}/${day}`;
+  if (!parsed) return String(value || t("date.none"));
+  const text = i18n.calendar(parsed.normalized);
   return parsed.hasTime ? `${text} ${String(time).slice(0, 5)}` : text;
 }
+// What is written into a record keeps one form, whatever the language of the page is.
+const recordDate = (value, time = "") => {
+  const parsed = parseDueValue(value, time); if (!parsed) return "未排定"; // i18n-data
+  const [year, month, day] = parsed.normalized.split("-");
+  return `${Number(year) === new Date().getFullYear() ? "" : `${year}/`}${month}/${day}${parsed.hasTime ? ` ${String(time).slice(0, 5)}` : ""}`;
+};
 function daysFromToday(parsed) {
   const now = new Date();
   return Math.round((parsed.daySerial - Date.UTC(now.getFullYear(), now.getMonth(), now.getDate())) / 86400000);
 }
-function dayLabel(value, time = "") {
+// `alone`: the date is a label of its own (Today); otherwise it stands inside a line (due today). Only English tells the two apart.
+function dayLabel(value, time = "", alone = false) {
   const parsed = parseDueValue(value, time);
   if (!parsed) return calendarDate(value);
   const days = daysFromToday(parsed);
-  const near = { "-1": "昨天", 0: "今天", 1: "明天", 2: "後天" }[days] || (days > 2 && days <= 7 ? `${days} 天後` : "");
-  if (!near) return calendarDate(value, time);
+  if (days < -1 || days > 7) return calendarDate(value, time);
+  const near = i18n.day(parsed.normalized, !alone);
   return parsed.hasTime ? `${near} ${String(time).slice(0, 5)}` : near;
 }
 const displayDateValue = (value = "") => dayLabel(normalizeDateValue(value, seedYear) || value);
@@ -721,25 +737,25 @@ function parseDueValue(dateValue, timeValue = "") {
 
 function getDueMeta(dateValue, timeValue = "", completed = false) {
   const parsed = parseDueValue(dateValue, timeValue);
-  if (!parsed) return { state: "unscheduled", days: null, dueAt: Infinity, short: "未排定", display: "未排定", both: "未排定" };
+  if (!parsed) return { state: "unscheduled", days: null, dueAt: Infinity, short: t("date.none"), display: t("date.none"), both: t("date.none") };
   const days = daysFromToday(parsed), dueAt = parsed.date.getTime();
   const calendar = calendarDate(dateValue, timeValue);
   // short: the rule's one label. both: the calendar date and that label, said once when they are the same words.
   const meta = (state, short) => ({ state, days, dueAt, short, display: calendar, both: short === calendar ? short : `${calendar} · ${short}` });
-  if (completed) return meta("done", "已完成");
-  if (dueAt < Date.now()) return meta("overdue", days === 0 ? "已超時" : `逾期 ${Math.abs(days)} 天`);
-  return meta(days === 0 ? "today" : days <= 7 ? "soon" : "scheduled", dayLabel(dateValue, timeValue));
+  if (completed) return meta("done", t("state.finished"));
+  if (dueAt < Date.now()) return meta("overdue", days === 0 ? t("state.overtime") : i18n.overdue(days));
+  return meta(days === 0 ? "today" : days <= 7 ? "soon" : "scheduled", dayLabel(dateValue, timeValue, true));
 }
 
 function getProjectDeadline(project) {
   const data = workspaceData[project.id];
   const meta = getDueMeta(data?.deadlineDate, data?.deadlineTime);
-  const label = data?.deadlineLabel || "案件期限";
+  const label = deadlineName(data);
   if (data?.lifecycle === "completed" || data?.lifecycle === "archived" && data.archivedFrom === "completed") {
-    return { ...meta, state: "done", short: "已交付", label, ...(text => ({ display: text, detail: text }))(data.goal?.acceptedAt ? `實際交付 ${dayLabel(data.goal.acceptedAt.slice(0, 10))}` : `原訂 ${meta.display}`) };
+    return { ...meta, state: "done", short: t("state.delivered"), label, ...(text => ({ display: text, detail: text }))(data.goal?.acceptedAt ? t("case.reallyDelivered", { day: dayLabel(data.goal.acceptedAt.slice(0, 10)) }) : t("case.wasDue", { day: meta.display })) };
   }
   // display stands alone (rule label + what the date is); detail sits next to `short` and only adds what that does not say.
-  return { ...meta, label, display: meta.state === "unscheduled" ? "未排定" : `${meta.short} · ${label}`,
+  return { ...meta, label, display: meta.state === "unscheduled" ? t("date.none") : `${meta.short} · ${label}`,
     detail: meta.state === "unscheduled" ? label : meta.short === meta.display ? label : `${meta.display} · ${label}` };
 }
 
@@ -956,7 +972,7 @@ function getProjectNodes(project, includeFullTimeline = false) {
   const deadlineNode = [...projectNodes].reverse().find(node => node.type === "milestone" && !node.topologyBranch);
   if (deadlineNode) {
     deadlineNode.date = topologyDateLabel(data?.deadlineDate);
-    deadlineNode.label = data?.deadlineLabel || deadlineNode.label;
+    deadlineNode.label = data?.deadlineLabel ? deadlineName(data) : deadlineNode.label;
   } else if (data?.deadlineDate) {
     const lastMainNode = projectNodes.filter(node => node.semanticMain).sort((a, b) => a.x - b.x).at(-1);
     projectNodes.push({
@@ -966,7 +982,7 @@ function getProjectNodes(project, includeFullTimeline = false) {
       semanticMain: true,
       topologyBranch: false,
       date: topologyDateLabel(data.deadlineDate),
-      label: data.deadlineLabel || "案件期限",
+      label: deadlineName(data),
       summary: "由案件期限設定建立的里程碑。",
       action: "請在案件期限前完成必要任務。",
       decision: "期限可在案件工作區調整。",
@@ -1092,38 +1108,39 @@ function getProjectSnapshot(project) {
   const hasNearTask = taskDeadlines.some(item => ["today", "soon"].includes(item.state));
   const blockedTasks = activeTasks.filter(task => getTaskBlockers(data, task).length);
   const isComplete = lifecycle === "completed" || lifecycle === "active" && progress === 100 && openIssues.length === 0;
-  let state = "進行中";
-  let tone = project.tone;
-  if (lifecycle === "paused") { state = "暫停"; tone = "muted"; }
-  else if (lifecycle === "archived") { state = "已封存"; tone = "muted"; }
-  else if (isComplete) { state = "已完成"; tone = "success"; }
-  else if (deadline.state === "overdue") { state = "案件逾期"; tone = "danger"; }
-  else if (hasOverdueTask) { state = "有逾期任務"; tone = "danger"; }
-  else if (blockedTasks.length) { state = "有任務待前置事項完成"; tone = "warning"; }
-  else if (openIssues.length) { state = "有待解決問題"; tone = "warning"; }
-  else if (["today", "soon"].includes(deadline.state)) { state = "期限接近"; tone = "warning"; }
-  else if (hasNearTask) { state = "任務期限接近"; tone = "warning"; } // no delivery date is near, only a task
-  else if (!activeTasks.length) state = project.state;
-  const lifecycleLabel = lifecycle === "paused" ? "暫停" : lifecycle === "completed" ? "完成" : lifecycle === "archived" ? "封存" : "進行中";
-  return { completed, active: activeTasks, blockedTasks, openIssues, progress, currentTask, state, tone, deadline, hasOverdueTask, hasNearTask, lifecycle, lifecycleLabel };
+  let state = "doing", tone = project.tone; // a name for the program; what is read is t("snap." + state)
+  if (lifecycle === "paused") { state = "paused"; tone = "muted"; }
+  else if (lifecycle === "archived") { state = "archived"; tone = "muted"; }
+  else if (isComplete) { state = "done"; tone = "success"; }
+  else if (deadline.state === "overdue") { state = "late"; tone = "danger"; }
+  else if (hasOverdueTask) { state = "lateTask"; tone = "danger"; }
+  else if (blockedTasks.length) { state = "blocked"; tone = "warning"; }
+  else if (openIssues.length) { state = "issues"; tone = "warning"; }
+  else if (["today", "soon"].includes(deadline.state)) { state = "near"; tone = "warning"; }
+  else if (hasNearTask) { state = "nearTask"; tone = "warning"; } // no delivery date is near, only a task
+  else if (!activeTasks.length && project.state !== "進行中") state = ""; // i18n-data: the few built-in cases have words of their own
+  const lifecycleLabel = lifecycle === "paused" ? t("case.paused") : lifecycle === "completed" ? t("case.stateDone") : lifecycle === "archived" ? t("case.archived") : t("status.doing");
+  return { completed, active: activeTasks, blockedTasks, openIssues, progress, currentTask, stateId: state, state: state ? t("snap." + state) : project.state, tone, deadline, hasOverdueTask, hasNearTask, lifecycle, lifecycleLabel };
 }
 
 // ---- 空白. A whole page with nothing on it: what is so, what it means, what to do. A section: one line, the button in it.
+// i18n:start
 const emptyPage = (title, text, actions = "") => `<section class="empty-page"><h2>${title}</h2><p>${text}</p>${actions ? `<div class="d-actions">${actions}</div>` : ""}</section>`;
 const emptyLine = (text, action = "") => `<p class="empty">${text}${action}</p>`;
-const newCaseButton = '<button type="button" class="primary-action" data-workspace-action="new-project">建立案件</button>';
-const archivedCasesButton = '<button type="button" class="d-action" data-workspace-action="archived">開啟已封存案件</button>';
-const exampleLink = () => window.exampleWorkspace ? "" : `<a class="d-action" href="${location.protocol === "file:" && !location.pathname.includes("/dist/") ? "./dist/examples.html" : "./examples.html"}" target="_blank" rel="noopener">開啟範例案件 ${ic("out", "sm")}</a>`;
+const newCaseButton = () => `<button type="button" class="primary-action" data-workspace-action="new-project">${t("case.create")}</button>`;
+const archivedCasesButton = () => `<button type="button" class="d-action" data-workspace-action="archived">${t("case.openArchived")}</button>`;
+const exampleLink = () => window.exampleWorkspace ? "" : `<a class="d-action" href="${location.protocol === "file:" && !location.pathname.includes("/dist/") ? "./dist/examples.html" : "./examples.html"}" target="_blank" rel="noopener">${t("case.openExample")} ${ic("out", "sm")}</a>`;
 // 案件、拓樸圖、時間軸 without a single live case: the same page, only what it is for differs.
 function noCasesPage(title, text) {
   const archived = topologyProjects.length;
-  const kept = keptRaws().length > 0, rawButton = kept ? '<button type="button" class="d-action" data-workspace-action="download-raw">下載原始資料</button>' : "";
-  if (archived) return emptyPage("沒有進行中的案件", `已封存 ${archived} 個，資料都還在。${kept ? "先前讀不出來的原始資料也還在這台裝置。" : ""}`, newCaseButton + archivedCasesButton + rawButton);
+  const kept = keptRaws().length > 0, rawButton = kept ? `<button type="button" class="d-action" data-workspace-action="download-raw">${t("form.rawDownload")}</button>` : "";
+  if (archived) return emptyPage(t("case.noneActive"), t("case.archivedKept", { n: archived }) + (kept ? " " + t("case.rawKept") : ""), newCaseButton() + archivedCasesButton() + rawButton);
   // Never an empty workspace without a word when there was data that could not be read.
-  if (kept) return emptyPage("目前沒有案件，原始資料還在", "先前讀不出來的原始資料另存在這台裝置，沒有刪除。可以下載保存，或匯入備份把案件還原回來。", '<button type="button" class="primary-action" data-workspace-action="import">匯入備份還原</button>' + rawButton + newCaseButton.replace("primary-action", "d-action"));
-  return emptyPage(title, text, newCaseButton + exampleLink());
+  if (kept) return emptyPage(t("case.rawTitle"), t("case.rawText"), `<button type="button" class="primary-action" data-workspace-action="import">${t("case.importBack")}</button>` + rawButton + newCaseButton().replace("primary-action", "d-action"));
+  return emptyPage(title, text, newCaseButton() + exampleLink());
 }
 
+// i18n:end
 function getNode(nodeId) {
   for (const project of topologyProjects) {
     const node = getProjectNodes(project).find(item => item.id === nodeId)
@@ -1136,29 +1153,23 @@ function getNode(nodeId) {
 // ---- What went wrong, in the person's words: 發生什麼＋影響＋下一步. Every catch that shows something goes through here.
 // Reasons this app throws are written for the person and are kept; browser errors and data-format details go to the
 // console only, because their wording means nothing to the person and says nothing about what to do.
-const technicalReason = /識別碼|格式不正確|無效項目|必須是清單|資料不完整|清單缺少|損壞/;
+const technicalReason = /識別碼|格式不正確|無效項目|必須是清單|資料不完整|清單缺少|損壞/; // i18n-data: judged by the Chinese of what we say (i18n.error keeps its key)
+const saidInChinese = error => error?.said ? i18n.tables["zh-Hant"][error.said] : String(error?.message || "");
 function plainReason(error) {
-  const text = String(error?.message || "").replace(/[。\s]+$/, "");
-  if (error?.said) return text; // ours, in the language on the screen (i18n.error)
-  if (error instanceof DOMException || !/[\u4e00-\u9fff]/.test(text)) { console.warn(error); return ""; }
-  if (technicalReason.test(text)) { console.warn(error); return "資料內容不完整或已損壞"; }
-  return text;
+  const text = String(error?.message || "").replace(/[。.\s]+$/, "");
+  if (error instanceof DOMException || !error?.said && !/[\u4e00-\u9fff]/.test(text)) { console.warn(error); return ""; }
+  if (technicalReason.test(saidInChinese(error))) { console.warn(error); return t("error.damaged"); }
+  return text; // ours, in the language on the screen
 }
-function userMessage(error, { what = "這次操作沒有完成", impact = "現有資料沒有變動", next = "請重新整理頁面後再試一次" } = {}) {
-  const reason = plainReason(error);
-  // A reason that already says what happened to the data, or what to do, is not told a second time.
-  const saysImpact = /沒有(變動|變更|儲存|加入|還原|刪除|移除|產生)|尚未(加入|還原|儲存)|原始資料|會保留/.test(reason);
-  const head = saysImpact ? `${what}：${reason}` : [`${what}，${impact}`, reason].filter(Boolean).join("。");
-  return `${head}。${/請|可改用|可用/.test(reason) ? "" : `${next}。`}`;
-}
-// The same three parts for what is said in every language: `what` and `next` are keys of lang/*.js. What a reason already says is judged by its Chinese.
-function saidMessage(error, whatKey, nextKey = "error.next") {
-  const what = t(whatKey), damaged = !error?.said && plainReason(error) && technicalReason.test(error.message);
-  const reason = damaged ? t("error.damaged") : plainReason(error), own = error?.said ? i18n.tables["zh-Hant"][error.said] : reason;
-  const head = /沒有(變動|變更|儲存|加入|還原|刪除|移除|產生)|尚未(加入|還原|儲存)|原始資料|會保留/.test(own) ? t("error.because", { what, reason }) : t("error.unchanged", { what }) + (reason ? " " + t("error.reason", { reason }) : ""); // i18n-data
-  const said = head + (/請|可改用|可用/.test(own) ? "" : " " + t(nextKey)); // i18n-data
+// What went wrong, what it did to the data, what to do. A reason that already says one of the last two is not followed by it again.
+function userMessage(error, { what = t("say.notDone"), impact = t("say.noChange"), next = t("say.reload") } = {}) {
+  const reason = plainReason(error), own = reason && saidInChinese(error);
+  const head = /沒有(變動|變更|儲存|加入|還原|刪除|移除|產生)|尚未(加入|還原|儲存)|原始資料|會保留/.test(own) ? t("error.because", { what, reason }) : [t("say.andImpact", { what, impact }), reason && t("error.reason", { reason })].filter(Boolean).join(" "); // i18n-data
+  const said = head + (/請|可改用|可用/.test(own) ? "" : " " + t("say.then", { next })); // i18n-data
   return i18n.lang === "en" ? said : said.replace(/([。]) /g, "$1");
 }
+// The same with keys of lang/*.js.
+const saidMessage = (error, whatKey, nextKey = "") => userMessage(error, { what: t(whatKey), ...(nextKey && { next: t(nextKey) }) });
 // Inside an open form the reason sits next to the fields, so what to fix is enough; anything unexpected gets the full three parts.
 // i18n:start
 const formSaveMessages = {
@@ -1169,8 +1180,8 @@ const formSaveMessages = {
 // i18n:end
 function formMessage(error) {
   if (workspaceSaveError && error?.message === workspaceSaveError) return t(formSaveMessages[workspaceSaveCause]);
-  return plainReason(error) && !technicalReason.test(error.message) ? error.message
-    : userMessage(error, { what: "沒有儲存成功", impact: "你填的內容還在這個視窗，現有資料沒有變動", next: "請再按一次；仍不成功時，先複製填寫內容，再重新整理頁面" });
+  return plainReason(error) && !technicalReason.test(saidInChinese(error)) ? error.message
+    : userMessage(error, { what: t("say.notSaved"), impact: t("say.stillInWindow"), next: t("say.pressAgain") });
 }
 
 // The one way a form reports a problem: beside its fields, in view, and not a second time in a toast.
@@ -1184,16 +1195,16 @@ function showFormError(form, error) {
 function savedMessage(message, projectId) {
   const project = getProject(projectId);
   if (!project || uiState.surface === "project" && uiState.projectId === projectId) return message;
-  return `${message.replace(/。$/, "")}，記在「${project.name}」。`;
+  return t("say.savedIn", { message: message.replace(/[。.]$/, ""), name: project.name });
 }
-const caseGoneMessage = "沒有儲存：這個案件已經不在了。你填的內容還在這裡。請先複製，再到「管理案件」確認。";
+const caseGone = "say.caseGone";
 
 // Dialogs live in the browser's top layer, above any z-index, and make everything outside them unusable. So the toast is a
 // popover (top layer too) that sits inside whichever dialog is in front: seen, and its 復原 can be pressed.
 const openDialogs = [];
 const topDialog = () => openDialogs.findLast(dialog => dialog.matches(":modal") && dialog.isConnected);
 // What can be pressed in front of the toast: in the dialog, or on the page.
-const pressable = "button, a[href], input:not([type=hidden]), select, textarea, summary, label.d-done-file, [tabindex='0'], .is-new"; // .is-new: the row that was just added
+const pressable = "button, a[href], input:not([type=hidden]), select, textarea, summary, label.d-done-file, .d-home-action, [tabindex='0'], .is-new"; // .is-new: the row that was just added
 function placeToast(moving = false) {
   if (!toast.classList.contains("is-visible")) return;
   const home = topDialog() || document.body;
@@ -1209,7 +1220,7 @@ function placeToast(moving = false) {
     // Only the part that shows: rows go on under the edge of what they scroll in.
     let { left, right, top, bottom } = el.getBoundingClientRect();
     for (let up = el.parentElement; up && up !== document.body; up = up.parentElement) if (getComputedStyle(up).overflowY !== "visible") { const box = up.getBoundingClientRect(); left = Math.max(left, box.left); right = Math.min(right, box.right); top = Math.max(top, box.top); bottom = Math.min(bottom, box.bottom); }
-    return { left, right, top, bottom, weight: el.closest(".d-done, .is-new, .m-views, .command-bar") ? 200 : el.matches("button, a, label") ? 20 : 1 }; // a field can be scrolled free; a button is what one is about to press, 復原 of what was just done most of all
+    return { left, right, top, bottom, weight: el.closest(".d-done, .is-new, .m-views, .command-bar") ? 1000 : el.matches(".d-home-open, .d-home-row, .d-work-link") ? 1 : el.matches("button, a, label, .d-home-action") ? 100 : 1 }; // the whole of a row opens it, its own button is the one to keep clear; // a field can be scrolled free; a button is what one is about to press, 復原 of what was just done most of all
   }).filter(box => box.right > box.left && box.bottom > box.top && box.bottom > 0 && box.top < floor);
   const covers = (left, top, width, height) => taken.reduce((sum, box) => sum + box.weight * Math.max(0, Math.min(box.right + 4, left + width) - Math.max(box.left - 4, left)) * Math.max(0, Math.min(box.bottom + 4, top + height) - Math.max(box.top - 4, top)), 0);
   const put = (left, top) => { toast.style.left = `${Math.round(left)}px`; toast.style.top = `${Math.round(top)}px`; };
@@ -1249,6 +1260,15 @@ new MutationObserver(changes => {
 // A form is compared with what it held when it was opened. Unchanged: it closes. Changed: it asks, in a line of its own.
 const formAtOpen = new WeakMap();
 const formContents = form => JSON.stringify([...new FormData(form)].map(([name, value]) => [name, value instanceof File ? [value.name, value.size] : value]));
+// A form that changes something there already: 儲存 waits until something is different, so an unchanged one is neither stored nor written down. Called by every such form once it is filled in.
+const editWatch = new WeakMap();
+function needsChange(form) {
+  const submit = form.querySelector('[type="submit"]'), start = formContents(form), sync = () => { submit.disabled = formContents(form) === start; };
+  editWatch.get(form)?.abort(); const watch = new AbortController(); editWatch.set(form, watch); // the fixed forms of index.html are opened again and again
+  for (const type of ["input", "change"]) form.addEventListener(type, sync, { signal: watch.signal });
+  sync();
+}
+const anyForm = form => { editWatch.get(form)?.abort(); form.querySelector('[type="submit"]').disabled = false; }; // the same form, used for something new
 // i18n:start
 function leaveDialog(dialog) {
   if (!dialog.open || !dialog.dispatchEvent(new Event("cancel", { cancelable: true }))) return; // busy saving
@@ -1270,7 +1290,7 @@ for (const type of ["input", "submit"]) document.addEventListener(type, event =>
 document.addEventListener("keydown", event => {
   if (event.key !== "Escape" || event.isComposing) return; // Esc inside an input method only drops the half-typed characters
   const dialog = topDialog();
-  const menu = !dialog && openLayers.slice(1).findLast(layer => layer.isOpen()); // a menu closes wherever the focus is; the panel has its own rule below
+  const menu = openLayers.slice(1).findLast(layer => layer.isOpen() && (!dialog || dialog.contains(layer.element))); // a menu closes wherever the focus is; the panel has its own rule below
   if (menu) { event.preventDefault(); event.stopImmediatePropagation(); return menu.close(); }
   if (!dialog || event.target.type === "search" && event.target.value) return; // the first Esc empties a search field
   event.preventDefault(); event.stopImmediatePropagation();
@@ -1280,6 +1300,7 @@ document.addEventListener("keydown", event => {
 document.addEventListener("cancel", event => { if (event.isTrusted && event.target instanceof HTMLDialogElement) { event.preventDefault(); leaveDialog(event.target); } }, true);
 const onBackground = event => {
   const dialog = topDialog(); if (!dialog || event.target !== dialog) return null;
+  if (openLayers.slice(1).some(layer => layer.isOpen() && dialog.contains(layer.element))) return null; // that press only closes the list that is open in the window
   const box = dialog.getBoundingClientRect();
   return event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom ? dialog : null;
 };
@@ -1296,6 +1317,16 @@ const readEntry = () => ({ at: history.state?.at || 0, extra: Boolean(history.st
 const pageState = state => { const { at, extra, pageURL, ...own } = state || {}; return own; }; // callers spread history.state, ours comes along
 const pushEntry = history.pushState.bind(history), replaceEntry = history.replaceState.bind(history);
 const owed = new Map(); // what a page's own entry should say, when it was changed while the extra one was on top
+// An address typed (or set) by hand makes an entry without a state of ours. It gets one at once, so an empty state always means: just arrived, by hand.
+if (!history.state) replaceEntry({ at: 0 }, "", location.href);
+// Such an address can come while the extra entry is still being given up (a menu was closed a moment ago): that move then ends on the page before it, and the address would be lost.
+// It is remembered until the move is through; also over a reload in between.
+const wantedKey = "personal-assistant-wanted-address";
+function wantAddress(url) { try { if (url) sessionStorage.setItem(wantedKey, JSON.stringify({ url, at: Date.now() })); else sessionStorage.removeItem(wantedKey); } catch { /* no storage: only the reload in between is not covered */ } }
+try {
+  const kept = JSON.parse(sessionStorage.getItem(wantedKey) || "null"); wantAddress("");
+  if (kept && Date.now() - kept.at < 5000 && kept.url !== location.href) replaceEntry({ at: history.state?.at || 0 }, "", kept.url);
+} catch { /* nothing kept */ }
 let entry = readEntry(), travel = null;
 history.pushState = (state, title, url) => {
   const at = entry.extra ? entry.at : entry.at + 1;
@@ -1318,7 +1349,7 @@ function moveTo(at, page = false) {
   const delta = Math.max(0, at) - readEntry().at;
   if (!delta) return;
   const mine = travel = { at: Math.max(0, at), page, next: null };
-  setTimeout(() => { if (travel === mine) { travel = null; entry = readEntry(); syncLayers(); } }, 3000); // the browser dropped it
+  setTimeout(() => { if (travel === mine) { travel = null; wantAddress(""); entry = readEntry(); syncLayers(); } }, 3000); // the browser dropped it
   history.go(delta);
 }
 // False when there is no such page of ours: the caller then draws where it wants to be instead.
@@ -1347,6 +1378,16 @@ function layerAddress() {
 // The page the address stands for, without the window that lies over it.
 const pageHash = () => viewOf(location.hash) !== "settings" ? location.hash : history.state?.pageURL ? new URL(history.state.pageURL).hash : "";
 window.addEventListener("popstate", event => {
+  if (!event.state && travel) { // by hand, while a move of ours is under way: drawn now, and put back when the move has ended (below)
+    travel.wanted = location.href; wantAddress(location.href); replaceEntry({ at: 0 }, "", location.href);
+    return;
+  }
+  if (travel?.wanted) {
+    const url = travel.wanted, landed = readEntry(), kept = landed.extra ? replaceEntry : pushEntry; travel = null;
+    kept({ at: landed.extra ? landed.at : landed.at + 1 }, "", url);
+    entry = readEntry(); wantAddress(""); history.scrollRestoration = "auto";
+    return void setTimeout(syncLayers); // the ordinary handler draws what the address says
+  }
   // 設定 is open and the address was changed to another of its categories: the same window, there. 
   if (!event.state && window.settingsWindow?.isOpen && viewOf(location.hash) === "settings") {
     event.stopImmediatePropagation();
@@ -1356,6 +1397,7 @@ window.addEventListener("popstate", event => {
     settingsWindow.open(to.get("set") || "", to.get("log") || "");
     return history.back();
   }
+  if (!event.state) replaceEntry({ at: 0 }, "", location.href);
   const from = entry, own = travel?.at === readEntry().at ? travel : null;
   entry = readEntry(); travel = null;
   if (!entry.extra) {
@@ -1639,7 +1681,7 @@ function setView(view, { persistPreference = true } = {}) {
   mapView.hidden = !showMap;
   mobileOverview.hidden = !showMobileOverview;
   listView.hidden = !showList;
-  listView.setAttribute("aria-label", view === "mine" ? "任務與跟進" : view === "cases" ? "案件" : "時間軸與完整紀錄");
+  listView.classList.toggle("v-pg", view !== "list"); listView.setAttribute("aria-label", t(view === "mine" ? "page.mine" : view === "cases" ? "nav.cases" : "page.list"));
   appFrame.classList.toggle("is-my-work", view === "mine" && uiState.surface === "portfolio");
   appFrame.classList.toggle("empty-home", view === "mine" && !getPortfolioProjects().length);
   appFrame.classList.toggle("is-list-view", showList && uiState.surface === "portfolio");
@@ -1862,7 +1904,7 @@ function getAttentionItems() {
         late: projectDeadline.state === "overdue",
         projectId: project.id,
         tab: "overview",
-        kind: projectDeadline.state === "overdue" ? "案件逾期" : "案件期限",
+        type: "case", kind: t(projectDeadline.state === "overdue" ? "case.overdue" : "case.dueKind"),
         title: projectDeadline.label,
         context: projectDeadline.both
       });
@@ -1873,9 +1915,9 @@ function getAttentionItems() {
       projectId: project.id,
       tab: "records",
       recordId: issue.id,
-      kind: "問題",
+      type: "issue", kind: t("state.issue"),
       title: issue.title,
-      context: [issueContextLabel(data, issue), issue.next || issue.detail].filter(Boolean).join(" / ")
+      context: [issueContextLabel(data, issue), i18n.constant(issue.next || issue.detail)].filter(Boolean).join(" / ")
     }));
     // Task items (late, due soon, waiting on me, sent for review) come from the one list the home screen also reads; see delivery.js.
   });
@@ -1886,9 +1928,9 @@ function getAttentionItems() {
 function getAttentionCount() { return getAttentionItems().length; }
 
 // The two panels behind the top counts share one way in and out: the button toggles its own panel, Esc closes it, and focus goes back to the button.
-function showCountPanel(label, html, trigger) {
-  if (openPanelName() === label && trigger?.matches("#today-count, #issue-count, .d-now-figure")) return closeInspector();
-  inspector.setAttribute("aria-label", label);
+function showCountPanel(name, html, trigger) {
+  if (openPanel() === name && trigger?.matches("#today-count, #issue-count, .d-now-figure")) return closeInspector();
+  inspector.setAttribute("aria-label", t("panel." + name)); inspector.dataset.panel = name;
   inspectorTrigger = trigger && !trigger.closest("dialog") ? trigger : document.activeElement;
   inspectorTriggerNodeId = null;
   uiState.selectedNodeId = null;
@@ -1902,10 +1944,11 @@ function showCountPanel(label, html, trigger) {
 }
 const panelScope = () => {
   const focused = uiState.focusProjectId && getProject(uiState.focusProjectId);
-  return focused ? `<p class="panel-scope">只算「${escapeHTML(focused.name)}」 <button type="button" class="d-action" data-action="clear-focus">顯示全部案件</button></p>` : `<p class="inspector-project">全部案件</p>`;
+  return focused ? `<p class="panel-scope">${tx("panel.only", { name: focused.name })} <button type="button" class="d-action" data-action="clear-focus">${t("panel.showAll")}</button></p>` : `<p class="inspector-project">${t("panel.all")}</p>`;
 };
 
 // Rows: exactly deliveryModel.todayCount().items, in the words and order of home 「輪到我」. What is dated within a week, or worth a look but not counted, follows in quieter sections.
+// i18n:start
 function todayPanelHTML() {
   const today = deliveryModel.todayCount(uiState.focusProjectId).items;
   const { week, other } = deliveryModel.beyondToday(uiState.focusProjectId);
@@ -1915,39 +1958,41 @@ function todayPanelHTML() {
     const navigation = target ? `data-delivery-action="${item.appointmentId ? "appointment" : item.requestId ? "open-request" : "open-milestone"}" data-project="${escapeHTML(item.projectId)}" data-work="${escapeHTML(work)}" data-item="${escapeHTML(target)}"` : `data-open-project-tab="${item.tab || "board"}" data-project-id="${escapeHTML(item.projectId)}" ${work ? `data-record-id="${escapeHTML(work)}"` : ""}`;
     // A label of two parts takes two lines of its own column, the date above what to do or whom one waits for; read out, 「·」 still parts them.
     const label = String(item.tag || item.kind).split(" · ").map((part, index) => `<span>${index ? '<i class="visually-hidden">· </i>' : ""}${escapeHTML(part)}</span>`).join(" ");
+    const kind = item.mark || (item.late ? "late" : "");
     return `<button class="attention-row" type="button" ${navigation}>
-        <span class="attention-kind${item.tone ? " " + item.tone : ""}" data-tier="${item.tier || (item.late ? "urgent" : "normal")}">${label}</span>
+        <span class="attention-kind v-tg${item.tone ? " " + item.tone : ""}"${kind ? ` data-kind="${kind}"` : ""} data-tier="${item.tier || (item.late ? "urgent" : "normal")}">${stateIcon(kind)}${label}</span>
         <strong>${escapeHTML(item.heading || item.title)}</strong>
         <small>${escapeHTML(item.note || [getProject(item.projectId)?.name, item.context].filter(Boolean).join(" · "))}</small>
       </button>`;
   };
   const more = (id, title, items) => items.length ? `<section class="attention-more" data-panel-section="${id}" aria-labelledby="panel-${id}"><h3 id="panel-${id}">${title} <small>${items.length}</small></h3><div class="attention-list">${items.map(row).join("")}</div></section>` : "";
   return `
-    ${panelScope()}<h2 class="inspector-title">今日要處理</h2>
-    ${today.length ? `<div class="attention-summary"><strong>${today.length}</strong><span>件需要處理</span><strong>${new Set(today.map(item => item.projectId)).size}</strong><span>個相關案件</span></div>` : `<div class="attention-summary is-zero"><strong>0</strong></div>`}
-    <div class="attention-list" data-panel-section="today">${today.map(row).join("") || emptyLine("今天沒有需要處理的事。" + (week.length ? "下面是接下來 7 天。" : ""))}</div>
-    ${more("week", "接下來 7 天", week)}${more("other", "其他提醒", other)}
-    <div class="inspector-actions"><button type="button" data-action="open-command">搜尋全部</button></div>`;
+    ${panelScope()}<h2 class="inspector-title">${t("panel.today")}</h2>
+    ${today.length ? `<div class="attention-summary">${t("panel.todaySum", { n: today.length, cases: new Set(today.map(item => item.projectId)).size })}</div>` : `<div class="attention-summary is-zero"><strong>0</strong></div>`}
+    <div class="attention-list" data-panel-section="today">${today.map(row).join("") || emptyLine(t(week.length ? "panel.noneButWeek" : "panel.none"))}</div>
+    ${more("week", t("panel.week"), week)}${more("other", t("panel.other"), other)}
+    <div class="inspector-actions"><button type="button" data-action="open-command">${t("panel.search")}</button></div>`;
 }
 function openAttentionPanel(trigger) { showCountPanel(TODAY_PANEL, todayPanelHTML(), trigger); }
 
 function issuesPanelHTML() {
   const rows = deliveryModel.openIssues(uiState.focusProjectId), delivered = deliveryModel.deliveredIssues(uiState.focusProjectId);
   const row = ({ project, issue }) => `<button class="attention-row" type="button" data-open-issues-project="${escapeHTML(project.id)}">
-        <span class="attention-kind" data-tier="urgent">問題</span>
-        <strong>${escapeHTML(issue.title || issue.name || "未命名問題")}</strong>
+        ${stateTag("issue", t("state.issue"), "attention-kind")}
+        <strong>${escapeHTML(issue.title || issue.name || t("panel.unnamed"))}</strong>
         <small>${escapeHTML(project.name)}</small>
       </button>`;
   return `
-    ${panelScope()}<h2 class="inspector-title">待解決問題</h2>
-    <div class="attention-summary${rows.length ? "" : " is-zero"}"><strong>${rows.length}</strong>${rows.length ? "<span>個待解決問題</span>" : ""}</div>
-    <div class="attention-list" data-panel-section="issues">${rows.map(row).join("") || emptyLine("目前沒有待解決問題。", uiState.surface === "project" && workspaceData[uiState.projectId]?.lifecycle !== "archived" ? '<button type="button" class="d-action" data-action="open-capture" data-capture-kind="issue">記錄問題</button>' : "")}</div>
-    ${delivered.length ? `<details class="attention-more delivered-issues" data-panel-section="delivered"><summary>已交付案件另有 ${delivered.length} 個未解決的問題</summary><div class="attention-list">${delivered.map(row).join("")}</div></details>` : ""}`;
+    ${panelScope()}<h2 class="inspector-title">${t("panel.issues")}</h2>
+    <div class="attention-summary${rows.length ? "" : " is-zero"}">${rows.length ? t("panel.issueSum", { n: rows.length }) : "<strong>0</strong>"}</div>
+    <div class="attention-list" data-panel-section="issues">${rows.map(row).join("") || emptyLine(t("panel.noIssues"), uiState.surface === "project" && workspaceData[uiState.projectId]?.lifecycle !== "archived" ? `<button type="button" class="d-action" data-action="open-capture" data-capture-kind="issue">${t("rec.addIssue")}</button>` : "")}</div>
+    ${delivered.length ? `<details class="attention-more delivered-issues" data-panel-section="delivered"><summary>${t("panel.delivered", { n: delivered.length })}</summary><div class="attention-list">${delivered.map(row).join("")}</div></details>` : ""}`;
 }
 function openIssuesPanel(trigger) { showCountPanel(ISSUES_PANEL, issuesPanelHTML(), trigger); }
 
+// i18n:end
 function openCapturePicker() {
-  inspector.setAttribute("aria-label", "選擇要新增紀錄的案件");
+  inspector.setAttribute("aria-label", t("panel.pickCaseLabel")); inspector.dataset.panel = "";
   inspectorTrigger = document.activeElement;
   inspectorTriggerNodeId = null;
   uiState.selectedNodeId = null;
@@ -1955,15 +2000,14 @@ function openCapturePicker() {
   const rows = topologyProjects.map(project => {
     const snapshot = getProjectSnapshot(project);
     return `<button class="attention-row" type="button" data-capture-project="${project.id}">
-      <span class="attention-kind" data-tier="${snapshot.openIssues.length ? "urgent" : "normal"}">${snapshot.openIssues.length ? `${snapshot.openIssues.length} 問題` : "案件"}</span>
+      ${snapshot.openIssues.length ? stateTag("issue", t("count.issues", { n: snapshot.openIssues.length }), "attention-kind") : `<span class="attention-kind v-tg" data-tier="normal"><span>${t("find.case")}</span></span>`}
       <strong>${escapeHTML(project.name)}</strong>
       <small>${escapeHTML(snapshot.state)} / ${snapshot.progress}% / ${escapeHTML(snapshot.deadline.display)}</small>
     </button>`;
   }).join("");
   inspectorContent.innerHTML = `
-    <p class="inspector-project">案件紀錄</p>
-    <h2 class="inspector-title">選擇紀錄所屬案件</h2>
-    <section class="inspector-section"><p>選擇後會進入該案件，並直接開啟新增紀錄。</p></section>
+    <h2 class="inspector-title">${t("panel.pickCase")}</h2>
+    <section class="inspector-section"><p>${t("panel.pickCaseText")}</p></section>
     <div class="attention-list">${rows}</div>`;
   inspector.classList.add("is-open");
   inspector.setAttribute("aria-hidden", "false");
@@ -1977,7 +2021,7 @@ function clearProjectFocus() {
   // The button that was pressed is gone: keep the keyboard where the person was.
   if (inPanel && openPanelName()) inspector.querySelector(".inspector-close").focus();
   else if (inHeading) (caseFilter.hidden ? todayCountButton() : caseFilterSelect)?.focus();
-  showToast("已顯示全部案件");
+  showToast(t("say.showingAll"));
 }
 
 function chooseCaptureProject(projectId) {
@@ -2017,11 +2061,39 @@ const portfolioEntry = () => [{ surface: "portfolio", view: uiState.view }, "", 
 // ---- 變更怎麼記、怎麼讀. A record keeps every change it made as { name, from, to } (`changes`); its text says the same as 「期限 12/20 → 12/25」. On the screen
 // only those pieces are put into words, by the language file. An arrow someone typed (a title, a name, a note) is theirs and stays as it is.
 const changeText = ({ name = "", from, to }) => `${name ? name + " " : ""}${from} → ${to}`;
-const changed = (name, from, to) => from === to ? null : { text: changeText({ name, from, to }), more: { changes: [{ ...(name && { name }), from, to }] } };
+const changed = (name, from, to) => from === to ? null : { text: changeText({ name, from, to }), piece: { change: { ...(name && { name }), from, to } }, more: { changes: [{ ...(name && { name }), from, to }] } };
 const allChanges = (...list) => { const kept = list.filter(Boolean); return Object.assign({}, ...kept.map(item => item.more), { changes: kept.flatMap(item => item.more.changes) }); };
+// ---- 系統寫的紀錄存「哪一句＋參數」，不存某一種語言的句子。A title or a detail is made of pieces:
+//   "…"            what a person typed (a name, a note): shown as it is, in every language
+//   said(key, {…}) a sentence of ours: the key of lang/*.js and what goes into it (again pieces)
+//   onDay(value)   a day, with or without a time: written the way of the language
+//   { change }     one of the changes above;  listOf([…], by)  several, put together by the language's comma, semicolon …
+// The entry keeps the pieces in `said`, and beside them the same in Chinese (`title`, `detail`): for backups read by an older version, and for what compares records.
+const said = (key, params) => ({ key, ...(params && { params }) }), onDay = day => day ? { day } : "", listOf = (list, by = "comma") => ({ list: list.filter(Boolean), by });
 // i18n:start
-const changeSaid = change => t(change.name ? "change.named" : "change.plain", { name: change.name, from: change.from, to: change.to });
+const systemWord = value => /^(?:未排定|未填|自行準備|我|未開始|待處理|進行中|待核對|已完成|已取消|一般|中優先|高優先|\d{4}-\d{2}-\d{2}(?: \d{2}:\d{2})?)$/.test(value) ? i18n.stored(value) : value; // i18n-data: the values of our own a change can have; a name someone typed stays
+const changeSaid = change => t(change.name ? "change.named" : "change.plain", { name: i18n.stored(change.name), from: systemWord(change.from), to: systemWord(change.to) });
+const between = by => ({ comma: t("list.comma"), semicolon: t("list.semicolon"), dot: " · ", slash: " / " })[by] ?? " · ";
+function put(piece, own) { // own: in Chinese, for the record; else on the screen
+  if (piece === null || piece === undefined || piece === false) return "";
+  if (typeof piece !== "object") return piece;
+  if (piece.day) return own ? piece.day : i18n.stored(piece.day);
+  if (piece.change) return own ? changeText(piece.change) : changeSaid(piece.change);
+  if (Array.isArray(piece.list)) return piece.list.map(item => put(item, own)).filter(item => item !== "").join(between(piece.by));
+  if (typeof piece.key !== "string" || !i18n.has(piece.key)) throw new Error("Not a sentence of ours: " + piece.key);
+  return t(piece.key, Object.fromEntries(Object.entries(piece.params || {}).map(([name, value]) => [name, put(value, own)])));
+}
 // i18n:end
+const meName = name => name === "本機使用者" ? i18n.stored(name) : i18n.isAny(name, "common.me") ? t("common.me") : name; // i18n-data: 我 is kept, whatever the language; one round of saves kept the word of that moment
+// How a task was finished: our own words by their key, what someone typed as it is.
+const completionWords = task => task.completionSaid ? String(put(task.completionSaid)) : task.completionNote || "";
+const pieces = value => (Array.isArray(value) ? value : [value]).filter(Boolean);
+const inOwnWords = value => i18n.inRecord(() => put(Array.isArray(value) ? listOf(value, "dot") : value, true));
+// { title, detail, said }: what goes into an entry.
+function recordText(title, detail = "") {
+  const parts = pieces(detail);
+  return { title: String(inOwnWords(title)), detail: String(inOwnWords(parts)), said: { title, detail: parts } };
+}
 // Records from before `changes`: only what the tool itself could have written is told apart, by its own names and dates. Anything else is left alone.
 const oldChangeForms = (() => {
   const day = "(?:未排定|\\d{4}-\\d{2}-\\d{2}(?: \\d{2}:\\d{2})?)", state = "(?:未開始|待處理|進行中|待核對|已完成|已取消)", rank = "(?:一般|中優先|高優先)";
@@ -2041,7 +2113,8 @@ function oldChanges(item, field) {
 }
 const changesIn = (item, field) => item.changes || oldChanges(item, field);
 function recordWords(item, field) {
-  const text = String(item?.[field] ?? ""); if (!text.includes(" → ")) return text;
+  if (item?.said && field in item.said) try { return String(put(Array.isArray(item.said[field]) ? listOf(item.said[field], "dot") : item.said[field])); } catch (error) { console.warn(error); } // a backup from a newer version: its Chinese is there
+  const text = String(item?.[field] ?? ""); if (!text.includes(" → ")) return i18n.stored(text);
   const parts = [text]; // even: still as written; odd: said
   for (const change of changesIn(item, field)) {
     const form = new RegExp("(^| · |；|（)" + changeText(change).replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "(?= · |；|）|$)");
@@ -2050,7 +2123,7 @@ function recordWords(item, field) {
       const start = found.index + found[1].length; parts.splice(i, 1, parts[i].slice(0, start), changeSaid(change), parts[i].slice(found.index + found[0].length)); break;
     }
   }
-  return parts.join("");
+  return parts.map((part, index) => index % 2 ? part : i18n.stored(part)).join("");
 }
 function escapeHTML(value = "") {
   return String(value).replace(/[&<>'"]/g, character => ({
@@ -2071,31 +2144,31 @@ function currentDateLabel() {
 }
 
 function kindLabel(kind) {
-  return kind === "issue" ? "問題" : kind === "decision" ? "決策" : kind === "task" ? "任務" : "紀錄";
+  return t("rec." + (["issue", "decision", "task"].includes(kind) ? kind : "note"));
 }
 
 function getIssueTask(data, issue) {
   return issue?.taskId ? data.tasks.find(task => task.id === issue.taskId) : null;
 }
 
-function issueContextLabel(data, issue) {
+function issueContextPieces(data, issue) {
   const task = getIssueTask(data, issue);
-  const source = task ? `任務：${task.title}` : "整體案件";
-  const impact = issue?.impact === "project" ? "影響整體案件" : task ? "局部影響" : "整個案件的問題";
-  return `${source} · ${impact}`;
+  return listOf([task ? said("rec.taskIs", { name: task.title }) : said("rec.whole"), said(issue?.impact === "project" ? "rec.hitsCase" : task ? "rec.hitsTask" : "rec.ofCase")], "dot");
 }
+const issueContextLabel = (data, issue) => put(issueContextPieces(data, issue));
 
-function evidenceContextLabel(data, file) {
+function evidencePlace(data, file) {
   if (file.linkedType === "task") {
     const task = data.tasks.find(item => item.id === file.linkedId);
-    return task ? `任務：${task.title}` : "原任務已不存在";
+    return task ? said("rec.taskIs", { name: task.title }) : said("rec.taskGone");
   }
   if (file.linkedType === "issue") {
     const issue = data.issues.find(item => item.id === file.linkedId);
-    return issue ? `問題：${issue.title}` : "原問題已不存在";
+    return issue ? said("rec.issueIs", { name: issue.title }) : said("rec.issueGone");
   }
-  return "整體案件";
+  return said("rec.whole");
 }
+function evidenceContextLabel(data, file) { return put(evidencePlace(data, file)); }
 
 function resolveEvidenceTarget(data, target = { kind: "project", id: null }) {
   const validTask = target.kind === "task" && data.tasks.some(task => task.id === target.id);
@@ -2124,7 +2197,7 @@ function createNextTaskFromRecord(data, { title, sourceIssueId = "", sourceDecis
   const task = {
     id: `task-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
     title: nextTitle,
-    detail: sourceDecisionId ? "依此決策安排的下一步。" : "由任務完成結果產生的下一步。",
+    detail: "", // where it came from is in sourceDecisionId／sourceTaskId, not in words of ours in a field a person writes in
     due: "",
     dueTime: "",
     priority: "normal",
@@ -2249,58 +2322,23 @@ function focusProjectRecord(recordId) {
 // Drawn, never typed (icons.js): a typed arrow or dots come out of whatever font the device has.
 const backIcon = ic("back"), openIcon = ic("go"), foldIcon = ic("down");
 const moreIcon = ic("more");
-// The name of the case comes first: where the numbers at its right would push it onto a second line, their row of states goes under them.
-function fitCaseHead() {
-  const title = projectRoomHeader.querySelector("h1"); projectRoomHeader.classList.remove("is-tight");
-  if (title && shell.desk && title.offsetHeight > parseFloat(getComputedStyle(title).lineHeight) * 1.5) projectRoomHeader.classList.add("is-tight");
-}
-let caseHeadWidth = 0;
-new ResizeObserver(([{ contentRect }]) => { if (contentRect.width !== caseHeadWidth) { caseHeadWidth = contentRect.width; fitCaseHead(); } }).observe(projectRoomHeader);
-new MutationObserver(fitCaseHead).observe(projectRoomHeader, { childList: true, subtree: true });
-
+// i18n:start
+// The head of a case (DESIGN-SYSTEM-v2 第 8 節): the line every page has (way back, 案件 / name, what one does to the whole case), then the summary (交付目標 and the states at the
+// left, what is late and how long is left at the right), then the tabs. It is the same on every tab, so the tabs never jump. delivery.js fills the summary; a task has a head of its own.
 function renderProjectRoom() {
-  const project = getProject(uiState.projectId);
-  const data = workspaceData[uiState.projectId];
+  const project = getProject(uiState.projectId), data = workspaceData[uiState.projectId];
   if (!project || !data) return;
-  const projectNodes = getProjectNodes(project, true);
-  const currentNode = projectNodes.find(node => node.current) || projectNodes.filter(node => node.semanticMain).at(-1) || project.nodes.at(-1) || { label: "尚未新增任務", summary: "尚未新增任務", next: "新增這個目標需要的主要任務" };
-  const snapshot = getProjectSnapshot(project);
-  const openIssues = snapshot.openIssues.length;
-  const tabs = [
-    ["overview", "現況", ""],
-    ["timeline", "時間軸", ""],
-    ["board", "任務板", boardTasks(data).length],
-    ["records", "問題與決策", openIssues],
-    ["files", "文件與連結", data.files.length],
-    ["activity", "完整紀錄", data.activity.length]
-  ];
-
-  projectRoomHeader.innerHTML = `
-    <div class="project-heading-main">
-      <button class="project-back" type="button" data-action="leave-project" aria-label="返回案件列表">${backIcon}</button>
-      <div class="project-heading-copy">
-        <p class="project-breadcrumb">${uiState.view === "mine" ? "我的任務" : uiState.view === "cases" ? "案件" : uiState.view === "list" ? "時間軸" : uiState.view === "docs" ? "文件庫" : "拓樸圖"} / 案件工作區</p>
-        <h1 tabindex="-1">${escapeHTML(project.name)}</h1>
-        <p>目前：${escapeHTML(snapshot.currentTask?.title || currentNode.label)} · 下一期限 ${escapeHTML(snapshot.deadline.display)}</p>
-      </div>
+  const tabs = [["overview"], ["timeline"], ["board", boardTasks(data).length], ["records", data.issues.filter(issue => issue.status === "open").length], ["files", data.files.length], ["activity", data.activity.length]];
+  projectRoomHeader.innerHTML = `<div class="project-heading-main">
+      <button class="project-back" type="button" data-action="leave-project" aria-label="${t("case.back")}">${backIcon}</button>
+      <div class="project-heading-copy"><p class="project-breadcrumb"><button type="button" data-action="case-list" title="${t("case.toCases")}">${t("nav.cases")}</button></p><h1 tabindex="-1">${escapeHTML(project.name)}</h1></div>
     </div>
-    <div class="project-heading-status">
-      <div class="project-status-line"><span>${escapeHTML(snapshot.state)}${openIssues ? " · " + openIssues + " 個待解決問題" : ""}</span><strong class="mono">${snapshot.progress}%</strong></div>
-      <div class="project-progress-track"><span style="width:${snapshot.progress}%"></span></div>
-      <div class="project-deadline-control" data-state="${snapshot.deadline.state}">
-        <span><strong>${escapeHTML(snapshot.deadline.short)}</strong> · ${escapeHTML(snapshot.deadline.detail)}</span>
-        <button type="button" data-action="open-project-schedule">調整期限</button>
-      </div>
-    </div>`;
-
-  projectTabs.innerHTML = tabs.map(([id, label, count]) => `
-    <button class="project-tab ${uiState.projectTab === id ? "is-active" : ""}" type="button" role="tab" id="project-tab-${id}" data-project-tab="${id}" aria-selected="${uiState.projectTab === id}" aria-controls="project-room-content" tabindex="${uiState.projectTab === id ? 0 : -1}">
-      ${label}${count !== "" ? `<small>${count}</small>` : ""}
-    </button>`).join("");
-
+    <div class="project-heading-status"></div>`;
+  projectTabs.setAttribute("aria-label", t("tab.label"));
+  projectTabs.innerHTML = tabs.map(([id, count]) => `<button class="project-tab${uiState.projectTab === id ? " is-active" : ""}" type="button" role="tab" id="project-tab-${id}" data-project-tab="${id}" aria-selected="${uiState.projectTab === id}" aria-controls="project-room-content" tabindex="${uiState.projectTab === id ? 0 : -1}">${t("tab." + id)}${count === undefined ? "" : ` <small>${count}</small>`}</button>`).join("");
   projectRoomContent.setAttribute("role", "tabpanel");
   projectRoomContent.setAttribute("aria-labelledby", `project-tab-${uiState.projectTab}`);
-  if (uiState.projectTab === "overview") projectRoomContent.innerHTML = renderProjectOverview(project, data, currentNode);
+  if (uiState.projectTab === "overview") projectRoomContent.innerHTML = renderProjectOverview(project, data);
   if (uiState.projectTab === "timeline") projectRoomContent.innerHTML = renderProjectTimeline(project, data);
   if (uiState.projectTab === "board") projectRoomContent.innerHTML = renderProjectBoard(project, data);
   if (uiState.projectTab === "records") projectRoomContent.innerHTML = renderProjectRecords(data);
@@ -2312,132 +2350,48 @@ function renderProjectTimeline(project) {
   return `<div class="project-surface d-timeline-tab">${workTimeline.render([project], project.id)}</div>`;
 }
 
-function renderProjectOverview(project, data, currentNode) {
-  const completed = data.tasks.filter(task => task.status === "done").length;
-  const openIssues = data.issues.filter(issue => issue.status === "open");
-  const deadline = getProjectDeadline(project);
-  return `<div class="project-surface">
-    <div class="surface-heading">
-      <div><h2>案件現況</h2><p></p></div>
-      <div class="surface-actions"><button class="secondary-action" type="button" data-project-tab="board">開啟任務板</button><button class="primary-action" type="button" data-action="open-capture" data-capture-kind="task">新增任務</button></div>
-    </div>
-    <div class="metric-strip">
-      <div class="metric-cell"><strong>${data.tasks.length - completed}</strong><span>未完成任務</span></div>
-      <div class="metric-cell"><strong class="text-danger">${openIssues.length}</strong><span>待解決問題</span></div>
-      <div class="metric-cell"><strong class="deadline-status" data-state="${deadline.state}">${escapeHTML(deadline.short)}</strong><span>${escapeHTML(deadline.detail)}</span></div>
-    </div>
-    <div class="project-overview">
-      <div>
-        <section class="overview-block"><h3>案件進度</h3><p class="overview-current">${escapeHTML(currentNode.summary)}</p><p class="overview-next"><strong>下一步：</strong>${escapeHTML(currentNode.next)}</p></section>
-        <section class="overview-block"><h3>最近的案件紀錄</h3><div class="compact-log">${data.activity.slice(0, 5).map(item => renderCompactRow(item)).join("")}</div></section>
-      </div>
-      <div>
-        <section class="overview-block"><h3>待解決問題</h3>${openIssues.length ? openIssues.map(issue => `<button class="compact-row compact-row-button is-issue" type="button" data-open-project-tab="records" data-project-id="${escapeHTML(project.id)}" data-record-id="${escapeHTML(issue.id)}"><time datetime="${escapeHTML(normalizeDateValue(issue.date, seedYear))}">${escapeHTML(displayDateValue(issue.date))}</time><strong>${escapeHTML(issue.title)}<em>${escapeHTML(issueContextLabel(data, issue))}</em></strong><small>開啟處理</small></button>`).join("") : `<div class="empty-state">目前沒有待解決問題</div>`}</section>
-        <section class="overview-block"><h3>案件路徑</h3><div class="compact-log">${getProjectNodes(project).filter(node => node.semanticMain).map(node => `<div class="compact-row"><time>${escapeHTML(node.date)}</time><strong>${escapeHTML(node.label)}</strong><small>${node.current ? "目前" : node.type === "milestone" ? "里程碑" : "節點"}</small></div>`).join("")}</div></section>
-      </div>
-    </div>
-  </div>`;
-}
-
-function renderCompactRow(item) {
-  return `<div class="compact-row ${item.kind === "issue" ? "is-issue" : ""}"><time datetime="${escapeHTML(normalizeDateValue(item.date, seedYear))}">${escapeHTML(displayDateValue(item.date))}</time><strong>${escapeHTML(recordWords(item, "title"))}</strong><small>${kindLabel(item.kind)}</small></div>`;
-}
-
-function renderProjectBoard(project, data) {
-  const deadline = getProjectDeadline(project);
-  return `<div class="project-surface">
-    <div class="surface-heading">
-      <div><h2>任務板</h2><p>拖曳卡片，或使用卡片下方選單移動。每次變更都會寫入紀錄。</p></div>
-      <div class="surface-actions"><button class="primary-action" type="button" data-action="open-capture" data-capture-kind="task">新增任務</button></div>
-    </div>
-    <div class="board-shell">
-      <div class="kanban-board" aria-label="${escapeHTML(project.name)} 任務板">
-        ${boardColumns.map(column => {
-          const tasks = data.tasks.filter(task => task.status === column.id);
-          return `<section class="kanban-column" data-drop-status="${column.id}" style="--column-color:${column.color}">
-            <div class="column-heading"><strong>${column.label}</strong><span>${tasks.length}</span></div>
-            <div class="task-stack">${tasks.map(task => renderTaskCard(task, data)).join("")}</div>
-          </section>`;
-        }).join("")}
-      </div>
-      <aside class="project-context-rail" aria-label="案件背景">
-        <section class="context-section deadline-context" data-state="${deadline.state}"><h3>下一期限</h3><p><strong>${escapeHTML(deadline.short)}</strong><br>${escapeHTML(deadline.detail)}</p><button class="context-action" type="button" data-action="open-project-schedule">調整案件期限</button></section>
-        <section class="context-section"><h3>待解決問題</h3><p>${data.issues.filter(issue => issue.status === "open").slice(0, 2).map(issue => escapeHTML(issue.title)).join("；") || "目前沒有待解決問題"}</p><button class="context-action" type="button" data-project-tab="records">開啟問題與決策</button></section>
-        <section class="context-section"><h3>最近資料</h3><p>${escapeHTML(data.files.at(-1)?.name || "尚未加入資料")}</p><button class="context-action" type="button" data-action="choose-files">加入文件</button><button class="context-action" type="button" data-action="open-link">加入外部連結</button></section>
-      </aside>
-    </div>
-  </div>`;
-}
-
-function renderTaskCard(task, data) {
-  const blockers = getTaskBlockers(data, task);
-  const dependencies = (task.dependsOn || []).map(id => data.tasks.find(item => item.id === id)).filter(Boolean);
-  const due = getDueMeta(task.due, task.dueTime, task.status === "done");
-  const openTaskIssues = data.issues.filter(issue => issue.taskId === task.id && issue.status === "open");
-  const openIssueCount = openTaskIssues.length;
-  const taskEvidence = data.files.filter(file => file.linkedType === "task" && file.linkedId === task.id);
-  const evidenceCount = taskEvidence.length;
-  const sourceIssue = task.sourceIssueId ? data.issues.find(issue => issue.id === task.sourceIssueId) : null;
-  const relation = sourceIssue ? `<span>來自問題：${escapeHTML(sourceIssue.title)}</span>` : "";
-  const completion = task.completionNote ? `<div class="task-completion"><span>完成結果</span><p>${escapeHTML(task.completionNote)}</p></div>` : "";
-  return `<article id="record-${escapeHTML(task.id)}" class="task-card" draggable="true" data-task-id="${escapeHTML(task.id)}" data-record-target="${escapeHTML(task.id)}" data-priority="${escapeHTML(task.priority)}" data-time-state="${due.state}" tabindex="-1">
-    <h3>${escapeHTML(task.title)}</h3>
-    <p>${escapeHTML(task.detail)}</p>
-    ${relation ? `<div class="task-relation">${relation}</div>` : ""}
-    ${completion}
-    ${dependencies.length ? `<div class="task-relation"><strong>${blockers.length ? `等待 ${blockers.length} 項前置任務` : "前置任務已完成"}</strong>${dependencies.map(item => `<button type="button" data-open-project-tab="board" data-project-id="${escapeHTML(uiState.projectId)}" data-record-id="${escapeHTML(item.id)}">${item.status === "done" ? "已完成" : "等待"} · ${escapeHTML(item.title)}</button>`).join("")}</div>` : ""}
-    ${task.review?.person || task.review?.request ? `<div class="task-completion"><span>${task.status === "review" ? escapeHTML(waitText(task.review.person)) + "確認" : `確認資訊 · ${escapeHTML(task.review.person || "尚未指定")}`}</span><p>${escapeHTML(task.review.request || "尚未填寫確認內容")}</p>${task.review.expectedDate ? `<p>預計回覆 ${escapeHTML(getDueMeta(task.review.expectedDate, "", task.status === "done").both)}</p>` : ""}${task.review.reply ? `<p>最新回覆：${escapeHTML(task.review.reply)}</p>` : ""}</div>` : ""}
-    <button class="task-schedule" type="button" data-edit-work-flow="${escapeHTML(task.id)}">${task.status === "review" ? "更新確認／回覆" : "前置任務與確認設定"}</button>
-    <div class="task-due" data-state="${due.state}"><time>期限</time><strong>${escapeHTML(due.both)}</strong></div>
-    <div class="task-linked-state"><button type="button" ${openIssueCount ? `data-open-project-tab="records" data-project-id="${escapeHTML(uiState.projectId)}" data-record-id="${escapeHTML(openTaskIssues[0].id)}"` : `data-report-task-issue="${escapeHTML(task.id)}"`}>${openIssueCount ? `${openIssueCount} 個待解決問題` : "回報問題"}</button>${evidenceCount ? `<button type="button" data-open-project-tab="files" data-project-id="${escapeHTML(uiState.projectId)}" data-record-id="${escapeHTML(taskEvidence[0].id)}">${evidenceCount} 份文件</button>` : ""}<button type="button" data-add-evidence-for="${escapeHTML(task.id)}" data-evidence-kind="task">加入文件</button><button type="button" data-add-link-for="${escapeHTML(task.id)}" data-link-kind="task">新增連結</button></div>
-    <div class="task-meta"><button class="task-schedule" type="button" data-edit-task-schedule="${escapeHTML(task.id)}">調整排程 · ${escapeHTML(priorityLabel(task.priority))}</button><label class="visually-hidden" for="move-${escapeHTML(task.id)}">移動 ${escapeHTML(task.title)}</label><select id="move-${escapeHTML(task.id)}" class="task-move" data-move-task="${escapeHTML(task.id)}">${boardColumns.map(column => `<option value="${column.id}" ${task.status === column.id ? "selected" : ""}>移到 ${column.label}</option>`).join("")}</select></div>
-  </article>`;
-}
+function renderProjectOverview() {} // these three are delivery.js's
+function renderProjectBoard() {}
+function renderTaskCard() {}
 
 function renderProjectRecords(data) {
-  const issues = [...data.issues].sort((a, b) => {
-    if (a.status !== b.status) return a.status === "open" ? -1 : 1;
-    return b.id.localeCompare(a.id);
-  });
+  const issues = [...data.issues].sort((a, b) => a.status !== b.status ? a.status === "open" ? -1 : 1 : b.id.localeCompare(a.id));
   const linkedDecisionIds = new Set();
   const issueThreads = issues.map(issue => {
-    const linkedDecisions = data.decisions
-      .filter(decision => decision.issueId === issue.id)
-      .sort((a, b) => b.id.localeCompare(a.id));
+    const linkedDecisions = data.decisions.filter(decision => decision.issueId === issue.id).sort((a, b) => b.id.localeCompare(a.id));
     const issueEvidence = data.files.filter(file => file.issueIds?.includes(issue.id) || file.linkedType === "issue" && file.linkedId === issue.id);
     linkedDecisions.forEach(decision => linkedDecisionIds.add(decision.id));
     return `<section class="issue-thread">
       ${renderRecordRow({ ...issue, kind: "issue", context: issueContextLabel(data, issue), evidenceCount: issueEvidence.length, evidenceFirstId: issueEvidence[0]?.id || "", nextTaskTitle: issue.nextTaskId ? data.tasks.find(task => task.id === issue.nextTaskId)?.title || "" : "" }, { source: "record", deletable: true })}
       <div class="issue-decisions">
-        <div class="issue-decisions-heading"><div><span>決策</span><small>${linkedDecisions.length ? `${linkedDecisions.length} 筆已連結` : "還沒有決策"}</small></div><button class="context-action inline-context-action" type="button" data-decision-for="${escapeHTML(issue.id)}">記錄決策</button></div>
-        ${linkedDecisions.length ? linkedDecisions.map(decision => {
-          const nextTask = decision.nextTaskId ? data.tasks.find(task => task.id === decision.nextTaskId) : null;
-          return renderRecordRow({ ...decision, kind: "decision", nextTaskTitle: nextTask?.title || "" }, { source: "record", deletable: true, nested: true });
-        }).join("") : ""}
+        <div class="issue-decisions-heading"><div><span>${t("rec.decisions")}</span> <small>${linkedDecisions.length ? t("rec.linked", { n: linkedDecisions.length }) : t("rec.noDecisions")}</small></div><button class="d-action" type="button" data-decision-for="${escapeHTML(issue.id)}">${t("rec.addDecision")}</button></div>
+        ${linkedDecisions.map(decision => renderRecordRow({ ...decision, kind: "decision", nextTaskTitle: decision.nextTaskId ? data.tasks.find(task => task.id === decision.nextTaskId)?.title || "" : "" }, { source: "record", deletable: true, nested: true })).join("")}
       </div>
     </section>`;
   }).join("");
-  const legacyDecisions = data.decisions.filter(decision => !linkedDecisionIds.has(decision.id));
+  const loose = data.decisions.filter(decision => !linkedDecisionIds.has(decision.id));
   return `<div class="project-surface">
-    <div class="surface-heading"><div><h2>問題與決策</h2></div><div class="surface-actions"><button class="primary-action" type="button" data-action="open-capture" data-capture-kind="issue">記錄問題</button><button class="secondary-action" type="button" data-action="open-capture" data-capture-kind="decision" ${data.issues.length ? "" : "hidden"}>記錄決策</button></div></div>
+    <div class="surface-heading"><div><h2>${t("tab.records")}</h2></div><div class="surface-actions"><button class="primary-action" type="button" data-action="open-capture" data-capture-kind="issue">${t("rec.addIssue")}</button><button class="secondary-action" type="button" data-action="open-capture" data-capture-kind="decision" ${data.issues.length ? "" : "hidden"}>${t("rec.addDecision")}</button></div></div>
     <div class="records-layout">
-      <div class="issue-thread-list">${issueThreads || emptyLine("還沒有問題。遇到卡住的事先記下來，之後的決策會接在同一個問題下面。")}${legacyDecisions.length ? `<section class="legacy-decisions"><div class="legacy-decisions-heading"><span>未指定問題的決策</span><small>這些決策未記錄所屬問題。</small></div>${legacyDecisions.map(item => renderRecordRow({ ...item, kind: "decision" }, { source: "record", deletable: true })).join("")}</section>` : ""}</div>
-      <aside class="project-context-rail"><section class="context-section"><h3>案件統計</h3><p>${data.issues.filter(item => item.status === "open").length} 個待解決問題<br>${data.decisions.filter(item => item.issueId).length} 筆已記錄的決策${legacyDecisions.length ? `<br>${legacyDecisions.length} 個舊決策尚未連結` : ""}</p></section></aside>
+      <div class="issue-thread-list">${issueThreads || emptyLine(t("rec.noIssues"))}${loose.length ? `<section class="legacy-decisions"><div class="legacy-decisions-heading"><span>${t("rec.loose")}</span> <small>${t("rec.looseText")}</small></div>${loose.map(item => renderRecordRow({ ...item, kind: "decision" }, { source: "record", deletable: true })).join("")}</section>` : ""}</div>
+      <aside class="project-context-rail"><section class="context-section"><h3>${t("rec.stats")}</h3><p>${[t("rec.statIssues", { n: data.issues.filter(item => item.status === "open").length }), t("rec.statDecisions", { n: data.decisions.filter(item => item.issueId).length }), loose.length && t("rec.statLoose", { n: loose.length })].filter(Boolean).join("<br>")}</p></section></aside>
     </div>
   </div>`;
 }
 
 function renderRecordRow(item, { source = "activity", deletable = false, nested = false, undo = "" } = {}) {
-  const stateAction = source === "record" && item.kind === "issue" ? `<button class="record-state" type="button" data-toggle-issue="${escapeHTML(item.id)}">${item.status === "open" ? "完成處理" : "重新開啟"}</button>` : "";
-  const evidenceAction = source === "record" && item.kind === "issue" ? `${item.evidenceCount ? `<button class="record-state" type="button" data-open-project-tab="files" data-project-id="${escapeHTML(uiState.projectId)}" data-record-id="${escapeHTML(item.evidenceFirstId)}">${item.evidenceCount} 份文件</button>` : ""}<button class="record-state" type="button" data-add-evidence-for="${escapeHTML(item.id)}" data-evidence-kind="issue">加入文件</button><button class="record-state" type="button" data-add-link-for="${escapeHTML(item.id)}" data-link-kind="issue">新增連結</button>` : "";
-  const deleteAction = deletable ? `<button class="record-delete" type="button" data-delete-record="${escapeHTML(item.id)}" data-delete-kind="${escapeHTML(item.kind)}" data-delete-source="${source}" aria-label="刪除紀錄：${escapeHTML(item.title)}">刪除</button>` : "";
+  const issue = source === "record" && item.kind === "issue", act = (words, attrs, look = "record-state") => `<button class="${look}" type="button" ${attrs}>${words}</button>`;
+  const stateAction = issue ? act(t(item.status === "open" ? "rec.solve" : "rec.reopen"), `data-toggle-issue="${escapeHTML(item.id)}"`) : "";
+  const evidenceAction = issue ? (item.evidenceCount ? act(t("rec.docs", { n: item.evidenceCount }), `data-open-project-tab="files" data-project-id="${escapeHTML(uiState.projectId)}" data-record-id="${escapeHTML(item.evidenceFirstId)}"`) : "") + act(t("rec.addDoc"), `data-add-evidence-for="${escapeHTML(item.id)}" data-evidence-kind="issue"`) + act(t("rec.addLink"), `data-add-link-for="${escapeHTML(item.id)}" data-link-kind="issue"`) : "";
+  const deleteAction = deletable ? act(t("rec.delete"), `data-delete-record="${escapeHTML(item.id)}" data-delete-kind="${escapeHTML(item.kind)}" data-delete-source="${source}" aria-label="${tx("rec.deleteLabel", { name: item.title })}"`, "record-delete") : "";
   const actions = stateAction || evidenceAction || deleteAction || undo ? `<div class="record-actions">${undo}${stateAction}${evidenceAction}${deleteAction}</div>` : "";
-  const resolution = item.resolution ? `<div class="record-resolution"><span>處理結果</span><p>${escapeHTML(item.resolution)}</p></div>` : "";
-  const context = item.context ? `<span class="record-context">${escapeHTML(item.context)}</span>${item.taskId ? `<button type="button" class="record-state" data-open-project-tab="board" data-project-id="${escapeHTML(uiState.projectId)}" data-record-id="${escapeHTML(item.taskId)}">開啟所屬任務</button>` : ""}` : "";
-  const nextTask = item.nextTaskTitle ? `<div class="record-next-task"><span>已建立下一步任務</span><p>${escapeHTML(item.nextTaskTitle)}</p></div>` : "";
+  const resolution = item.resolution ? `<div class="record-resolution"><span>${t("rec.result")}</span><p>${escapeHTML(item.resolution)}</p></div>` : "";
+  const context = item.context ? `<span class="record-context">${escapeHTML(item.context)}</span>${item.taskId ? act(t("rec.openTask"), `data-open-project-tab="board" data-project-id="${escapeHTML(uiState.projectId)}" data-record-id="${escapeHTML(item.taskId)}"`) : ""}` : "";
+  const nextTask = item.nextTaskTitle ? `<div class="record-next-task"><span>${t("rec.nextMade")}</span><p>${escapeHTML(item.nextTaskTitle)}</p></div>` : "";
   const recordId = source === "record" ? ` id="record-${escapeHTML(item.id)}" data-record-target="${escapeHTML(item.id)}"` : "";
-  return `<article class="record-row ${nested ? "is-nested" : ""}" data-kind="${escapeHTML(item.kind)}"${recordId}><time datetime="${escapeHTML(normalizeDateValue(item.date, seedYear))}">${escapeHTML(source === "activity" && item.at ? deliveryModel.whenOf(item) : displayDateValue(item.date))}</time><span class="record-kind">${kindLabel(item.kind)}</span><div class="record-copy"><strong>${escapeHTML(deliveryModel.titleOf(item))}</strong>${context}<p>${escapeHTML(recordWords(item, "detail"))}${item.next ? ` 下一步：${escapeHTML(item.next)}` : ""}</p>${source === "activity" ? deliveryModel.recordFacts(item) : ""}${nextTask}${resolution}${actions}</div></article>`;
+  return `<article class="record-row ${nested ? "is-nested" : ""}" data-kind="${escapeHTML(item.kind)}"${recordId}><time datetime="${escapeHTML(normalizeDateValue(item.date, seedYear))}">${escapeHTML(source === "activity" && item.at ? deliveryModel.whenOf(item) : displayDateValue(item.date))}</time><span class="record-kind">${kindLabel(item.kind)}</span><div class="record-copy"><strong>${escapeHTML(source === "record" ? item.title : deliveryModel.titleOf(item))}</strong>${context}<p>${escapeHTML(source === "record" ? i18n.constant(item.detail) : recordWords(item, "detail"))}${item.next ? " " + tx("rec.next", { what: i18n.constant(item.next) }) : ""}</p>${source === "activity" ? deliveryModel.recordFacts(item) : ""}${nextTask}${resolution}${actions}</div></article>`;
 }
+// i18n:end
 
 function renderEvidenceItem(file, data) {
   const safeUrl = file.source === "link" ? normalizeExternalUrl(file.url) : "";
@@ -2451,20 +2405,16 @@ function renderEvidenceItem(file, data) {
   return `<article id="record-${escapeHTML(file.id)}" class="evidence-item" data-record-target="${escapeHTML(file.id)}">${title}<p>${escapeHTML(file.size || "資料")} · ${escapeHTML(evidenceContextLabel(data, file))}</p>${note}${linkMeta}<small>${escapeHTML(displayDateValue(file.date))} · ${sourceLabel}</small><div class="evidence-actions">${openAction}<button type="button" data-delete-evidence="${escapeHTML(file.id)}" aria-label="移除文件：${escapeHTML(file.name)}">移除</button></div></article>`;
 }
 
-function renderProjectFiles(data) {
-  return `<div class="project-surface">
-    <div class="surface-heading"><div><h2>文件與連結</h2><p>文件與外部來源都保留所屬對象；法規或研究網址可直接開啟。舊紀錄若只記了檔名，可另外補上檔案。</p></div><div class="surface-actions"><button class="secondary-action" type="button" data-action="open-link">新增連結</button><button class="primary-action" type="button" data-action="choose-files">選擇文件</button></div></div>
-    <button class="evidence-drop" type="button" data-action="choose-files"><strong>拖入文件，或點擊選擇</strong><span>可一次加入多個檔案；若資料在網路上，使用上方「新增連結」。</span></button>
-    <div class="evidence-list">${data.files.map(file => renderEvidenceItem(file, data)).join("") || `<div class="empty-state">尚未加入任何資料或連結</div>`}</div>
-  </div>`;
-}
+function renderProjectFiles() {} // workspace.js
 
+// i18n:start
 function renderProjectActivity(data) {
   return `<div class="project-surface">
-    <div class="surface-heading"><div><h2>完整紀錄</h2><p>依日期查看任務進度、問題、決策和文件。</p></div><div class="surface-actions"><button class="primary-action" type="button" data-action="open-capture" data-capture-kind="note">新增紀錄</button></div></div>
-    <div class="record-list">${data.activity.map(item => renderRecordRow(item, { source: "activity", deletable: /^activity-(issue|decision|note)-\d+$/.test(item.id), undo: deliveryModel.recordUndo(data, item) })).join("") || emptyLine("還沒有紀錄。新增任務、收件或做決定後，經過會依日期列在這裡。")}</div>
+    <div class="surface-heading"><div><h2>${t("tab.activity")}</h2><p>${t("rec.activityText")}</p></div><div class="surface-actions"><button class="primary-action" type="button" data-action="open-capture" data-capture-kind="note">${t("rec.addNote")}</button></div></div>
+    <div class="record-list">${data.activity.map(item => renderRecordRow(item, { source: "activity", deletable: /^activity-(issue|decision|note)-\d+$/.test(item.id), undo: deliveryModel.recordUndo(data, item) })).join("") || emptyLine(t("rec.none"))}</div>
   </div>`;
 }
+// i18n:end
 
 function refreshProjectDataSurface() {
   renderTopology();
@@ -2529,11 +2479,11 @@ function deleteRecord(kind, recordId, source) {
   // The same records stand in the task's own list: they go from there too.
   const left = new Set(data.activity.map(item => item.id)), gone = new Set(was.activity.filter(item => !left.has(item.id)).map(item => item.id));
   data.tasks.forEach(task => { if (task.history?.some(item => gone.has(item.id))) task.history = task.history.filter(item => !gone.has(item.id)); });
-  const trace = deliveryModel.record(data, null, `刪除${kindLabel(kind)}：${record.title}`, cascadedNames.length ? `一併刪除決策：${cascadedNames.join("、")}` : "", { kind });
+  const trace = deliveryModel.record(data, null, said({ issue: "stored.issueGone", decision: "stored.decisionGone" }[kind] || "stored.noteGone", { x: record.title }), cascadedNames.length ? said("stored.decisionsGone", { x: listOf(cascadedNames) }) : "", { kind });
   if (!commitOrRollback(before)) return;
   refreshProjectDataSurface(projectId);
-  showToast(`已刪除「${record.title}」${cascadedDecisionIds.length ? `與 ${cascadedDecisionIds.length} 筆連結決策` : ""}`, {
-    label: "復原",
+  showToast(t("say.deleted", { name: record.title, n: cascadedDecisionIds.length ? t("say.deletedWith", { n: cascadedDecisionIds.length }) : "" }), {
+    label: t("common.undo"),
     run: () => {
       const data = workspaceData[projectId], before = takeSnapshot(); if (!data) return;
       for (const key of lists) data[key] = putBackInto(data[key], was[key]);
@@ -2542,7 +2492,7 @@ function deleteRecord(kind, recordId, source) {
       deliveryModel.markUndone(data, trace.id);
       if (!commitOrRollback(before)) return;
       refreshProjectDataSurface(projectId);
-      showToast("已復原刪除的紀錄");
+      showToast(t("say.deleteUndone"));
     }
   });
 }
@@ -2603,7 +2553,7 @@ function openWorkFlowDialog(taskId, intent = "edit") {
 workFlowForm.addEventListener("submit", event => {
   event.preventDefault();
   const data = workspaceData[workFlow.projectId];
-  if (!data) return showFormError(workFlowForm, caseGoneMessage);
+  if (!data) return showFormError(workFlowForm, t(caseGone));
   const form = new FormData(workFlowForm);
   const task = data?.tasks.find(item => item.id === form.get("taskId"));
   if (!task) return;
@@ -2686,13 +2636,13 @@ function openTaskCompletionDialog(taskId) {
   const task = data?.tasks.find(item => item.id === taskId);
   if (!task) return;
   if (getTaskBlockers(data, task).length) {
-    showToast("前置任務尚未完成，這項任務還不能完成。請先完成前置任務");
+    showToast(t("say.blockedByPrior"));
     return;
   }
   const openIssues = data.issues.filter(issue => issue.taskId === taskId && issue.status === "open");
   if (openIssues.length) {
     openProjectRoom(uiState.projectId, "records", true, openIssues[0].id);
-    showToast(`這項任務仍有 ${openIssues.length} 個待解決問題，請先處理未結問題`);
+    showToast(t("say.blockedByIssues", { n: openIssues.length }));
     return;
   }
   captureFlow = { mode: "complete-task", issueId: null, taskId, projectId: uiState.projectId };
@@ -2700,27 +2650,27 @@ function openTaskCompletionDialog(taskId) {
   captureForm.querySelector(".d-form-error").textContent = "";
   captureForm.elements.kind.value = "task";
   configureCaptureForm("task");
-  captureKicker.textContent = "確認任務";
-  captureDialogTitle.textContent = "確認任務完成";
-  captureIntro.textContent = "確認後，任務會移至「已完成」。";
+  captureKicker.textContent = t("say.confirmTask");
+  captureDialogTitle.textContent = t("say.confirmDone");
+  captureIntro.textContent = t("say.confirmTaskHelp");
   captureContext.hidden = false;
   captureContext.innerHTML = `<strong>${escapeHTML(task.title)}</strong><span>${escapeHTML(task.detail)}</span>`;
   captureTitleField.hidden = true;
   captureForm.elements.title.disabled = true;
-  captureDetailLabel.textContent = "完成說明（必填）";
-  captureForm.elements.detail.placeholder = "請說明交回的結果與核對情形";
+  captureDetailLabel.textContent = t("say.doneNoteMust");
+  captureForm.elements.detail.placeholder = t("say.doneNoteHint");
   captureForm.elements.detail.required = true;
   captureDetailHelp.textContent = "";
   captureFollowupField.hidden = false;
   captureForm.elements.followup.disabled = false;
-  captureFollowupLabel.textContent = "後續事項（選填）";
-  captureForm.elements.followup.placeholder = "若仍有後續任務，可在這裡寫下並建立任務";
-  captureFollowupHelp.textContent = "勾選「建立後續任務」後，可在任務板繼續追蹤。";
+  captureFollowupLabel.textContent = t("say.afterOptional");
+  captureForm.elements.followup.placeholder = t("say.afterHint");
+  captureFollowupHelp.textContent = t("say.afterHelp");
   captureNextTaskField.hidden = false;
   captureCreateTask.disabled = false;
   captureTaskFields.hidden = true;
   captureTaskFields.querySelectorAll("input, select").forEach(control => { control.disabled = true; });
-  captureSubmit.textContent = "完成任務";
+  captureSubmit.textContent = t("say.finishTask");
   if (typeof captureDialog.showModal === "function") captureDialog.showModal();
   else captureDialog.setAttribute("open", "");
   requestAnimationFrame(() => captureForm.elements.detail.focus());
@@ -2733,10 +2683,10 @@ function toggleIssue(issueId) {
   if (issue.status === "open") return openIssueResolutionDialog(issueId);
   const before = takeSnapshot();
   issue.status = "open";
-  deliveryModel.record(data, data.tasks.find(task => task.id === issue.taskId), `重新開啟：${issue.title}`, issue.resolution || issue.detail, { kind: "issue" });
+  deliveryModel.record(data, data.tasks.find(task => task.id === issue.taskId), said("stored.issueReopen", { x: issue.title }), issue.resolution || issue.detail, { kind: "issue" });
   if (!commitOrRollback(before)) return;
   refreshProjectDataSurface();
-  showToast("問題已重新開啟");
+  showToast(t("say.issueReopened"));
 }
 
 function formatFileSize(bytes) {
@@ -2753,12 +2703,12 @@ function addEvidenceFiles(files) {
   [...files].forEach((file, index) => {
     const evidence = { id: `file-${Date.now()}-${index}`, name: file.name, size: formatFileSize(file.size), date: currentDateLabel(), source: "local", linkedType, linkedId };
     data.files.push(evidence);
-    data.activity.unshift({ id: `activity-file-${Date.now()}-${index}`, evidenceId: evidence.id, kind: "note", title: `加入資料：${file.name}`, detail: `${evidenceContextLabel(data, evidence)} / 已記在本機，大小 ${formatFileSize(file.size)}。`, date: currentDateLabel() });
+    data.activity.unshift({ id: `activity-file-${Date.now()}-${index}`, evidenceId: evidence.id, kind: "note", ...recordText(said("stored.fileIn", { x: file.name }), [evidencePlace(data, evidence), said("stored.keptHere", { x: formatFileSize(file.size) })]), date: currentDateLabel() });
   });
   evidenceTarget = { kind: "project", id: null };
   if (!commitOrRollback(before)) return;
   refreshProjectDataSurface();
-  showToast(`已加入 ${files.length} 份文件`);
+  showToast(t("say.filesAdded", { n: files.length }));
 }
 
 function chooseEvidenceFiles(kind = "project", id = null) {
@@ -2777,14 +2727,15 @@ function openLinkDialog(kind = "project", id = null, evidenceId = "") {
   linkForm.reset();
   linkForm.querySelector(".d-form-error").textContent = "";
   linkUrl.setCustomValidity("");
-  linkDialogTitle.textContent = existing ? "編輯外部連結" : "新增外部連結";
+  linkDialogTitle.textContent = existing ? t("say.editLink") : t("say.newLink");
   if (existing) {
     linkForm.elements.title.value = existing.name || "";
     linkForm.elements.url.value = existing.url || "";
     linkForm.elements.note.value = existing.note || "";
   }
   const contextLabel = evidenceContextLabel(data, target);
-  linkContext.innerHTML = `<strong>${escapeHTML(contextLabel)}</strong><span>儲存後可從「文件與連結」查看。</span>`;
+  linkContext.innerHTML = `<strong>${escapeHTML(contextLabel)}</strong><span>${t("say.linkWhere")}</span>`;
+  if (existing) needsChange(linkForm); else anyForm(linkForm);
   if (typeof linkDialog.showModal === "function") linkDialog.showModal();
   else linkDialog.setAttribute("open", "");
   requestAnimationFrame(() => (existing ? linkTitle : linkUrl).focus());
@@ -2806,15 +2757,15 @@ function deleteEvidence(evidenceId) {
   data.activity = data.activity.filter(item => item.evidenceId !== evidenceId);
   if (!commitOrRollback(before)) return;
   refreshProjectDataSurface();
-  showToast(`已移除「${evidence.name}」`, {
-    label: "復原",
+  showToast(t("say.removed", { name: evidence.name }), {
+    label: t("common.undo"),
     run: () => {
       const kept = { files: data.files, activity: data.activity };
       data.files = backupFiles;
       data.activity = backupActivity;
       if (!saveWorkspaceData()) { Object.assign(data, kept); refreshProjectDataSurface(); return; }
       refreshProjectDataSurface();
-      showToast("已復原移除的資料");
+      showToast(t("say.removeUndone"));
     }
   });
 }
@@ -2825,7 +2776,7 @@ function populateDecisionIssues(preferredIssueId = "", preferredTaskId = "") {
     if (a.status !== b.status) return a.status === "open" ? -1 : 1;
     return b.id.localeCompare(a.id);
   });
-  captureIssueSelect.innerHTML = issues.map(issue => `<option value="${escapeHTML(issue.id)}">${issue.status === "open" ? "未解" : "已解"} · ${escapeHTML(issue.title)}</option>`).join("");
+  captureIssueSelect.innerHTML = issues.map(issue => `<option value="${escapeHTML(issue.id)}">${issue.status === "open" ? t("say.open") : t("say.solved")} · ${escapeHTML(issue.title)}</option>`).join("");
   const selectedId = issues.some(issue => issue.id === preferredIssueId) ? preferredIssueId : issues[0]?.id || "";
   captureIssueSelect.value = selectedId;
   updateDecisionIssueContext();
@@ -2835,7 +2786,7 @@ function populateDecisionIssues(preferredIssueId = "", preferredTaskId = "") {
 function populateIssueSources(preferredTaskId = "") {
   const data = workspaceData[uiState.projectId];
   const tasks = data?.tasks || [];
-  captureIssueSource.innerHTML = `<option value="project">整體案件</option>${tasks.map(task => `<option value="task:${escapeHTML(task.id)}">任務 · ${escapeHTML(task.title)}</option>`).join("")}`;
+  captureIssueSource.innerHTML = `<option value="project">${t("rec.whole")}</option>${tasks.map(task => `<option value="task:${escapeHTML(task.id)}">${t("rec.task")} · ${escapeHTML(task.title)}</option>`).join("")}`;
   captureIssueSource.value = tasks.some(task => task.id === preferredTaskId) ? `task:${preferredTaskId}` : "project";
   syncIssueImpactToSource();
 }
@@ -2856,13 +2807,13 @@ function updateDecisionIssueContext() {
     return;
   }
   captureContext.hidden = false;
-  captureContext.innerHTML = `<strong>${escapeHTML(issue.title)}</strong><span>${escapeHTML(issueContextLabel(workspaceData[captureFlow.projectId], issue))} · ${escapeHTML(issue.detail)}${issue.next ? ` · 下一步：${escapeHTML(issue.next)}` : ""}</span>`;
+  captureContext.innerHTML = `<strong>${escapeHTML(issue.title)}</strong><span>${escapeHTML(issueContextLabel(workspaceData[captureFlow.projectId], issue))} · ${escapeHTML(i18n.constant(issue.detail))}${issue.next ? ` · ${t("say.nextIs", { x: escapeHTML(i18n.constant(issue.next)) })}` : ""}</span>`;
 }
 
 function openCaptureDialog(kind = "task", preferredIssueId = "", preferredTaskId = "") {
-  if (!capturePresets[kind]) kind = "note";
+  if (!capturePresets()[kind]) kind = "note";
   if (kind === "decision" && !workspaceData[uiState.projectId]?.issues.length) {
-    showToast("目前沒有可連結的問題，請先記錄問題");
+    showToast(t("say.noIssueToLink"));
     kind = "issue";
   }
   captureFlow = { mode: "create", issueId: null, taskId: preferredTaskId || null, projectId: uiState.projectId };
@@ -2888,25 +2839,25 @@ function openIssueResolutionDialog(issueId) {
   captureForm.querySelector(".d-form-error").textContent = "";
   captureForm.elements.kind.value = "issue";
   configureCaptureForm("issue");
-  captureKicker.textContent = "解決問題";
-  captureDialogTitle.textContent = "完成問題處理";
+  captureKicker.textContent = t("say.solve");
+  captureDialogTitle.textContent = t("say.solveTitle");
   captureIntro.textContent = linkedDecisions.length
-    ? `本問題已有 ${linkedDecisions.length} 筆決策，請登記處理結果。`
-    : "請記錄處理結果。";
+    ? t("say.solveWith", { n: linkedDecisions.length })
+    : t("say.solveHelp");
   captureContext.hidden = false;
-  captureContext.innerHTML = `<strong>${escapeHTML(issue.title)}</strong><span>${escapeHTML(issue.detail)}${latestDecision ? ` · 最近決策：${escapeHTML(latestDecision.title)}` : ""}</span>`;
+  captureContext.innerHTML = `<strong>${escapeHTML(issue.title)}</strong><span>${escapeHTML(i18n.constant(issue.detail))}${latestDecision ? ` · ${t("say.lastDecision", { name: escapeHTML(latestDecision.title) })}` : ""}</span>`;
   captureTitleField.hidden = true;
   captureForm.elements.title.disabled = true;
-  captureDetailLabel.textContent = linkedDecisions.length ? "實際處理結果（必填）" : "處理結果（必填）";
-  captureForm.elements.detail.placeholder = linkedDecisions.length ? "請說明執行結果" : "請說明處理方式與結果";
+  captureDetailLabel.textContent = linkedDecisions.length ? t("say.resultMust") : t("say.solveMust");
+  captureForm.elements.detail.placeholder = linkedDecisions.length ? t("say.resultHint") : t("say.solveHint");
   captureForm.elements.detail.required = true;
   captureDetailHelp.textContent = "";
-  captureFollowupLabel.textContent = "後續注意事項（選填）";
-  captureForm.elements.followup.placeholder = "仍需觀察、驗證或追蹤的事情";
+  captureFollowupLabel.textContent = t("say.watchOptional");
+  captureForm.elements.followup.placeholder = t("say.watchHint");
   captureFollowupHelp.textContent = "";
   captureNextTaskField.hidden = false;
   captureCreateTask.disabled = false;
-  captureSubmit.textContent = "完成並關閉問題";
+  captureSubmit.textContent = t("say.solveGo");
   if (typeof captureDialog.showModal === "function") captureDialog.showModal();
   else captureDialog.setAttribute("open", "");
   requestAnimationFrame(() => captureForm.elements.detail.focus());
@@ -2918,7 +2869,7 @@ function closeCaptureDialog() {
 }
 
 function configureCaptureForm(kind = captureForm.elements.kind.value) {
-  const preset = capturePresets[kind] || capturePresets.note;
+  const preset = capturePresets()[kind] || capturePresets().note;
   captureKicker.textContent = preset.kicker;
   captureDialogTitle.textContent = preset.title;
   captureIntro.textContent = preset.intro;
@@ -2936,7 +2887,7 @@ function configureCaptureForm(kind = captureForm.elements.kind.value) {
   captureTitleField.hidden = false;
   captureForm.elements.title.disabled = false;
   captureForm.elements.title.required = true;
-  captureTitleLabel.textContent = `${preset.titleLabel}（必填）`;
+  captureTitleLabel.textContent = t("manage.required", { label: preset.titleLabel });
   captureForm.elements.title.placeholder = preset.titlePlaceholder;
   captureDetailLabel.textContent = preset.detailLabel;
   captureForm.elements.detail.placeholder = preset.detailPlaceholder;
@@ -2947,7 +2898,7 @@ function configureCaptureForm(kind = captureForm.elements.kind.value) {
   const hasFollowup = Boolean(preset.followupLabel);
   captureFollowupField.hidden = !hasFollowup;
   captureForm.elements.followup.disabled = !hasFollowup;
-  captureFollowupLabel.textContent = preset.followupLabel || "下一步";
+  captureFollowupLabel.textContent = preset.followupLabel || t("say.next");
   captureForm.elements.followup.placeholder = preset.followupPlaceholder || "";
   captureFollowupHelp.textContent = preset.followupHelp || "";
 
@@ -2971,25 +2922,19 @@ function openScheduleDialog(scope, itemId = "") {
   scheduleTaskFields.querySelectorAll("input, select").forEach(control => { control.disabled = isProject; });
 
   if (isProject) {
-    scheduleTitle.textContent = `調整「${project.name}」期限`;
+    scheduleTitle.textContent = t("say.dueOf", { name: project.name });
     scheduleForm.elements.dueDate.value = normalizeDateValue(data.deadlineDate);
     scheduleForm.elements.dueTime.value = data.deadlineTime || "";
-    scheduleForm.elements.deadlineLabel.value = data.deadlineLabel || "";
+    scheduleForm.elements.deadlineLabel.value = deadlineName(data);
   } else {
     const task = data.tasks.find(item => item.id === itemId);
     if (!task) return;
-    scheduleTitle.textContent = `調整「${task.title}」時間`;
+    scheduleTitle.textContent = t("say.timeOf", { name: task.title });
     scheduleForm.elements.dueDate.value = normalizeDateValue(task.due);
     scheduleForm.elements.dueTime.value = task.dueTime || "";
     scheduleForm.elements.priority.value = task.priority || "normal";
   }
-  // Saving unchanged values is an empty operation: keep the button off until something differs.
-  const scheduleSubmit = scheduleForm.querySelector('[type="submit"]');
-  const scheduleValues = () => JSON.stringify([...new FormData(scheduleForm)]);
-  const scheduleInitial = scheduleValues();
-  const syncScheduleSubmit = () => { if (scheduleSubmit) scheduleSubmit.disabled = scheduleValues() === scheduleInitial; };
-  scheduleForm.oninput = scheduleForm.onchange = syncScheduleSubmit;
-  syncScheduleSubmit();
+  needsChange(scheduleForm);
   if (typeof scheduleDialog.showModal === "function") scheduleDialog.showModal();
   else scheduleDialog.setAttribute("open", "");
   requestAnimationFrame(() => scheduleForm.elements.dueDate.focus());
@@ -3007,49 +2952,43 @@ function taskTrail(data, task) {
   return names.join(" / ");
 }
 
+// i18n:start
 function getCommandCatalog() {
-  const commands = [
-    { kind: "說明", title: "任務用語辭典", detail: "查詢工作台的用詞、舊稱與例子", action: "glossary" },
-    { kind: "指令", title: "開啟設定", detail: "主題、文字大小、我的名字、備份與還原", action: "settings" },
-    { kind: "指令", title: "開啟今日要處理", detail: "查看各案待解決問題、逾期任務與近期截止事項", action: "attention" },
-    { kind: "資料", title: "匯出本機備份", detail: "下載任務板、問題、決策與紀錄的 JSON 備份", action: "export" },
-    { kind: "資料", title: "匯入本機備份", detail: "從先前匯出的 JSON 還原案件資料", action: "import" }
-  ];
+  const commands = [["help", "glossary"], ["command", "settings"], ["command", "attention"], ["data", "export"], ["data", "import"]].map(([kind, action]) => ({ kind: t("find." + kind), title: t("find." + action), detail: t(`find.${action}Text`), action }));
   topologyProjects.forEach(project => {
-    const snapshot = getProjectSnapshot(project);
-    // An archived case is still searchable, but every one of its results says so.
-    const frozen = workspaceData[project.id]?.lifecycle === "archived";
-    const where = frozen ? `${project.name}（已封存）` : project.name;
-    commands.push({ kind: "案件", title: project.name, detail: `${frozen ? "已封存 / " : ""}${snapshot.state} / ${snapshot.progress}% / ${snapshot.deadline.display}`, projectId: project.id, tab: "overview" });
-    commands.push({ kind: "快速新增", title: `在「${project.name}」新增紀錄`, detail: "進入案件並直接新增一筆紀錄", captureProjectId: project.id });
+    const data = workspaceData[project.id], snapshot = getProjectSnapshot(project), frozen = data?.lifecycle === "archived"; // still searchable, but every one of its results says so
+    const where = frozen ? t("case.archivedMark", { name: project.name }) : project.name, detail = (...parts) => parts.filter(Boolean).join(" / ");
+    commands.push({ type: "case", kind: t("find.case"), title: project.name, detail: detail(frozen && t("find.archived"), snapshot.state, `${snapshot.progress}%`, snapshot.deadline.display), projectId: project.id, tab: "overview" });
+    commands.push({ kind: t("find.quick"), title: t("find.addTo", { name: project.name }), detail: t("find.addToText"), captureProjectId: project.id });
     // A task is already listed below as a 任務; its map node would be the same result twice.
-    getProjectNodes(project, true).filter(node => node.type !== "cluster" && !node.linkedTaskId).forEach(node => commands.push({ kind: node.type === "issue" ? "問題節點" : "節點", title: node.label, detail: `${where} / ${node.date}`, nodeId: node.id }));
-    workspaceData[project.id].tasks.forEach(task => {
-      const due = getDueMeta(task.due, task.dueTime, task.status === "done");
-      const trail = taskTrail(workspaceData[project.id], task);
-      commands.push({ kind: "任務", title: task.title, detail: `${where}${trail ? ` / 屬於「${trail}」` : ""} / ${taskStatusLabel(task.status)} / ${due.both}`, projectId: project.id, tab: "board", recordId: task.id });
+    getProjectNodes(project, true).filter(node => node.type !== "cluster" && !node.linkedTaskId).forEach(node => commands.push({ kind: t(node.type === "issue" ? "find.issueNode" : "find.node"), title: node.label, detail: detail(where, node.date), nodeId: node.id }));
+    data.tasks.forEach(task => {
+      const trail = taskTrail(data, task);
+      commands.push({ kind: t("find.task"), title: task.title, detail: detail(where, trail && t("find.belongs", { name: trail }), statusWord(task.status), getDueMeta(task.due, task.dueTime, task.status === "done").both), projectId: project.id, tab: "board", recordId: task.id });
     });
-    workspaceData[project.id].issues.forEach(issue => commands.push({ kind: issue.status === "open" ? "待解決問題" : "已解決問題", title: issue.title, detail: `${where} / ${issueContextLabel(workspaceData[project.id], issue)}`, projectId: project.id, tab: "records", recordId: issue.id }));
-    workspaceData[project.id].files.forEach(file => commands.push({ kind: file.source === "link" ? "外部連結" : "資料", title: file.name, detail: `${where} / ${evidenceContextLabel(workspaceData[project.id], file)}${file.note ? ` / ${file.note}` : ""}${file.url ? ` / ${file.url}` : ""}`, projectId: project.id, tab: "files", recordId: file.id }));
+    data.issues.forEach(issue => commands.push({ kind: t(issue.status === "open" ? "find.issueOpen" : "find.issueDone"), title: issue.title, detail: detail(where, issueContextLabel(data, issue)), projectId: project.id, tab: "records", recordId: issue.id }));
+    data.files.forEach(file => commands.push({ kind: t(file.source === "link" ? "find.link" : "find.data"), title: file.name, detail: detail(where, evidenceContextLabel(data, file), file.note, file.url), projectId: project.id, tab: "files", recordId: file.id }));
   });
   return commands;
 }
+// i18n:end
 
 let visibleCommandItems = [];
 
+// i18n:start
 function renderCommandResults(query = "") {
   const normalized = query.trim().toLocaleLowerCase("zh-Hant");
   const catalog = getCommandCatalog();
   const matches = normalized
     ? catalog.filter(item => `${item.kind} ${item.title} ${item.detail}`.toLocaleLowerCase("zh-Hant").includes(normalized))
-    : catalog.filter(item => item.action || item.kind === "案件");
+    : catalog.filter(item => item.action || item.type === "case");
   visibleCommandItems = matches.slice(0, 12);
   const hiddenCount = matches.length - visibleCommandItems.length;
   uiState.commandSelection = Math.min(uiState.commandSelection, Math.max(0, visibleCommandItems.length - 1));
   commandResults.innerHTML = visibleCommandItems.length ? visibleCommandItems.map((item, index) => `
     <button class="command-result ${index === uiState.commandSelection ? "is-selected" : ""}" type="button" data-command-index="${index}">
       <span>${escapeHTML(item.kind)}</span><strong>${escapeHTML(item.title)}</strong><small>${escapeHTML(item.detail)}</small>
-    </button>`).join("") + (hiddenCount ? `<div class="command-more" role="status">還有 ${hiddenCount} 筆符合，請縮小關鍵字。</div>` : "") : `<div class="command-empty"><strong>找不到「${escapeHTML(commandInput.value.trim())}」</strong><span>已搜尋案件、任務、問題和文件。換個較短的字試試。</span><div class="d-actions"><button type="button" class="d-action" data-command-clear>清除文字</button></div></div>`;
+    </button>`).join("") + (hiddenCount ? `<div class="command-more" role="status">${t("find.more", { n: hiddenCount })}</div>` : "") : `<div class="command-empty"><strong>${tx("find.none", { name: commandInput.value.trim() })}</strong><span>${t("find.noneText")}</span><div class="d-actions"><button type="button" class="d-action" data-command-clear>${t("find.clear")}</button></div></div>`;
   const selectedResult = commandResults.querySelector(".is-selected");
   if (selectedResult) {
     const containerRect = commandResults.getBoundingClientRect();
@@ -3059,6 +2998,7 @@ function renderCommandResults(query = "") {
   }
 }
 
+// i18n:end
 function openCommandDialog(initialQuery = "") {
   commandTrigger = document.activeElement;
   commandInput.value = initialQuery;
@@ -3080,7 +3020,7 @@ function executeCommand(item) {
   closeCommandDialog();
   // Going somewhere is fine with a form open (the form keeps its own case). What would wipe that form, or swap its data, waits.
   if ((item.captureProjectId || item.action === "import") && document.querySelector('dialog:modal form [type="submit"]'))
-    return showToast("有一張表單還開著，這個動作沒有執行，你填的內容也沒有變動。請先儲存或取消那張表單。");
+    return showToast(t("find.formOpen"));
   if (item.action === "glossary") return window.open("./glossary.html", "_blank", "noopener");
   if (item.action === "settings") return settingsWindow.open();
   if (item.action === "attention") return openAttentionPanel();
@@ -3106,7 +3046,7 @@ function exportWorkspaceBackup() {
   link.download = `personal-assistant-backup-${new Date().toISOString().slice(0, 10)}.json`;
   link.click();
   setTimeout(() => URL.revokeObjectURL(url), 0);
-  showToast("本機備份已匯出");
+  showToast(t("say.exported"));
 }
 
 async function importWorkspaceBackup(file) {
@@ -3124,10 +3064,10 @@ async function importWorkspaceBackup(file) {
     if (!imported) throw new Error("No compatible project data");
     if (!commitOrRollback(before)) return;
     refreshProjectDataSurface();
-    showToast(`已還原 ${imported} 個案件的本機資料`);
+    showToast(t("say.imported", { x: imported }));
   } catch (error) {
     console.warn("Unable to import workspace backup", error);
-    showToast("備份沒有還原，現有資料沒有變動。請選擇由這個工作台匯出的備份檔。");
+    showToast(t("say.notRestored"));
   }
 }
 
@@ -3254,6 +3194,7 @@ document.addEventListener("click", event => {
   if (action === "open-command") openCommandDialog();
   if (action === "close-command") closeCommandDialog();
   if (action === "leave-project") leaveProjectRoom();
+  if (action === "case-list") openPortfolioView("cases");
   if (action === "open-capture") openCaptureDialog(event.target.closest("[data-capture-kind]")?.dataset.captureKind || "task");
   if (action === "close-capture") leaveDialog(captureDialog);
   if (action === "open-project-schedule") openScheduleDialog("project");
@@ -3342,14 +3283,14 @@ backupInput.addEventListener("change", () => {
 linkForm.addEventListener("submit", event => {
   event.preventDefault();
   const data = workspaceData[linkFlow.projectId];
-  if (!data) return showFormError(linkForm, caseGoneMessage);
+  if (!data) return showFormError(linkForm, t(caseGone));
   const formData = new FormData(linkForm);
   const title = String(formData.get("title") || "").trim();
   const url = normalizeExternalUrl(formData.get("url"));
   const note = String(formData.get("note") || "").trim();
 
   if (!url) {
-    linkUrl.setCustomValidity("請輸入有效的 http 或 https 網址");
+    linkUrl.setCustomValidity(t("say.needUrl"));
     linkUrl.reportValidity();
     return;
   }
@@ -3359,26 +3300,26 @@ linkForm.addEventListener("submit", event => {
       documentModel.mutate(() => {
         documentModel.source({ url, name: title, note, projectId: linkFlow.projectId, ...linkTarget });
       });
-      closeLinkDialog(); showToast(savedMessage("來源已加入目前對象；已存的連結會直接沿用", linkFlow.projectId));
+      closeLinkDialog(); showToast(savedMessage(t("say.sourceAdded"), linkFlow.projectId));
     } catch (error) { showFormError(linkForm, error); }
     return;
   }
   if (data.files.some(file => file.id !== linkFlow.evidenceId && file.source === "link" && normalizeExternalUrl(file.url) === url)) {
-    showFormError(linkForm, "這個案件已有相同連結，沒有重複加入。請改用原有的連結，或換一個網址。");
+    showFormError(linkForm, t("say.sameLink"));
     linkUrl.focus();
     return;
   }
   const before = takeSnapshot();
   const existing = linkFlow.evidenceId ? data.files.find(file => file.id === linkFlow.evidenceId && file.source === "link") : null;
   const { linkedType, linkedId } = resolveEvidenceTarget(data, linkTarget);
-  const evidence = existing || { id: `link-${Date.now()}`, size: "網頁連結", date: currentDateLabel(), source: "link", linkedType, linkedId };
+  const evidence = existing || { id: `link-${Date.now()}`, size: "網頁連結", date: currentDateLabel(), source: "link", linkedType, linkedId }; // i18n-data
   Object.assign(evidence, { name: title, url, note, linkedType, linkedId });
   if (!existing) data.files.push(evidence);
-  data.activity.unshift({ id: `activity-link-${Date.now()}`, evidenceId: evidence.id, kind: "note", title: `${existing ? "更新" : "加入"}連結：${title}`, detail: `${evidenceContextLabel(data, evidence)} / ${note || url}`, date: currentDateLabel() });
+  data.activity.unshift({ id: `activity-link-${Date.now()}`, evidenceId: evidence.id, kind: "note", ...recordText(said(existing ? "stored.linkEdit" : "stored.linkIn", { x: title }), [evidencePlace(data, evidence), note || url]), date: currentDateLabel() });
   if (!saveFromForm(linkForm, before)) return;
   closeLinkDialog();
   refreshProjectDataSurface();
-  showToast(savedMessage(existing ? "外部連結已更新" : "外部連結已保存", linkFlow.projectId));
+  showToast(savedMessage(existing ? t("say.linkUpdated") : t("say.linkSaved"), linkFlow.projectId));
 });
 
 linkUrl.addEventListener("input", () => linkUrl.setCustomValidity(""));
@@ -3425,18 +3366,18 @@ captureForm.addEventListener("submit", event => {
   const requestedPriority = String(formData.get("priority") || "normal");
   const priority = new Set(["normal", "medium", "high"]).has(requestedPriority) ? requestedPriority : "normal";
   const projectId = captureFlow.projectId, data = workspaceData[projectId];
-  if (!data) return showFormError(captureForm, caseGoneMessage);
+  if (!data) return showFormError(captureForm, t(caseGone));
   const before = takeSnapshot();
 
   if (captureFlow.mode === "complete-task") {
     const task = data.tasks.find(item => item.id === captureFlow.taskId);
     if (!task || !detail) return;
     if (getTaskBlockers(data, task).length || data.issues.some(issue => issue.taskId === task.id && issue.status === "open")) {
-      showFormError(captureForm, "這項任務還有未完成的前置任務或待解決問題，沒有完成。請先處理它們。");
+      showFormError(captureForm, t("say.taskBlocked"));
       return;
     }
     if (createTask && !followup) {
-      showFormError(captureForm, "請先填寫下一步，才能建立任務");
+      showFormError(captureForm, t("say.needNext"));
       captureForm.elements.followup.focus();
       return;
     }
@@ -3445,17 +3386,11 @@ captureForm.addEventListener("submit", event => {
     task.completedAt = currentDateLabel();
     if (task.review) task.review = { ...task.review, result: detail, confirmedAt: new Date().toISOString() };
     const nextTask = createTask ? createNextTaskFromRecord(data, { title: followup, sourceTaskId: task.id, sourceIssueId: task.sourceIssueId || "" }) : null;
-    data.activity.unshift({
-      id: `activity-complete-${task.id}-${Date.now()}`,
-      kind: "task",
-      title: `完成任務：${task.title}`,
-      detail: `${detail}${nextTask ? ` / 已建立下一步：${nextTask.title}` : followup ? ` / 後續：${followup}` : ""}`,
-      date: currentDateLabel()
-    });
+    data.activity.unshift({ id: `activity-complete-${task.id}-${Date.now()}`, kind: "task", ...recordText(said("stored.taskDone", { x: task.title }), [detail, nextTask ? said("stored.nextMadeOf", { x: nextTask.title }) : followup && said("stored.after", { x: followup })]), date: currentDateLabel() });
     if (!saveFromForm(captureForm, before)) return;
     closeCaptureDialog();
     refreshProjectDataSurface();
-    showToast(savedMessage(nextTask ? "任務已完成，下一步已進入任務板" : "任務已完成，完成說明已保留", projectId));
+    showToast(savedMessage(nextTask ? t("say.doneWithNext") : t("say.doneKept"), projectId));
     return;
   }
 
@@ -3463,7 +3398,7 @@ captureForm.addEventListener("submit", event => {
     const issue = data.issues.find(item => item.id === captureFlow.issueId);
     if (!issue || !detail) return;
     if (createTask && !followup) {
-      showFormError(captureForm, "請先填寫後續事項，才能建立任務");
+      showFormError(captureForm, t("say.needAfter"));
       captureForm.elements.followup.focus();
       return;
     }
@@ -3475,44 +3410,44 @@ captureForm.addEventListener("submit", event => {
     const linkedNode = data.timeline.find(node => node.linkedRecordId === issue.id);
     if (linkedNode) {
       linkedNode.decision = detail;
-      linkedNode.next = followup || "處理完成，保留紀錄供後續回顧。";
+      linkedNode.next = followup || "處理完成，保留紀錄供後續回顧。"; // i18n-data
     }
     // The time line finds it by this id.
-    deliveryModel.record(data, data.tasks.find(task => task.id === issue.taskId), `解決問題：${issue.title}`,
-      `${detail}${followup ? ` / 後續：${followup}` : ""}${nextTask ? " / 已建立下一步任務" : ""}`, { id: `activity-resolve-${Date.now()}`, kind: "issue" });
+    deliveryModel.record(data, data.tasks.find(task => task.id === issue.taskId), said("stored.issueSolved", { x: issue.title }),
+      [detail, followup && said("stored.after", { x: followup }), nextTask && said("stored.nextMade")], { id: `activity-resolve-${Date.now()}`, kind: "issue" });
     if (!saveFromForm(captureForm, before)) return;
     closeCaptureDialog();
     refreshProjectDataSurface();
-    showToast(savedMessage(nextTask ? "問題已關閉，下一步已進入任務板" : "已保留處理結果並關閉問題", projectId));
+    showToast(savedMessage(nextTask ? t("say.solvedWithNext") : t("say.solvedSaved"), projectId));
     return;
   }
 
   if (!title) return;
   if (kind === "decision" && createTask && !followup) {
-    showFormError(captureForm, "請先填寫下一步，才能建立任務");
+    showFormError(captureForm, t("say.needNext"));
     captureForm.elements.followup.focus();
     return;
   }
   const id = `${kind}-${Date.now()}`;
   const date = currentDateLabel();
   let timelineRecord = null;
-  if (kind === "task") data.tasks.push({ id, title, detail: detail || "尚未補充說明", due: dueDate || "", dueTime, priority, status: "queue" });
+  if (kind === "task") data.tasks.push({ id, title, detail: detail || "尚未補充說明", due: dueDate || "", dueTime, priority, status: "queue" }); // i18n-data
   if (kind === "issue") {
     const requestedTaskId = issueSource.startsWith("task:") ? issueSource.slice(5) : "";
     const linkedTask = data.tasks.find(item => item.id === requestedTaskId);
     const scope = linkedTask ? "task" : "project";
     const impact = scope === "task" && requestedImpact === "local" ? "local" : "project";
-    timelineRecord = { id, title, detail: detail || "尚未補充說明", response: followup, next: followup || "待確認下一步", status: "open", date, scope, taskId: linkedTask?.id || "", impact };
+    timelineRecord = { id, title, detail: detail || "尚未補充說明", response: followup, next: followup || "待確認下一步", status: "open", date, scope, taskId: linkedTask?.id || "", impact }; // i18n-data
     data.issues.unshift(timelineRecord);
   }
   if (kind === "decision") {
     const linkedIssue = data.issues.find(item => item.id === issueId);
     if (!linkedIssue) {
-      showFormError(captureForm, "請先選擇這項決策回應的問題");
+      showFormError(captureForm, t("say.needIssue"));
       captureIssueSelect.focus();
       return;
     }
-    timelineRecord = { id, title, detail: detail || "尚未補充理由", next: followup, date, issueId };
+    timelineRecord = { id, title, detail: detail || "尚未補充理由", next: followup, date, issueId }; // i18n-data
     data.decisions.unshift(timelineRecord);
     const nextTask = createTask ? createNextTaskFromRecord(data, { title: followup, sourceIssueId: issueId, sourceDecisionId: id }) : null;
     if (nextTask) timelineRecord.nextTaskId = nextTask.id;
@@ -3520,17 +3455,16 @@ captureForm.addEventListener("submit", event => {
   if (kind === "note") timelineRecord = { id, title, detail: detail || "已新增紀錄。", next: followup, date };
   if (timelineRecord) appendTimelineNode(projectId, timelineRecord, kind);
   const linkedIssue = kind === "decision" ? data.issues.find(item => item.id === issueId) : null;
-  const issueContext = kind === "issue" ? issueContextLabel(data, timelineRecord) : "";
   const activityDetail = kind === "task"
-    ? `${detail || "尚未補充說明"} / ${calendarDate(dueDate, dueTime)} / ${priorityLabel(priority)}`
-    : `${linkedIssue ? `回應問題：${linkedIssue.title} / ` : issueContext ? `${issueContext} / ` : ""}${detail || "已新增紀錄。"}${followup ? ` / 下一步：${followup}` : ""}${kind === "decision" && timelineRecord?.nextTaskId ? " / 已建立下一步任務" : ""}`;
+    ? [detail || said("stored.noDetail"), onDay(deliveryModel.dueText(dueDate, dueTime)), said("stored." + { high: "vHigh", medium: "vMedium", normal: "vNormal" }[priority])]
+    : [linkedIssue ? said("stored.answers", { x: linkedIssue.title }) : kind === "issue" ? issueContextPieces(data, timelineRecord) : "", detail || said("stored.noteAdded"), followup && said("stored.next", { x: followup }), kind === "decision" && timelineRecord?.nextTaskId && said("stored.nextMade")];
   const activityTaskId = kind === "issue" ? timelineRecord.taskId : linkedIssue?.taskId || "";
   // Its id is that of the problem, decision or note: deleting one finds the other by it.
   deliveryModel.record(data, data.tasks.find(task => task.id === activityTaskId), title, activityDetail, { id: `activity-${id}`, kind });
   if (!saveFromForm(captureForm, before)) return;
   closeCaptureDialog();
   refreshProjectDataSurface();
-  showToast(savedMessage(`已新增${kindLabel(kind)}`, projectId));
+  showToast(savedMessage(t("say.added", { x: kindLabel(kind) }), projectId));
 });
 
 scheduleForm.addEventListener("submit", event => {
@@ -3541,13 +3475,14 @@ scheduleForm.addEventListener("submit", event => {
   const dueDate = normalizeDateValue(formData.get("dueDate") || "");
   const dueTime = String(formData.get("dueTime") || "").slice(0, 5);
   const projectId = scheduleFlow.projectId, data = workspaceData[projectId];
-  if (!data) return showFormError(scheduleForm, caseGoneMessage);
+  if (!data) return showFormError(scheduleForm, t(caseGone));
   const before = takeSnapshot();
 
   if (scope === "project") {
-    const label = String(formData.get("deadlineLabel") || "").trim() || "案件期限";
+    const typed = String(formData.get("deadlineLabel") || "").trim(), label = typed === deadlineName(data) ? data.deadlineLabel || "" : typed; // our own two names are kept as what they are, not as a word
     const moved = deliveryModel.dueChange("交付日", deliveryModel.dueText(data.deadlineDate, data.deadlineTime), deliveryModel.dueText(dueDate, dueTime));
-    const renamed = label !== (data.deadlineLabel || "") ? `期限名稱「${label}」` : "";
+    const renamed = label !== (data.deadlineLabel || "") ? label ? said("stored.dueNamed", { x: label }) : said("stored.dueNamed", { x: said("case.dueKind") }) : "";
+    if (!moved && !renamed) return closeScheduleDialog(); // the form waits for a change; this is for whoever calls it another way
     data.deadlineDate = dueDate;
     data.deadlineTime = dueDate ? dueTime : "";
     data.deadlineLabel = label;
@@ -3558,7 +3493,7 @@ scheduleForm.addEventListener("submit", event => {
       deadlineTask.due = dueDate || "";
       deadlineTask.dueTime = dueDate ? dueTime : "";
     }
-    deliveryModel.record(data, null, "調整交付日", [moved?.text, renamed].filter(Boolean).join(" · "), { kind: "note", ...moved?.more });
+    deliveryModel.record(data, null, said("stored.deliveryMoved"), [moved?.piece, renamed], { kind: "note", ...moved?.more });
   } else if (scope === "task") {
     const task = data.tasks.find(item => item.id === itemId);
     if (!task) return;
@@ -3566,6 +3501,7 @@ scheduleForm.addEventListener("submit", event => {
     const priority = new Set(["normal", "medium", "high"]).has(requestedPriority) ? requestedPriority : "normal";
     const moved = deliveryModel.dueChange("期限", deliveryModel.dueText(task.due, task.dueTime), deliveryModel.dueText(dueDate, dueTime));
     const ranked = changed("優先順序", priorityLabel(task.priority || "normal"), priorityLabel(priority));
+    if (!moved && !ranked) return closeScheduleDialog();
     task.due = dueDate || "";
     task.dueTime = dueDate ? dueTime : "";
     task.priority = priority;
@@ -3575,13 +3511,13 @@ scheduleForm.addEventListener("submit", event => {
       data.deadlineDate = dueDate;
       data.deadlineTime = dueDate ? dueTime : "";
     }
-    deliveryModel.record(data, task, moved ? "調整任務期限" : "調整優先順序", [moved?.text, ranked?.text].filter(Boolean).join(" · "), allChanges(moved, ranked));
+    deliveryModel.record(data, task, said(moved ? "stored.dueMoved" : "stored.rankMoved"), [moved?.piece, ranked?.piece], allChanges(moved, ranked));
   } else return;
 
   if (!saveFromForm(scheduleForm, before)) return;
   closeScheduleDialog();
   refreshProjectDataSurface();
-  showToast(savedMessage(scope === "project" ? "案件期限已更新" : "任務期限已更新", projectId));
+  showToast(savedMessage(t(scope === "project" ? "say.caseDueSaved" : "say.taskDueSaved"), projectId));
 });
 
 // The canvas owns its gestures; the surrounding reading/forms keep native zoom.

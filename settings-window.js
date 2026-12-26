@@ -21,7 +21,7 @@
   // ---------- 紀錄（只增加，不改寫）
   const logs = { restore: "log.restore", case: "log.case", raw: "log.raw" };
   const logOf = kind => deletionLog.filter(item => item.kind === kind);
-  const by = ({ actor, via }) => actor && via ? t("log.by", { name: actor, place: i18n.record(via) }) : actor || (via ? t("log.byPlace", { place: i18n.record(via) }) : "");
+  const by = ({ actor, via }) => actor && via ? t("log.by", { name: meName(actor), place: i18n.record(via) }) : meName(actor) || (via ? t("log.byPlace", { place: i18n.record(via) }) : "");
   const logList = kind => `<div class="v-rows v-log"><ol>${logOf(kind).map(item => `<li class="${item.undone ? "is-undone" : ""}"><time datetime="${e(item.at)}">${e(i18n.when(item.at))}</time><div><b>${e(kind === "case" ? item.detail : kind === "raw" ? i18n.record(item.detail) : item.undone ? t("log.undone", { title: i18n.record(item.title) }) : i18n.record(item.title))}</b>${[
     kind === "restore" && i18n.record(item.detail), by(item), item.undone && t("log.undoneBy", { when: i18n.when(item.undone.at), by: by(item.undone) }), item.undone && i18n.record(item.undone.detail)].filter(Boolean).map(line => `<p>${e(line)}</p>`).join("")}</div></li>`).join("")}</ol></div>`;
 

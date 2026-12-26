@@ -35,16 +35,23 @@ const i18n = (() => {
   const daysFrom = date => { const now = new Date(); return Math.round((Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) - Date.UTC(now.getFullYear(), now.getMonth(), now.getDate())) / 86400000); };
   const first = words => words.charAt(0).toLocaleUpperCase(locales[lang]) + words.slice(1);
   // 月日；不是今年才寫年。
-  const calendar = value => { const date = asDate(value); return format(date, { month: "2-digit", day: "2-digit", ...(date.getFullYear() === new Date().getFullYear() ? {} : { year: "numeric" }) }); };
+  const pad = n => String(n).padStart(2, "0");
+  // 寫法在語言檔（date.day、date.dayYear）：01/02 在英文裡會讀錯，所以英文寫月份的名稱。
+  const calendar = value => { const date = asDate(value), m = date.getMonth() + 1, d = date.getDate(); return t(date.getFullYear() === new Date().getFullYear() ? "date.day" : "date.dayYear", { yyyy: String(date.getFullYear()), m: String(m), mm: pad(m), d: String(d), dd: pad(d), mon: format(date, { month: "short" }) }); };
   // 昨天、今天、明天、後天、N 天後（到 7），其餘寫月日：和 app.js 的 dayLabel 同一條規則。
-  function day(value) {
+  // `inside`: in the middle of a line (due tomorrow), so without a capital.
+  function day(value, inside = false) {
     const date = asDate(value), days = daysFrom(date);
-    return days < -1 || days > 7 ? calendar(date) : first(new Intl.RelativeTimeFormat(locales[lang], { numeric: "auto" }).format(days, "day"));
+    if (days < -1 || days > 7) return calendar(date);
+    const words = new Intl.RelativeTimeFormat(locales[lang], { numeric: "auto" }).format(days, "day"); return inside ? words : first(words);
   }
   const clock = value => format(asDate(value), { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
   const when = value => t("date.when", { day: day(value), time: clock(value) });
   const stamp = value => t("date.when", { day: calendar(value), time: clock(value) });
   const overdue = days => t("date.overdue", { n: Math.abs(days) });
+
+  // 幾句話接在一起：英文中間空一格，中日文不空。
+  const sentences = (...parts) => parts.filter(Boolean).join(lang === "en" ? " " : "");
 
   // ---- 給人看的錯誤：訊息照現在的語言，並記得它是我們自己寫的（userMessage 才不會把它當成瀏覽器的錯誤丟掉）。
   const error = (key, params = {}) => Object.assign(new Error(t(key, params)), { said: key });
@@ -67,6 +74,21 @@ const i18n = (() => {
     }).join(t("list.semicolon"));
   }
 
+  // 紀錄在案件裡的寫法。資料是中文；中文檔裡 stored.* 的字就是資料的寫法，其他語言照同一個鍵換。人名、案名、使用者自己寫的字原樣。
+  // 先照整句找，再照「 · 」與「；」分段找；認不出來的就照原來的字。
+  let forms = null;
+  function stored(text) {
+    if (!text) return text;
+    if (lang === base) return String(text).split(/( · |；| \/ )/).map(piece => { const date = piece.match(/^(\d{4}-\d\d-\d\d)(?: (\d\d:\d\d))?$/); return date ? calendar(date[1]) + (date[2] ? " " + date[2] : "") : piece; }).join("");
+    forms ??= Object.entries(tables[base]).filter(([key]) => key.startsWith("stored.")).map(([key, words]) => { const names = [...words.matchAll(/\{(\w+)/g)].map(found => found[1]); return { key, words, names, form: new RegExp("^" + words.replace(/[.*+?^$()|[\]\\]/g, "\\$&").replace(/\{\w+\}/g, hole => ({ "{n}": "(\\d+)", "{day}": "(\\d{4}-\\d\\d-\\d\\d|未排定|尚未發生)", "{phase}": "(開始任務|送交確認|完成交付)" })[hole] || (names.length > 1 && !words.endsWith(hole) ? "([\\s\\S]+?)" : "([\\s\\S]+)")) + "$") }; }).sort((a, b) => a.names.length - b.names.length || b.words.length - a.words.length); // i18n-data
+    const known = piece => { const date = piece.match(/^(\d{4}-\d\d-\d\d)(?: (\d\d:\d\d))?$/); if (date) return calendar(date[1]) + (date[2] ? " " + date[2] : ""); for (const { key, names, form } of forms) { const found = piece.match(form); if (found) return t(key, Object.fromEntries(names.map((name, i) => [name, name === "n" ? Number(found[i + 1]) : known(found[i + 1]) ?? found[i + 1]]))); } };
+    return known(text) ?? text.split(/( · |；| \/ )/).map((piece, index) => piece === "；" ? t("list.semicolon") : index % 2 ? piece : lang === "en" && { "（": "(", "）": ")" }[piece] || (known(piece) ?? piece)).join(""); // i18n-data
+  }
+  // 系統自己放進欄位的固定句子（「尚未補充說明」）：整句相同才換，使用者寫的字原樣。
+  function constant(text) { if (lang === base || !text) return text; const key = Object.keys(tables[base]).find(name => name.startsWith("stored.") && tables[base][name] === text); return key ? t(key) : text; }
+  // 要寫進資料的字：不論畫面是哪一種語言，都照中文寫。
+  function inRecord(write) { const now = lang; use(base); try { return write(); } finally { use(now); } }
+
   function refresh() {
     const next = resolve(chosen());
     if (next === lang) return;
@@ -75,12 +97,13 @@ const i18n = (() => {
   }
   document.documentElement.lang = lang;
   addEventListener("appsettings", refresh); addEventListener("storage", refresh); addEventListener("languagechange", refresh);
-  return { add: (name, table) => { tables[name] = { ...tables[name], ...table }; }, t, tx, day, when, stamp, calendar, clock, overdue, error, record, resolve, languages, tables, get lang() { return lang; } };
+  return { add: (name, table) => { tables[name] = { ...tables[name], ...table }; }, t, tx, day, when, stamp, calendar, clock, overdue, error, sentences, record, stored, constant, has: key => key in tables[base], isAny: (text, key) => languages.some(name => tables[name]?.[key] === text), inRecord, resolve, languages, tables, get lang() { return lang; } };
 })();
 const { t, tx } = i18n;
 /* 靜態 HTML 裡的字：data-t="鍵"，屬性用 data-t-label（aria-label）、data-t-title。 */
 function translatePage(root = document) {
   for (const el of root.querySelectorAll("[data-t]")) el.textContent = t(el.dataset.t);
+  for (const el of root.querySelectorAll("[data-t-placeholder]")) el.placeholder = t(el.dataset.tPlaceholder);
   for (const el of root.querySelectorAll("[data-t-label]")) el.setAttribute("aria-label", t(el.dataset.tLabel));
 }
 addEventListener("languagechange-app", () => translatePage());

@@ -54,6 +54,6 @@
 
 /* Keep touch form focus from triggering Safari's small-input auto zoom. */
 @media (pointer: coarse) {
-  body :is(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), textarea, select) { font-size: var(--fs-row); }
+  body :is(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), textarea, select) { font-size: max(16px, var(--fs-row)); }
 }
 [data-map-files] { display: grid; gap: 10px; } [data-map-files]:empty { display: none; }

@@ -34,7 +34,7 @@
 .v-app > .v-side { grid-area: 1 / 1 / -1 / 2; } .v-app > .w-conflict { grid-area: 1 / 2; margin: var(--frame) var(--frame) 0 0; border-radius: var(--r2); box-shadow: inset 0 0 0 1px var(--hair2); }
 .v-app > .workspace { grid-area: 2 / 2; margin: var(--frame) var(--frame) var(--frame) 0; border: 1px solid var(--hair2); border-radius: var(--r3); overflow: hidden; background: radial-gradient(760px 380px at 12% -8%, var(--glow), transparent 72%), var(--f-page); box-shadow: var(--sh-page); }
 /* 工作區的光要透得過來：頁首與還沒改版的頁面，本來就和底同色的地方不再各自塗一層 */
-.v-app .workspace > :is(.workspace-heading, .list-region, .map-region, .project-room, .w-load-error, .boot-note), .v-app :is(.map-guide, .map-empty, .project-room-header, .project-tabs) { background-color: transparent; }
+.v-app .workspace > :is(.workspace-heading, .list-region, .map-region, .project-room, .w-load-error, .boot-note), .v-app :is(.map-guide, .map-empty) { background-color: transparent; }
 /* 側面板貼著工作區的右邊，同一個圓角 */
 .v-app .node-inspector { top: calc(var(--frame) + 1px + var(--notice-height, 0px)); right: calc(var(--frame) + 1px); bottom: calc(var(--frame) + 1px); border-radius: 0 calc(var(--r3) - 1px) calc(var(--r3) - 1px) 0; transform: translateX(calc(100% + var(--frame) + 1px)); }
 .v-app:has(> .w-conflict) .node-inspector { top: calc(var(--frame) * 2 + 1px + var(--notice-height, 0px)); }
@@ -49,9 +49,7 @@
 .v-pick { position: relative; display: inline-flex; } .v-pick > .ico { position: absolute; right: 6px; top: 50%; width: 14px; height: 14px; margin-top: -7px; }
 .v-app .workspace-summary { gap: 16px; color: var(--text-3); font-size: var(--t-sub); line-height: 1.45; } .v-app .workspace-summary b { margin: 0; color: var(--text-1); font-size: var(--t-ui); font-weight: 500; }
 
-/* 首頁還沒改版：工作區比整個視窗窄，左右欄照新的比例分，字距不動 */
-.v-app .d-home { grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); } .v-app .d-home-side { --state-w: 108px; } .v-app .d-home-side .d-home-text { padding-right: 12px; } .v-app .d-now { margin-bottom: 16px; } .v-app .is-lead .d-home-text strong { font-size: var(--t-lead); } .v-app .d-home-stop .is-lead .d-home-due b { font-size: var(--t-due); } .v-app.is-my-work .list-region { padding-top: 16px; }
-.v-app .d-next-row { grid-template-columns: 84px minmax(0, 1fr) auto; } .v-app :is(.d-next-rest, .d-next-ask) { padding-left: calc(84px + var(--s-3)); }
+/* 首頁還沒改版：工作區比整個視窗窄，左右欄照新的比例分，字距不動 */ 
 
 /* ---------- 側欄 */
 .v-side { position: relative; z-index: 21; display: flex; flex-direction: column; min-width: 0; min-height: 0; padding: 10px 8px 8px; user-select: none; }
@@ -88,9 +86,11 @@
 /* 名稱提示：只有圖示的鍵，滑過 250ms 後出現 */
 [data-tip] { position: relative; } .v2 .v-ib[data-tip]::after, .is-rail .v-side [data-tip]::after { content: attr(data-tip); position: absolute; z-index: 9; left: calc(100% + 8px); top: 50%; padding: 4px 8px; border: 1px solid var(--hair2); border-radius: var(--r1); background: var(--f-group); color: var(--text-1); font-size: var(--t-sub); font-weight: 400; line-height: 1.45; white-space: nowrap; opacity: 0; visibility: hidden; pointer-events: none; transform: translate(-3px, -50%); transition: opacity 120ms 250ms, transform 120ms 250ms, visibility 0s 250ms; }
 .v2 .v-ib.is-left[data-tip]::after { left: auto; right: calc(100% + 6px); } .v2 .v-ib[data-tip]:is(:hover, :focus-visible)::after, .is-rail .v-side [data-tip]:is(:hover, :focus-visible)::after { opacity: 1; visibility: visible; transform: translate(0, -50%); }
-/* 選單（＋、個人工作台）：和外殼同一種面 */
-.d-row-pop.is-shell { width: auto; min-width: 188px; max-width: 320px; padding: 4px; border-color: var(--hair2); border-radius: var(--r2); background: var(--f-group); box-shadow: var(--sh-dlg); }
-.d-row-pop.is-shell .d-row-item { display: flex; align-items: center; gap: 12px; min-height: var(--h-item); padding: 0 10px; border-radius: var(--r1); font-size: var(--t-ui); } .d-row-pop.is-shell .d-row-item:is(:hover, :focus-visible) { background: var(--f-ctl2); } .d-row-pop.is-shell .d-row-item :is(small, .ico) { margin-left: auto; color: var(--text-3); font-size: var(--t-sub); } .d-row-pop.is-shell [role="separator"] { margin: 4px 0; background: var(--hair); }
+/* 選單只有一種（⋯、＋、工作區、篩選、每一個下拉）；手機的「⋯」是底部面板，同樣的項目，高度在 mobile.css */
+.d-row-pop { position: fixed; z-index: 50; inset: auto; width: max-content; min-width: 188px; max-width: min(320px, calc(100vw - 16px)); margin: 0; padding: 4px; overflow-y: auto; border: 1px solid var(--hair2); border-radius: var(--r2); background: var(--f-group); box-shadow: var(--sh-dlg); color: var(--text-1); }
+.d-row-item { text-decoration: none; display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: var(--h-item); padding: 0 10px; border: 0; border-radius: var(--r1); background: transparent; color: var(--text-1); font-size: var(--t-ui); line-height: 1.4; text-align: left; cursor: pointer; }
+.d-row-item > span { min-width: 0; overflow-wrap: anywhere; } .d-row-item :is(small, .ico) { flex: none; margin-left: auto; color: var(--text-3); font-size: var(--t-sub); } .d-row-item[aria-checked="true"] .ico { color: var(--ac); }
+.d-row-item:is(:hover, :focus-visible) { background: var(--f-ctl2); } .d-row-item:focus-visible { outline-offset: -2px; } .d-row-item:disabled { color: var(--text-3); cursor: default; }
 
 /* ---------- 設定視窗：上緣固定，高度跟內容走 */
 .v-dlg.v-dlg { width: min(900px, 100vw - 48px); max-width: none; height: fit-content; min-height: 300px; max-height: min(720px, 100dvh - max(24px, 12vh) - 24px); margin: max(24px, 12vh) auto auto; padding: 0; border: 0; border-radius: var(--r3); background: radial-gradient(560px 300px at 60% -10%, var(--glow), transparent 75%), var(--f-dlg); box-shadow: var(--sh-dlg); overflow: hidden; translate: none; transition: none; opacity: 1; }
@@ -140,41 +140,8 @@
    內容和 delivery.css、styles.css 的 @media (max-width: 1200／1100／990px) 相同；那一頁改版後就一起刪。 */
 .v-app > .workspace { container: page / inline-size; }
 /* 案件頁首：標題先拿到寬度。右邊的數字先縮間距（1440 的視窗展開側欄，工作區是 1206），還是會讓標題折行時（is-tight，app.js 的 fitCaseHead 量的），狀況那一行收到數字底下 */
-@container page (max-width: 1360px) { .project-room-header { gap: var(--s-4); } .project-figures { column-gap: 20px; } }
-.v-app .project-room-header.is-tight { min-height: 139px; padding-block: 12px; }
-.v-app .is-tight .project-figures { flex-wrap: wrap; justify-content: flex-end; row-gap: 2px; }
-.v-app .is-tight .project-figures > .project-status-line { order: 3; flex: none; width: 0; min-width: 100%; max-width: none; } .v-app .is-tight .project-status-line > .d-case-marks { flex: none; }
-@container page (max-width: 1200px) {
-  .d-home-entry.has-fold { position: relative; }
-  .d-home-entry.has-fold .d-home-row.d-home-row { grid-template: "due text" auto ". action" auto / var(--state-w) minmax(0, 1fr); }
-  .d-home-stop .d-home-entry.has-fold .d-home-row.d-home-row { grid-template: "text due" auto "action action" auto / minmax(0, 1fr) auto; }
-  .d-home-entry.has-fold .d-home-row.d-home-row > .d-home-due[data-tier] { grid-area: due; margin-right: 0; }
-  .d-home-entry.has-fold .d-home-row.d-home-row > .d-home-text { grid-area: text; }
-  .d-home-entry.has-fold .d-home-row > .d-home-action { grid-area: action; justify-self: start; }
-  .d-home-entry.has-fold > .d-home-follow { position: absolute; right: var(--s-3); bottom: 2px; }
-}
-@container page (max-width: 1100px) {
-  .d-portfolio-project { grid-template-columns: minmax(0, 1fr); }
-  .d-case-head { grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
-  .d-next-row.d-next-row { grid-template: "days name" auto "days mine" auto / 104px minmax(0, 1fr); } .d-next-days { grid-area: days; } .d-next-row > strong { grid-area: name; } .d-next-row > .d-next-mine { grid-area: mine; }
-  .d-next-row { margin-bottom: var(--s-1); } .d-next-case:first-of-type .d-next-row.d-next-row { align-items: start; } .d-next-case:first-of-type .d-next-days { align-self: center; } .d-next-mine:empty { display: none; }
-  .d-home-following .d-home-entry { flex-wrap: wrap; padding-bottom: var(--s-1); }
-  .d-home-following .d-home-row { flex: 1 0 100%; grid-template: "due action" auto "text text" auto / minmax(0, 1fr) auto; }
-  .d-home-following .d-home-due { grid-area: due; } .d-home-following .d-home-text { grid-area: text; padding: 0; } .d-home-following .d-home-action { grid-area: action; }
-  .d-home-following .d-home-follow.d-home-follow { min-height: 32px; margin-left: calc(var(--s-2) * -1); }
-  .d-case-fold.d-case-fold { margin-left: 0; }
-  .d-case-works { padding-left: 32px; }
-  .d-case-works > .d-tree-item { --hang: 20px; }
-  .d-case-works > .d-tree-item:first-child > .d-tree-row > .d-branch { left: calc(var(--row-inset) - var(--hang)); width: calc(var(--hang) + 6px); background: none; }
-  .d-case-works > .d-tree-item:first-child > .d-tree-row > .d-branch path { display: inline; } .d-case-works > .d-tree-item:first-child > .d-tree-row > .d-branch:not(.is-late) { z-index: auto; }
-  .d-case-line { display: none; }
-}
 @container page (max-width: 940px) {
-  .d-board { grid-template-columns: repeat(2, minmax(0, 1fr)); } .d-detail-grid, .d-overview-grid { grid-template-columns: minmax(0, 1fr); } .d-side { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-7); } :is(.d-overview-grid, .d-detail-grid) > .d-side { padding-top: var(--s-5); border-top: 1px solid var(--rule); } :is(.d-overview-grid, .d-detail-grid) > .d-side::before { display: none; } .d-side section + section { margin-top: 0; }
-}
-
-@container page (max-width: 800px) {
-  .d-home.d-home { grid-template: none / minmax(0, 1fr); } .d-home > .d-home-side { grid-area: auto; margin-top: 40px; } .d-home > .d-home-side::before { display: none; }
+  .d-board { grid-template-columns: repeat(2, minmax(0, 1fr)); } .d-detail-grid { grid-template-columns: minmax(0, 1fr); } .d-side { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-7); } :is( .d-detail-grid) > .d-side { padding-top: var(--s-5); border-top: 1px solid var(--rule); } :is( .d-detail-grid) > .d-side::before { display: none; } .d-side section + section { margin-top: 0; }
 }
 
 /* ---------- 下拉與日期：同一種控制項，箭頭與日曆是自己的圖示；選單與月曆本身是系統的 */
@@ -238,3 +205,6 @@ dialog ::-webkit-search-cancel-button { appearance: none; width: 14px; height: 1
   .v-tabs { position: relative; z-index: 1; display: grid; grid-template-columns: repeat(5, 1fr); border-top: 1px solid var(--hair2); background: var(--f-side); } .v-tabs span { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; height: 56px; color: var(--text-3); font-size: .75rem; } .v-tabs .ico { box-sizing: content-box; width: 20px; height: 20px; padding: 3px 12px; border-radius: var(--r1); } .v-tabs .is-on { color: var(--text-1); font-weight: 500; } .v-tabs .is-on .ico { background: var(--sel-flat); color: var(--ac); }
 }
 @media (prefers-reduced-motion: reduce) { .v2 *, .v2 *::after, .v-btn { transition: none !important; } }
+/* 頁首裡的一句提示（拓樸圖：收起側欄可以排成兩欄）。說一次，不蓋住任何東西 */
+.v-hint { display: flex; align-items: center; gap: 10px; min-width: 0; margin: 0 0 0 8px; color: var(--text-3); font-size: var(--t-sub); } .v-hint > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .v-hint .v-lk { flex: none; cursor: pointer; } .v-hint .v-ib { display: grid; place-items: center; flex: none; width: 24px; height: 24px; padding: 0; border: 0; border-radius: var(--r1); background: none; color: var(--text-3); cursor: pointer; } .v-hint .v-ib:hover { background: var(--f-ctl2); color: var(--text-1); } .v-hint .v-ib .ico { width: 14px; height: 14px; }
+.v-app .workspace-heading:has(> .v-hint) .workspace-summary { margin-left: auto; flex: none; }

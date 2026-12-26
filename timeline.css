@@ -17,8 +17,8 @@
 .chron button { font: inherit; color: inherit; background: transparent; border: 0; cursor: pointer; touch-action: manipulation; }
 .chron button:focus-visible, .chron a:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
 .chron-switch, .chron-nav { display: flex; align-items: center; flex-shrink: 0; gap: 8px; }
-.chron-switch button, .chron-nav button { min-height: 32px; padding: 0 8px; font-size: 14px; color: var(--chron-muted); }
-.chron-switch button[aria-pressed="true"] { color: var(--text-1); font-weight: var(--fw-strong); text-decoration: underline 2px var(--accent); text-underline-offset: 7px; }
+.chron-switch button, .chron-nav button { min-height: 32px; border-radius: var(--radius); padding: 0 8px; font-size: 14px; color: var(--chron-muted); }
+.chron-switch button[aria-pressed="true"] { background: var(--sel); color: var(--text-1); font-weight: 500; }
 .chron-toolbar { padding: 4px 0 13px; flex-wrap: wrap; }
 .chron-legend { display: flex; gap: 15px; flex-wrap: wrap; color: var(--chron-muted); font-size: 12px; }
 .chron-legend span { display: inline-flex; align-items: center; gap: 6px; }

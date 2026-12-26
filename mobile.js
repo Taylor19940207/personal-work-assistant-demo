@@ -5,10 +5,17 @@
   let chosenView = null, viewScroll = {}, lastPresentation = null;
   const presentation = () => compact.matches ? uiState.view === 'mine' ? 'mine' : uiState.view === 'list' ? 'list' : (chosenView === 'tree' || chosenView === 'canvas' ? chosenView : null) || (innerWidth < 720 ? 'tree' : 'canvas') : null;
   const bar = document.createElement('div'); bar.className = 'm-toolbar';
-  bar.innerHTML = `<button type="button" class="m-back" data-action="leave-project">${backIcon} 全局</button><select class="m-case-select" aria-label="查看案件"></select><button type="button" data-action="open-command">搜尋</button><button type="button" data-doc-action="library">文件庫</button><button type="button" data-m-action="add">${ic("plus", "sm")}新增</button><button type="button" data-m-action="menu">更多</button>`;
+  bar.innerHTML = `<button type="button" class="m-back" data-action="leave-project">${backIcon} <span></span></button><select class="m-case-select"></select><button type="button" data-action="open-command"></button><button type="button" data-doc-action="library"></button><button type="button" data-m-action="add">${ic("plus", "sm")}<span></span></button><button type="button" data-m-action="menu"></button>`;
   shell.bar.prepend(bar);
-  const views = document.createElement('nav'); views.className = 'm-views'; views.setAttribute('aria-label', '全局檢視');
-  views.innerHTML = ['mine:我的任務', 'tree:案件', 'canvas:拓樸圖', 'list:時間軸'].map(item => { const [id, name] = item.split(':'); return `<button type="button" data-m-view="${id}" aria-pressed="false">${name}</button>`; }).join('');
+  const views = document.createElement('nav'); views.className = 'm-views'; views.innerHTML = ['mine', 'tree', 'canvas', 'list'].map(id => `<button type="button" data-m-view="${id}" aria-pressed="false"></button>`).join('');
+  // The words of the bar and the four pages, in the language of now.
+  function words() {
+    const say = (where, key) => { where.textContent = t(key); };
+    say(bar.querySelector('[data-action="open-command"]'), 'nav.search'); say(bar.querySelector('[data-doc-action]'), 'nav.docs'); say(bar.querySelector('[data-m-action="add"] span'), 'nav.add'); say(bar.querySelector('[data-m-action="menu"]'), 'mob.more');
+    bar.querySelector('select').setAttribute('aria-label', t('mob.see')); views.setAttribute('aria-label', t('mob.views'));
+    for (const [id, key] of [['mine', 'nav.mine'], ['tree', 'nav.cases'], ['canvas', 'nav.map'], ['list', 'nav.list']]) say(views.querySelector(`[data-m-view="${id}"]`), key);
+  }
+  words(); addEventListener('languagechange-app', () => { words(); sync(); });
   workspace.prepend(views);
   const controls = document.createElement('div'); controls.className = 'm-map-controls';
   controls.innerHTML = `<button type="button" data-action="fit">顯示全圖</button><details><summary>工具</summary><div><button type="button" data-action="zoom-in">${ic("plus", "sm")} 放大</button><button type="button" data-action="zoom-out">${ic("minus", "sm")} 縮小</button><button type="button" data-action="map-alerts" aria-pressed="false">只看要注意的</button><button type="button" data-m-action="help">操作說明</button></div></details>`;
@@ -17,7 +24,7 @@
   let returnFocus = null;
   function showMenu(title, content) {
     returnFocus = document.activeElement;
-    menu.innerHTML = `<header><h2 id="m-menu-title" tabindex="-1" autofocus>${title}</h2><button type="button" data-m-close>關閉</button></header><div class="m-menu-body">${content}</div>`;
+    menu.innerHTML = `<header><h2 id="m-menu-title" tabindex="-1" autofocus>${title}</h2><button type="button" data-m-close>${t("common.close")}</button></header><div class="m-menu-body">${content}</div>`;
     menu.showModal(); menu.querySelector('h2').focus();
   }
   menu.addEventListener('close', () => {
@@ -38,16 +45,16 @@
       delete back.dataset.action;
       back.dataset.deliveryAction = "work-up";
       back.dataset.work = current.id;
-      back.innerHTML = backIcon + (history.state?.fromWork?.timelineOrigin ? " 回時間軸" : history.state?.fromWork?.listOrigin ? " 回到清單" : " 上一層");
+      back.innerHTML = `${backIcon} <span>${t(history.state?.fromWork?.timelineOrigin ? "mob.toTimeline" : history.state?.fromWork?.listOrigin ? "mob.toList" : "mob.up")}</span>`;
       const parent = workspaceData[uiState.projectId].tasks.find(task => task.id === current.parentId);
-      back.setAttribute("aria-label", history.state?.fromWork?.timelineOrigin ? "回時間軸" : history.state?.fromWork?.listOrigin ? projectRoomHeader.querySelector(".project-back")?.title || "回到清單項目" : parent ? "返回「" + parent.title + "」" : "返回案件任務");
+      back.setAttribute("aria-label", history.state?.fromWork?.timelineOrigin ? t("mob.toTimeline") : history.state?.fromWork?.listOrigin ? projectRoomHeader.querySelector(".project-back")?.title || t("mob.toListItem") : parent ? t("mob.toParent", { name: parent.title }) : t("mob.toTasks"));
     } else {
       delete back.dataset.deliveryAction; delete back.dataset.work; back.removeAttribute("aria-label");
-      back.dataset.action = "leave-project"; back.innerHTML = backIcon + " 全局";
+      back.dataset.action = "leave-project"; back.innerHTML = `${backIcon} <span>${t("mob.all")}</span>`;
     }
     const select = bar.querySelector('select');
     const selected = uiState.focusProjectId || '';
-    const options = `<option value="">${selected ? '顯示全部案件' : '全部案件'}</option>` + getPortfolioProjects().map(p => `<option value="${e(p.id)}">${e(p.name)}</option>`).join('');
+    const options = `<option value="">${t(selected ? 'head.showAll' : 'head.allCases')}</option>` + getPortfolioProjects().map(p => `<option value="${e(p.id)}">${e(p.name)}</option>`).join('');
     if (select.innerHTML !== options) select.innerHTML = options;
     select.value = selected;
     const add = bar.querySelector('[data-m-action="add"]');
@@ -65,15 +72,14 @@
       const details = document.createElement('details'); details.className = 'm-case'; details.dataset.mobileCase = id;
       details.open = openCases.has(id);
       // The same words as the desktop list and the map, late first; the days stand at the right edge, so cases compare at a glance.
-      const marks = deliveryModel.caseMarks(project), { short, tier, note } = deliveryModel.deliveryOf(project);
-      const quiet = [deliveryModel.caseState(project, marks), totals.direct.length && deliveryModel.progress(data).label].filter(Boolean).join(" · ");
-      details.innerHTML = `<summary><strong>${e(project.name)}</strong><span class="d-case-days" data-tier="${tier}"><span>${deliveryModel.bigDays(short)}</span><small>${e(note)}</small></span>${marks.length ? `<span class="d-case-marks">${deliveryModel.caseMarksHTML(marks)}</span>` : ""}${quiet ? `<small class="m-case-quiet">${e(quiet)}</small>` : ""}</summary><div class="m-case-works d-case-works"></div>`;
+      const marks = deliveryModel.caseMarks(project), { big, tier, note } = deliveryModel.deliveryOf(project), state = deliveryModel.caseState(project, marks);
+      details.innerHTML = `<summary><span class="m-case-fold">${ic('go')}</span><strong>${e(project.name)}</strong><span class="d-case-days" data-tier="${tier}"><span>${big}</span><small>${e(note)}</small></span>${marks.length ? `<span class="d-case-marks">${deliveryModel.caseMarksHTML(marks)}</span>` : ""}<small class="m-case-quiet">${state ? `<span class="d-case-state">${e(state)}</span> ` : ""}${totals.direct.length ? deliveryModel.requiredTag(data) : ""}</small></summary><div class="m-case-works d-case-works"></div>`;
       const body = details.querySelector('.m-case-works');
       const link = section.querySelector('.d-project-link');
-      if (link) { link.innerHTML = `開啟案件`; body.append(link); }
+      if (link) { link.innerHTML = `<span>${t('case.open')}</span>${ic('go', 'sm')}`; body.append(link); }
       for (const child of [...section.querySelectorAll('.d-case-works > .d-tree-item')]) body.append(child);
       if (!body.querySelector('.d-tree-item')) body.append(...section.querySelectorAll('.d-case-works > .empty'));
-      if (data.goal.title && data.goal.title !== project.name) body.insertAdjacentHTML('afterbegin', `<p class="d-help">交付目標：${e(data.goal.title)}</p>`);
+      if (data.goal.title && data.goal.title !== project.name) body.insertAdjacentHTML('afterbegin', `<p class="d-help">${tx('case.goalIs', { name: data.goal.title })}</p>`);
       details.addEventListener('toggle', () => { if (details.open) openCases.add(id); else openCases.delete(id); });
       section.replaceWith(details);
     }
@@ -84,12 +90,12 @@
     if (projectRoom.classList.contains("reading-work") || !copy || header.querySelector('.m-project-info')) return;
     const details = document.createElement('details'); details.className = 'm-project-info';
     // The line itself has the figures of the desktop heading (late first, then how long is left); opened, it has the rest: 交付目標, 調整期限, 管理案件.
-    const status = header.querySelector('.project-heading-status'), figures = header.querySelector('.project-figures'), control = header.querySelector('.project-deadline-control');
-    const required = deliveryModel.progress(workspaceData[uiState.projectId]);
-    details.innerHTML = `<summary><span class="m-figures">${figures?.querySelector('.figure')?.outerHTML.replace(/<(\/?)p/g, '<$1span') || ''}<span class="figure m-days" data-state="${control?.dataset.state || ''}">${control?.querySelector('strong').innerHTML || ''}</span></span><small>${required.total ? e(required.label) : ''}</small><span class="m-more-facts">案件資訊<i class="fold-mark is-down" aria-hidden="true"></i></span></summary><div class="m-project-facts"></div>`;
+    const status = header.querySelector('.project-heading-status'), figures = status?.querySelectorAll('.figure') || [], inline = figure => figure ? figure.outerHTML.replace(/<(\/?)p/g, '<$1span').replace('class="figure', `class="figure${figure.closest('.project-deadline-control') ? ' m-days' : ''}`) : '';
+    const { done, total } = deliveryModel.progress(workspaceData[uiState.projectId]);
+    details.innerHTML = `<summary><span class="m-figures">${[...figures].map(inline).join('')}</span><small>${total ? t('case.infoLine', { done, total }) : ''}</small><span class="m-more-facts">${t('case.info')}${ic('down', 'sm')}</span></summary><div class="m-project-facts"></div>`;
     const facts = details.querySelector('div');
-    copy.querySelectorAll('p:not(.project-breadcrumb), .w-project-tools').forEach(el => facts.append(el));
-    figures?.querySelector('.figure')?.remove(); if (status) facts.append(status);
+    if (status) { figures.forEach(el => el.remove()); facts.append(status); }
+    const tools = copy.querySelector('.w-project-tools'); if (tools) facts.append(tools);
     header.append(details);
     sync();
   }
@@ -129,16 +135,16 @@
       return;
     }
     const action = event.target.closest('[data-m-action]')?.dataset.mAction;
-    if (action === 'menu') showMenu('工具與管理',
-      item('設定', 'data-workspace-action="settings"', '外觀、我的名字、備份與還原') +
-      item('管理案件', 'data-workspace-action="manager"', '建立、封存、還原、刪除') +
-      item('操作說明', 'data-m-action="help"') + '<a class="d-action" href="./glossary.html" target="_blank" rel="noopener">用語辭典 ' + ic("out", "sm") + '</a>');
+    if (action === 'menu') showMenu(t('mob.tools'),
+      item(t('nav.settings'), 'data-workspace-action="settings"', t('mob.settingsText')) +
+      item(t('head.manage'), 'data-workspace-action="manager"', t('mob.manageText')) +
+      item(t('mob.help'), 'data-m-action="help"') + '<a class="d-action" href="./glossary.html" target="_blank" rel="noopener">' + t('nav.glossary') + ' ' + ic("out", "sm") + '</a>');
     if (action === 'help') {
       controls.querySelector('details').open = false;
       showMenu('操作說明', '<p>展開案件可查看任務狀態，點任務名稱開啟任務。</p><p>拓樸圖可單指拖曳、雙指縮放。點名稱先看摘要，再開啟任務或選「更多」（' + ic("more") + '）；點數字展開子任務。</p><p class="map-legend"><span data-tier="urgent"><i class="map-glyph"></i>緊急：逾期、問題</span> <span data-tier="attention"><i class="map-glyph"></i>要處理：今天、核對、補件</span> <span data-tier="waiting"><i class="map-glyph"></i>等對方</span> <span data-tier="normal"><i class="map-glyph"></i>正常</span></p><p>「顯示全圖」會將全部案件縮放至畫面內。</p><p>時間軸依日期顯示各案件的進度。</p>');
     }
     if (action === 'add') {
-      showMenu('新增', deliveryModel.addMenuItems().map(entry => item(entry.label, entry.attrs, entry.hint)).join(''));
+      showMenu(t('nav.add'), deliveryModel.addMenuItems().map(entry => item(entry.label, entry.attrs, entry.hint)).join(''));
     }
     if (action === 'issue') openCaptureDialog('issue');
     if (action === 'work') openCaptureDialog('task');

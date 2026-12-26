@@ -2,24 +2,30 @@
    同一時間只有一種在頁面上：今日、問題、儲存狀態的元素（#today-count、#issue-count、.local-indicator）跟著換，另一種整個拿掉。
    畫面上的事不在這裡決定：數字由 app.js 的 syncTopCounts 給，按下去走原本的 data-action／data-view／data-doc-action。 */
 const shell = (() => {
-  const compact = matchMedia("(max-width: 719px), (pointer: coarse) and (max-width: 1100px)"), narrow = matchMedia("(max-width: 1100px)");
+  const compact = matchMedia("(max-width: 719px), (pointer: coarse) and (max-width: 1100px)");
   const frame = document.querySelector(".app-frame"), bar = frame.querySelector(".command-bar");
   const apple = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
   const side = document.createElement("aside"); side.className = "v-side v2";
   const pages = [["cases", "nav.cases"], ["map", "nav.map"], ["list", "nav.list"], ["docs", "nav.docs"]];
-  let narrowOpen = false, drawn = false, counts = { today: null, issues: null }, save = "local", lineAt = null;
+  let drawn = false, counts = { today: null, issues: null }, save = "local", lineAt = null;
 
-  // ---- 收合：一般頁與圖面頁各記一次，記在這台裝置。沒有選過時，圖面頁（拓樸圖、時間軸）自動收合；視窗 1100 以下一律先收合。
+  // ---- 收合：只有按鈕與 Ctrl \ 會改，全站同一個狀態，記在這台裝置。換頁、改視窗寬度都不動它；第一次在這台裝置打開時，照當時的視窗決定（1100 以下是收合，其餘展開）並且馬上記下來，之後換視窗大小再打開也一樣。內容自己適應剩下的寬度。
   const view = () => typeof uiState === "undefined" ? "mine" : uiState.surface === "project" ? "cases" : uiState.view;
-  const onCanvas = () => typeof uiState !== "undefined" && uiState.surface !== "project" && ["map", "list"].includes(uiState.view);
-  const field = () => onCanvas() ? "railCanvas" : "railPage";
-  const isRail = () => narrow.matches ? !narrowOpen : ({ open: false, rail: true })[appSettings.get("device")[field()]] ?? onCanvas();
+  const atFirst = innerWidth <= 1100 ? "rail" : "open", isRail = () => (appSettings.get("device").rail || atFirst) === "rail";
   function fold() {
-    if (narrow.matches) narrowOpen = !narrowOpen;
-    else appSettings.set("device", { [field()]: isRail() ? "open" : "rail" });
+    appSettings.set("device", { rail: isRail() ? "open" : "rail" });
     sync();
     dispatchEvent(new Event("resize")); // the map and the time line measure themselves again, the same way as when the window changes
   }
+  // 拓樸圖在側欄展開時只排得下一欄、收起來就排得下兩欄：說一次，由人決定。離開那一頁、按掉或自己收過，就不再說。
+  function hint() {
+    const old = frame.querySelector(".v-hint"), told = appSettings.get("device").railHint === "seen";
+    const useful = side.isConnected && !told && !isRail() && view() === "map" && window.mapColumns?.() === 1 && window.mapColumns(side.offsetWidth - 52) === 2;
+    if (useful === Boolean(old)) return;
+    if (old) { old.remove(); if (!told) appSettings.set("device", { railHint: "seen" }); return; }
+    frame.querySelector(".workspace-heading > div").insertAdjacentHTML("afterend", `<p class="v-hint" role="note"><span>${t("nav.hint")}</span><button type="button" class="v-lk" data-shell="fold">${t("nav.fold")}</button><button type="button" class="v-ib" data-shell="hint" aria-label="${t("nav.hintClose")}">${ic("close")}</button></p>`);
+  }
+  const forgetHint = () => { frame.querySelector(".v-hint")?.remove(); appSettings.set("device", { railHint: "seen" }); };
 
   const keys = () => `<span class="v-keys" aria-hidden="true"><kbd>${apple ? ic("cmd") : "Ctrl"}</kbd><kbd>K</kbd></span>`;
   // 設定的預覽也用這一份畫（live 為否）：沒有 id、沒有動作。
@@ -96,7 +102,7 @@ const shell = (() => {
     for (const link of side.querySelectorAll("[data-view]")) if (link.dataset.view === here) link.setAttribute("aria-current", "page"); else link.removeAttribute("aria-current");
     for (const el of side.querySelectorAll(".v-item:not(#issue-count)")) if (rail) el.setAttribute("aria-label", el.dataset.tip); else el.removeAttribute("aria-label");
     const key = side.querySelector(".v-fold"), name = t(rail ? "nav.unfold" : "nav.fold"); key.dataset.tip = name; key.setAttribute("aria-label", name); key.setAttribute("aria-expanded", String(!rail));
-    paintCounts(); drawLine();
+    paintCounts(); drawLine(); hint();
   }
   function draw() {
     const held = side.contains(document.activeElement) ? [...side.querySelectorAll("button, a")].indexOf(document.activeElement) : -1;
@@ -108,14 +114,15 @@ const shell = (() => {
   function place() {
     const desk = !compact.matches;
     frame.classList.toggle("v-app", desk);
+    if (desk && !appSettings.get("device").rail) appSettings.set("device", { rail: atFirst });
     if (desk) { bar.remove(); if (!side.isConnected) frame.prepend(side); draw(); }
     else { frame.classList.remove("is-rail"); side.remove(); if (!bar.isConnected) frame.prepend(bar); paintSave(); paintCounts(); }
   }
-  compact.addEventListener("change", place); narrow.addEventListener("change", () => { narrowOpen = false; sync(); });
+  compact.addEventListener("change", place); 
   addEventListener("languagechange-app", () => { if (side.isConnected) draw(); else { paintSave(); paintCounts(); } });
   addEventListener("appsettings", () => { if (side.isConnected) { paintSave(); sync(); } });
   addEventListener("storage", () => { if (side.isConnected) { paintSave(); sync(); } });
-  document.addEventListener("click", event => { if (event.target.closest('[data-shell="fold"]')) fold(); });
+  document.addEventListener("click", event => { const key = event.target.closest("[data-shell]")?.dataset.shell; if (key === "fold") fold(); else if (key === "hint") forgetHint(); });
   document.addEventListener("keydown", event => { if (event.key === "\\" && (event.metaKey || event.ctrlKey) && side.isConnected && !topDialog()) { event.preventDefault(); fold(); } });
   document.fonts?.ready.then(() => drawLine());
   translatePage();
