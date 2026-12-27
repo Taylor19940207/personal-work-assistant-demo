@@ -141,11 +141,11 @@
 .v-app > .workspace { container: page / inline-size; }
 /* 案件頁首：標題先拿到寬度。右邊的數字先縮間距（1440 的視窗展開側欄，工作區是 1206），還是會讓標題折行時（is-tight，app.js 的 fitCaseHead 量的），狀況那一行收到數字底下 */
 @container page (max-width: 940px) {
-  .d-board { grid-template-columns: repeat(2, minmax(0, 1fr)); } .d-detail-grid { grid-template-columns: minmax(0, 1fr); } .d-side { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-7); } :is( .d-detail-grid) > .d-side { padding-top: var(--s-5); border-top: 1px solid var(--rule); } :is( .d-detail-grid) > .d-side::before { display: none; } .d-side section + section { margin-top: 0; }
+   .d-detail-grid { grid-template-columns: minmax(0, 1fr); } .d-side { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-7); } :is( .d-detail-grid) > .d-side { padding-top: var(--s-5); border-top: 1px solid var(--rule); } :is( .d-detail-grid) > .d-side::before { display: none; } .d-side section + section { margin-top: 0; }
 }
 
 /* ---------- 下拉與日期：同一種控制項，箭頭與日曆是自己的圖示；選單與月曆本身是系統的 */
-body :is(dialog:not(.v-dlg):not(#x):not(#y), .w-field:not(#x), :is(.d-state-control, .d-card-footer):not(#x)) select { padding-right: 28px; background-image: var(--pic-down); background-position: right 8px center; background-size: 14px; background-repeat: no-repeat; appearance: none; text-overflow: ellipsis; }
+body :is(dialog:not(.v-dlg):not(#x):not(#y), .w-field:not(#x), .d-state-control:not(#x)) select { padding-right: 28px; background-image: var(--pic-down); background-position: right 8px center; background-size: 14px; background-repeat: no-repeat; appearance: none; text-overflow: ellipsis; }
 ::-webkit-calendar-picker-indicator { width: 14px; height: 14px; margin: 0; padding: 0; background: var(--pic-day) center / 14px no-repeat; opacity: .8; cursor: pointer; } input[type="time"]::-webkit-calendar-picker-indicator { background-image: var(--pic-time); } ::-webkit-calendar-picker-indicator:hover { opacity: 1; }
 input:is([type="date"], [type="time"]):not(:focus):invalid::-webkit-datetime-edit, input:is([type="date"], [type="time"])[value=""]:not(:focus)::-webkit-datetime-edit { color: var(--text-3); }
 dialog ::-webkit-search-cancel-button { appearance: none; width: 14px; height: 14px; margin-left: 6px; background: var(--pic-close) center / 14px no-repeat; opacity: .8; cursor: pointer; }

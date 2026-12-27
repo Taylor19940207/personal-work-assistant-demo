@@ -79,13 +79,13 @@
   .project-surface { padding: var(--s-4) max(16px, env(safe-area-inset-right)) max(28px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); }
   .d-brief-list > div { grid-template-columns: 76px minmax(0,1fr); min-height: 44px; } .d-brief-list .d-signals { padding: var(--s-1) 0; }
   .d-work-detail section { scroll-margin-top: calc(var(--m-bar-height) + 56px); }
-  .d-action, .d-state-control select, .d-card-footer select { min-height: 44px; }
+  .d-action, .d-state-control select { min-height: 44px; }
   .d-detail-grid { grid-template-columns: minmax(0,1fr); gap: var(--s-7); }
   .d-detail-grid { margin-top: var(--s-5); padding-top: var(--s-5); border-top: 1px solid var(--rule); }
    .reading-work .d-detail-grid > .d-side > section { padding-top: var(--s-4); border-top: 1px solid var(--rule); }
   .d-side { display: block; }
   /* On the case page, what is late or waiting comes before a long task list, not after it. */
-  .d-board { grid-template-columns: minmax(0,1fr); }
+
   /* The bar is fixed here: a notice stays right under it (not over it when the page scrolls), and the panel starts under both. */
   .w-conflict { position: sticky; top: var(--m-bar-height); z-index: 19; }
   .node-inspector { left: 0; right: 0; top: calc(var(--m-bar-height) + var(--notice-height, 0px)); max-height: calc(100dvh - var(--m-bar-height) - var(--notice-height, 0px)); width: auto; border-left: 0; }
@@ -132,7 +132,7 @@ html { scroll-padding-top: 16px; }
 @media (max-width: 719px), (pointer: coarse) and (max-width: 1100px) {
   html { scroll-padding-top: calc(var(--m-bar-height) + 64px); }
   .d-action { min-width: 44px; }
-  .d-board .d-work-link { min-height: 44px; display: flex; flex-direction: column; justify-content: center; }
+
   .chron-switch button { min-height: 44px; min-width: 44px; }
   .d-work-date .d-action, .d-request-dates .d-action, .d-request .d-actions .d-action { min-height: 44px; }
   .d-request details > summary, .d-work-detail details > summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; }
@@ -169,5 +169,5 @@ html { scroll-padding-top: 16px; }
 }
 /* Very long or space-less names wrap inside their column instead of widening the page; rows clip them to two lines
    (the task page, one tap away, shows the whole name). */
-#project-room-content, #list-view, #mobile-overview, .d-dialog, .w-dialog, .task-card { overflow-wrap: anywhere; }
-.d-work-link > strong, .d-board-card .d-work-link h3 { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+#project-room-content, #list-view, #mobile-overview, .d-dialog, .w-dialog { overflow-wrap: anywhere; }
+.d-work-link > strong { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }

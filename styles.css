@@ -73,7 +73,6 @@ button, [role="button"] { touch-action: manipulation; }
 .state[data-tier="normal"]::before { width: 5px; height: 5px; margin: 0 2px; }
 .state[data-tier="done"]::before { width: 10px; height: 6px; border-radius: 0; background: transparent; border: solid var(--tone); border-width: 0 0 2px 2px; transform: translateY(-2px) rotate(-45deg); }
 
-
 /* ---------- 流向線. Work runs along a line to its delivery. One stroke for all of it: the map, the case tree, 我的任務, the time line.
    Red and twice as thick only on the way to something late. Lines that only part things are --rule and --edge, never this one. */
 .flow { overflow: visible; pointer-events: none; }
@@ -109,14 +108,14 @@ details[open] > summary:not(.chron-event > *, .m-case > *, .m-project-info > *, 
 .fold-mark.is-down { margin: 0 0 3px 8px; transform: rotate(45deg); }
 
 /* ---------- 欄位. A frame on all four sides says "fill this in"; what can only be read has none. Blue and twice as thick while typing, red when something is wrong. */
-:is(dialog, .w-field) :is(input:not([type="checkbox"], [type="hidden"], [type="file"]), select, textarea), .case-filter select, .d-state-control select, .d-card-footer select {
+:is(dialog, .w-field) :is(input:not([type="checkbox"], [type="hidden"], [type="file"]), select, textarea), .case-filter select, .d-state-control select {
   width: 100%; min-width: 0; min-height: var(--control-h); padding: var(--s-1) 10px; border: 1px solid var(--line-control); border-radius: var(--radius); background: var(--bg); color: var(--text-1); font: var(--fw-text) var(--fs-row)/var(--lh-row) var(--font);
 }
 dialog textarea { min-height: 88px; padding-block: var(--s-2); resize: vertical; }
 select option { background: var(--float); color: var(--text-1); }
 ::placeholder { color: var(--text-3); opacity: 1; }
-:is(dialog, .w-field) :is(input:not([type="checkbox"]), select, textarea):hover, .case-filter select:hover, .d-state-control select:hover, .d-card-footer select:hover { border-color: var(--text-1); }
-:is(dialog, .w-field) :is(input:not([type="checkbox"], [type="file"]), select, textarea):focus, .case-filter select:focus, .d-state-control select:focus, .d-card-footer select:focus { outline: 0; border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+:is(dialog, .w-field) :is(input:not([type="checkbox"]), select, textarea):hover, .case-filter select:hover, .d-state-control select:hover { border-color: var(--text-1); }
+:is(dialog, .w-field) :is(input:not([type="checkbox"], [type="file"]), select, textarea):focus, .case-filter select:focus, .d-state-control select:focus { outline: 0; border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
 dialog :is(input, select, textarea):is([aria-invalid="true"], :user-invalid) { border-color: var(--urgent); box-shadow: inset 0 0 0 1px var(--urgent); }
 :is(input, select, textarea):disabled { border-style: dashed; color: var(--text-off); opacity: 1; cursor: default; }
 dialog label, .w-field { color: var(--text-2); font-size: var(--fs-label); line-height: var(--lh-row); }
@@ -529,22 +528,7 @@ dialog::backdrop { background: var(--scrim); }
 .surface-heading p { max-width: var(--measure); margin: var(--s-1) 0 0; color: var(--text-2); font-size: var(--fs-label); line-height: var(--lh-row); }
 .surface-actions { display: flex; align-items: center; gap: var(--s-3); }
 
-.kanban-board { display: grid; grid-template-columns: repeat(4, minmax(210px, 1fr)); gap: var(--s-4); align-items: start; overflow-x: auto; padding-bottom: var(--s-4); }
 /* A column has a ground, so an empty one still shows where a card can go; its cards have the frame. */
-.kanban-column { min-height: 420px; padding: var(--s-3); border-radius: var(--radius); background: var(--well); }
-.kanban-column.is-over { background: var(--selected); outline: 2px solid var(--accent); outline-offset: -2px; }
-.column-heading { display: flex; align-items: baseline; gap: var(--s-2); min-height: 32px; }
-.column-heading strong { font-size: var(--fs-row); }
-.column-heading span { color: var(--text-3); font-size: var(--fs-label); }
-.task-stack { display: grid; align-content: start; gap: 8px; min-height: 320px; }
-.task-card { padding: var(--s-4); border: 1px solid var(--rule); border-radius: var(--radius); background: var(--float); cursor: grab; }
-.task-card:hover { border-color: var(--edge); }
-.task-card:active { cursor: grabbing; }
-.task-card.is-dragging { opacity: .42; }
-.task-card.is-targeted { background: color-mix(in srgb, var(--accent) 12%, var(--float)); }
-.task-card:focus { outline: 0; }
-.task-card h3 { margin: 0; font-size: var(--fs-row); line-height: var(--lh-row); }
-.task-card p { margin: 0; color: var(--text-2); font-size: var(--fs-note); line-height: var(--lh-row); }
 
 .project-context-rail { min-width: 0; }
 .context-section { padding: 0; }
@@ -584,11 +568,11 @@ dialog::backdrop { background: var(--scrim); }
 .record-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-1) var(--s-5); margin-top: var(--s-2); }
 
 /* Where a file can be dropped: dashed, unlike a field or a button. */
-.evidence-drop:not(.d-action) { display: flex; align-items: center; gap: var(--s-2) var(--s-5); min-height: 64px; padding: var(--s-3) var(--s-4); border: 1px dashed var(--line-control); border-radius: var(--radius); background: transparent; color: var(--text-1); text-align: left; cursor: pointer; }
-.evidence-drop:not(.d-action):hover { border-color: var(--text-1); }
-.evidence-drop.is-over { background: var(--selected); }
-.evidence-drop strong { font-size: var(--fs-label); }
-.evidence-drop span { color: var(--text-2); font-size: var(--fs-note); line-height: var(--lh-row); }
+.evidence-drop:not(.d-action, .tk) { display: flex; align-items: center; gap: var(--s-2) var(--s-5); min-height: 64px; padding: var(--s-3) var(--s-4); border: 1px dashed var(--line-control); border-radius: var(--radius); background: transparent; color: var(--text-1); text-align: left; cursor: pointer; }
+.evidence-drop:not(.d-action, .tk):hover { border-color: var(--text-1); }
+.evidence-drop:not(.tk).is-over { background: var(--selected); }
+.evidence-drop:not(.tk) strong { font-size: var(--fs-label); }
+.evidence-drop:not(.tk) span { color: var(--text-2); font-size: var(--fs-note); line-height: var(--lh-row); }
 .evidence-list { display: grid; margin-top: var(--s-4); }
 .evidence-item { min-width: 0; margin: 0 calc(var(--s-3) * -1); padding: var(--s-3); }
 
@@ -712,9 +696,7 @@ dialog::backdrop { background: var(--scrim); }
   .project-room { min-height: calc(var(--app-height) - 58px); display: block; }
   .surface-actions { flex-wrap: wrap; justify-content: flex-end; }
   .project-room-content { overflow: visible; }
-  .kanban-board { grid-template-columns: 1fr; overflow: visible; }
-  .kanban-column { min-height: 0; }
-  .task-stack { min-height: 24px; }
+
   .schedule-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .command-hints { display: none; }
 }
@@ -724,4 +706,4 @@ dialog::backdrop { background: var(--scrim); }
 }
 
 /* Optional guidance and metadata have no footprint when there is nothing to show. */
-.field-help:empty, #capture-intro:empty, .d-work-link small:empty, .d-board-card > small:empty { display: none; }
+.field-help:empty, #capture-intro:empty, .d-work-link small:empty { display: none; }

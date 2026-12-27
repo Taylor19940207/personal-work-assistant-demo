@@ -1213,6 +1213,9 @@ function placeToast(moving = false) {
     if (toast.matches(":popover-open")) toast.hidePopover();
     toast.showPopover(); // last one shown is in front
   }
+  // On the phone the message lies over the page's own head: the list and its boxes under it stay free. In a dialog, whose head has its buttons, it looks for a free spot as below.
+  toast.classList.toggle("is-top", !shell.desk && home === document.body);
+  if (toast.classList.contains("is-top")) { toast.style.left = "0px"; toast.style.top = `${Math.round(window.visualViewport?.offsetTop || 0)}px`; return; }
   // Its place is the free end of the side bar, above 設定: the same on every page, and nothing there can be pressed. With the side bar folded, on the phone,
   // or when a window reaches over that corner: from the middle of the bottom to the nearest spot where it lies on nothing that can be pressed.
   const view = window.visualViewport, floor = view ? view.offsetTop + view.height : innerHeight, gap = 8; // above the keyboard
@@ -2352,9 +2355,8 @@ function renderProjectTimeline(project) {
   return `<div class="project-surface d-timeline-tab">${workTimeline.render([project], project.id)}</div>`;
 }
 
-function renderProjectOverview() {} // these three are delivery.js's
+function renderProjectOverview() {} // these two are delivery.js's
 function renderProjectBoard() {}
-function renderTaskCard() {}
 
 function renderProjectRecords(data) {
   const issues = [...data.issues].sort((a, b) => a.status !== b.status ? a.status === "open" ? -1 : 1 : b.id.localeCompare(a.id));
@@ -3231,19 +3233,6 @@ document.addEventListener("toggle", event => {
   });
 }, true);
 
-document.addEventListener("dragstart", event => {
-  const task = event.target.closest("[data-task-id]");
-  if (!task || event.target.closest("select, button")) return;
-  task.classList.add("is-dragging");
-  event.dataTransfer.effectAllowed = "move";
-  event.dataTransfer.setData("text/plain", task.dataset.taskId);
-});
-
-document.addEventListener("dragend", event => {
-  event.target.closest("[data-task-id]")?.classList.remove("is-dragging");
-  document.querySelectorAll(".kanban-column.is-over").forEach(column => column.classList.remove("is-over"));
-});
-
 document.addEventListener("dragover", event => {
   const evidenceDrop = event.target.closest(".evidence-drop");
   if (evidenceDrop && Array.from(event.dataTransfer.types).includes("Files")) {
@@ -3251,11 +3240,6 @@ document.addEventListener("dragover", event => {
     evidenceDrop.classList.add("is-over");
     return;
   }
-  const column = event.target.closest("[data-drop-status]");
-  if (!column) return;
-  event.preventDefault();
-  document.querySelectorAll(".kanban-column.is-over").forEach(item => item.classList.remove("is-over"));
-  column.classList.add("is-over");
 });
 
 document.addEventListener("drop", event => {
@@ -3267,10 +3251,6 @@ document.addEventListener("drop", event => {
     addEvidenceFiles(event.dataTransfer.files);
     return;
   }
-  const column = event.target.closest("[data-drop-status]");
-  if (!column) return;
-  event.preventDefault();
-  (window.boardGestureMove || moveTask)(event.dataTransfer.getData("text/plain"), column.dataset.dropStatus);
 });
 
 evidenceInput.addEventListener("change", () => {

@@ -306,6 +306,18 @@
     return `<article class="${compact ? "d-evidence" : "evidence-item"}" data-record-target="${e(file.id)}"><div class="w-file-identity"><button type="button" class="d-context-link" data-doc-action="select" data-document="${e(file.documentId)}"><strong>${e(file.name)}</strong><small>${t("file.trail")}</small></button><small>${e(i18n.constant(file.size) || t("file.sourceDoc"))} · ${t("file.versions", { n: file.versions.length })} · ${consumers.length ? e(consumers.join(t("list.comma"))) : e(evidenceContextLabel(data, file))}</small></div><div class="w-file-actions">${fileActions(file, version)}<button type="button" class="d-action" data-workspace-action="file-version" data-file="${e(file.id)}">${t("file.update")}</button><button type="button" class="d-action" data-doc-action="provide" data-document="${e(file.documentId)}">${t("file.provide")}</button>${!compact && !submitted ? `<button type="button" class="d-action" data-delete-evidence="${e(file.id)}">${t("file.removeCase")}</button>` : ""}${extra}</div>${file.versions.length > 1 ? `<details><summary>${t("file.showVersions", { n: file.versions.length })}</summary>${file.versions.map((item, index) => `<div class="w-version"><span>v${index + 1} · ${e(item.name)}<small>${e(item.date ? dayLabel(item.date) : "")} ${e(item.note || "")}</small></span><div class="w-file-actions">${fileActions(file, item)}</div></div>`).join("")}</details>` : ""}${submitted && !compact ? `<small>${t("file.inUse")}</small>` : ""}</article>`;
   }
   renderEvidenceItem = (file, data) => renderFile(file, data);
+  // 任務文件 on the task page: one row a document. Its name opens it; its history and the rest are behind 「⋯」. Files can be dropped anywhere on the page.
+  function taskFiles(project, data, task, frozen = false) {
+    const files = data.files.filter(file => file.workIds?.includes(task.id) || file.linkedType === "task" && file.linkedId === task.id);
+    if (!files.length) return "";
+    const rows = files.map(file => {
+      const version = documentModel.current(file), link = !version?.blobId && safeURL(version?.url), others = (file.workIds || []).filter(id => id !== task.id).length, at = `data-file="${e(file.id)}" data-version="${e(version?.id || "")}"`;
+      const about = [version?.blobId || link ? i18n.constant(file.size) || t("file.sourceDoc") : t("file.nameOnly"), t("file.versions", { n: file.versions.length }), others && t("task.docShared", { n: others + 1 })].filter(Boolean).join(" · ");
+      const open = version?.blobId ? `<button type="button" class="nm" data-workspace-action="open-file" ${at} title="${e(file.name)}">${e(file.name)}</button>` : link ? `<a class="nm" href="${e(link)}" target="_blank" rel="noopener noreferrer" title="${e(file.name)}">${e(file.name)}</a>` : `<button type="button" class="nm" data-doc-action="select" data-document="${e(file.documentId)}" title="${e(file.name)}">${e(file.name)}</button>`;
+      return `<div class="fr" data-record-target="${e(file.id)}">${ic(link ? "out" : "docs")}${open}<small>${e(about)}</small>${version?.blobId ? `<button type="button" class="ib" data-workspace-action="download-file" ${at} aria-label="${tx("task.downloadThat", { name: file.name })}" title="${t("file.download")}">${ic("download")}</button>` : ""}${frozen ? "" : `<button type="button" class="ib" data-delivery-action="part-menu" data-part="file" data-work="${e(task.id)}" data-item="${e(file.id)}" data-menu-key="file/${e(file.id)}" aria-label="${tx("row.more", { name: file.name })}" title="${t("row.moreTip")}" aria-haspopup="menu" aria-expanded="false">${ic("more")}</button>`}</div>`;
+    }).join("");
+    return `<section class="sec d-files" data-work-section="files"><header><h2>${t("say.taskDocs")} <i>${files.length}</i></h2>${frozen ? "" : `<span class="rt0"><button type="button" class="ad" data-delivery-action="part-menu" data-part="docs" data-work="${e(task.id)}" data-menu-key="docs" aria-haspopup="menu" aria-expanded="false">${ic("plus")}${t("rec.addDoc")}</button></span>`}</header>${rows}</section>`;
+  }
   renderProjectFiles = function(data) {
     return `<div class="project-surface w-files-surface"><div class="surface-heading"><div><h2>${t("tab.files")}</h2><p>${t("file.intro")}</p></div><div class="surface-actions"><button type="button" class="secondary-action" data-doc-action="choose">${t("file.fromLibrary")}</button><button type="button" class="secondary-action" data-action="open-link">${t("rec.addLink")}</button><button type="button" class="primary-action" data-action="choose-files">${t("rec.addDoc")}</button></div></div><button type="button" class="evidence-drop w-drop-zone" data-action="choose-files"><strong>${t(matchMedia("(pointer: coarse)").matches ? "file.choose" : "file.drop")}</strong><span>${t("file.dropText")}</span></button><div class="evidence-list w-evidence-library">${data.files.map(file => renderFile(file, data)).join("") || emptyLine(t("file.noneYet"))}</div></div>`;
   };
@@ -728,7 +740,7 @@
   projectRoomHeader.after(readOnlyLine);
   const stillWorks = ["open", "expand", "work-up", "issues", "show-delivery", "restore-work", "list-visit"].map(name => `[data-delivery-action="${name}"]`)
     .concat(["open-file", "download-file", "manage-project"].map(name => `[data-workspace-action="${name}"]`),
-      '[data-doc-action="select"]', '[data-action="leave-project"]', "[data-project-tab]", "[data-open-project-tab]", "[data-open-project]", '[class^="chron-"]:not([data-delivery-action])', "[data-chron-mode]", "[data-chron-nav]", "[data-chron-close]", "[data-chron-week]", "[data-chron-bin]").join();
+      '[data-doc-action="select"]', '[data-action="leave-project"]', "[data-project-tab]", "[data-open-project-tab]", "[data-open-project]", '[class^="chron-"]:not([data-delivery-action])', "[data-chron-mode]", "[data-chron-nav]", "[data-chron-close]", "[data-chron-week]", "[data-chron-bin]", "[data-road='fold']", "[data-road='rounds']", ".tk .nm[data-delivery-action='open']", "[data-ts]").join();
   function readOnly(root, data) {
     for (const select of root.querySelectorAll("select[data-task-move]")) {
       const work = data.tasks.find(task => task.id === select.dataset.taskMove), shown = document.createElement("span");
@@ -737,8 +749,8 @@
     }
     for (const control of root.querySelectorAll("button, .d-file-more")) {
       if (control.matches(stillWorks)) continue;
-      if (!control.matches(".d-context-link, .rl-item")) { control.remove(); continue; }
-      const line = document.createElement("div"); line.className = control.className + " is-static"; line.innerHTML = control.innerHTML; control.replaceWith(line);
+      if (!control.matches(".d-context-link, .tk .nm")) { control.remove(); continue; }
+      const line = document.createElement(control.matches(".nm") ? "span" : "div"); line.className = control.className + " is-static"; line.innerHTML = control.innerHTML; control.replaceWith(line);
     }
   }
   const originalRoom = renderProjectRoom;
@@ -750,26 +762,6 @@
     if (!projectRoom.classList.contains("reading-work")) heading?.insertAdjacentHTML("beforeend", `<div class="w-project-tools">${button(t("case.manageThis"), "manage-project")}${uiState.projectTab === "overview" && !data.tasks.length && data.lifecycle === "active" ? '<button type="button" class="d-action" data-delivery-action="goal">' + t("case.setGoal") + '</button>' : ""}</div>`);
     const archived = data.lifecycle === "archived";
     readOnlyLine.hidden = !archived;
-    const work = data.tasks.find(task => task.id === uiState.focusRecordId);
-    if (uiState.projectTab === "board" && work) {
-      const link = projectRoomContent.querySelector('[data-delivery-action="evidence"]');
-      const section = link?.closest("section");
-      if (section) {
-        section.dataset.workSection = "files";
-        const files = data.files.filter(file => file.workIds?.includes(work.id) || file.linkedType === "task" && file.linkedId === work.id);
-        section.innerHTML = `<div class="d-section-title"><h3>${t("say.taskDocs")}</h3><button type="button" class="d-action primary-action evidence-drop" title="${t("say.dropHere")}" data-workspace-action="upload-task" data-work="${e(work.id)}" data-evidence-kind="task" data-evidence-id="${e(work.id)}">${t("rec.addDoc")}</button></div>
-          ${files.map(file => renderFile(file, data, true, `<button type="button" class="d-action" data-delivery-action="unlink" data-work="${e(work.id)}" data-item="${e(file.id)}">${t("say.takeOff")}</button>`)).join("")}`;
-        section.insertAdjacentHTML("beforeend",`<details class="d-file-more"><summary>${t("say.fromElsewhere")}</summary><div class="d-actions"><button type="button" class="d-action" data-doc-action="choose" data-work="${e(work.id)}">${t("file.fromLibrary")}</button><button type="button" class="d-action" data-workspace-action="link-task" data-work="${e(work.id)}">${t("say.addLink")}</button></div></details>`);
-      }
-      // Submission history opens its pinned version, not today's current version.
-      projectRoomContent.querySelectorAll(".d-request").forEach(card => {
-        card.querySelectorAll(".d-round").forEach((round, roundIndex) => {
-          const refs = work.requests.find(req=>req.id===card.dataset.requestId)?.rounds[roundIndex]?.artifacts || [];
-          const controls = refs.map(ref => { const file = data.files.find(item => item.id === ref.fileId); const version = file?.versions.find(item => item.id === ref.versionId); return file && version?.blobId ? `<div class="w-file-actions"><span>${e(version.name)} · ${e(ref.versionLabel)}</span>${fileActions(file, version)}</div>` : ""; }).join("");
-          if (controls) round.insertAdjacentHTML("beforeend", controls);
-        });
-      });
-    }
     if (archived) { readOnly(projectRoomHeader, data); readOnly(projectRoomContent, data); }
     else projectRoomContent.querySelectorAll(".d-frozen").forEach(part => readOnly(part, data));
   };
@@ -805,5 +797,5 @@
     toast.classList.remove("is-visible"); // the same words are in the notice, which stays
   }
 // i18n:end
-  window.workspaceManager = { rawSize, savedUndo, createProject, addProject, renameProject, archiveProject, restoreProject, deleteProject, storeFiles, fileContext, readBody, buildBackup, prepareImport, applyImport, undoImport, undoKey, restoreRecord, accessFile, snapshot, rollback, newProjectDialog };
+  window.workspaceManager = { taskFiles, rawSize, savedUndo, createProject, addProject, renameProject, archiveProject, restoreProject, deleteProject, storeFiles, fileContext, readBody, buildBackup, prepareImport, applyImport, undoImport, undoKey, restoreRecord, accessFile, snapshot, rollback, newProjectDialog };
 })();

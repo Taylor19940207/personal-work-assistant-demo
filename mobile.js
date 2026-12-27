@@ -60,7 +60,6 @@
     const add = bar.querySelector('[data-m-action="add"]');
     add.hidden = project && workspaceData[uiState.projectId]?.lifecycle === 'archived'; // read-only: nothing to add to
     views.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.mView === mode)));
-    if (mobile) document.querySelectorAll('.d-board-card').forEach(card => card.draggable = false);
   }
   function paths() {
     if (!compact.matches) return;
@@ -91,7 +90,8 @@
     const details = document.createElement('details'); details.className = 'm-project-info';
     // The line itself has the figures of the desktop heading (late first, then how long is left); opened, it has the rest: 交付目標, 調整期限, 管理案件.
     const status = header.querySelector('.project-heading-status'), figures = status?.querySelectorAll('.figure') || [], inline = figure => figure ? figure.outerHTML.replace(/<(\/?)p/g, '<$1span').replace('class="figure', `class="figure${figure.closest('.project-deadline-control') ? ' m-days' : ''}`) : '';
-    const { done, total } = deliveryModel.progress(workspaceData[uiState.projectId]);
+    const { done, total } = deliveryModel.progress(workspaceData[uiState.projectId]), days = status?.querySelector('.project-deadline-control .figure strong');
+    if (days) days.innerHTML = deliveryModel.deliveryOf(getProject(uiState.projectId)).figure; // no date under it here, so it says of what
     details.innerHTML = `<summary><span class="m-figures">${[...figures].map(inline).join('')}</span><small>${total ? t('case.infoLine', { done, total }) : ''}</small><span class="m-more-facts">${t('case.info')}${ic('down', 'sm')}</span></summary><div class="m-project-facts"></div>`;
     const facts = details.querySelector('div');
     if (status) { figures.forEach(el => el.remove()); facts.append(status); }

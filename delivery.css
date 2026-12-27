@@ -43,7 +43,7 @@
 .d-work-heading { display: flex; justify-content: space-between; gap: 24px; align-items: flex-start; margin-bottom: 22px; }
 .d-work-heading p { margin: 0; color: var(--muted); font-size: var(--fs-label); }
 .d-state-control { display: flex; align-items: center; gap: var(--s-3); font-size: var(--fs-label); color: var(--text-2); }
-.d-state-control select, .d-card-footer select { width: auto; min-width: 0; min-height: var(--touch); font-size: var(--fs-label); }
+.d-state-control select { width: auto; min-width: 0; min-height: var(--touch); font-size: var(--fs-label); }
 .d-detail-grid { display: grid; grid-template-columns: minmax(0, 2.1fr) minmax(280px, 1fr); gap: var(--col-gap); margin-top: var(--s-6); padding-top: var(--s-6); border-top: 1px solid var(--rule); }
 .d-detail-main { min-width: 0; }
 .d-request .d-section-title > .d-actions { flex: 0 1 auto; }
@@ -84,13 +84,7 @@
 .d-record-file:hover { text-decoration: underline 1px; text-underline-offset: 5px; }
 .d-history.is-undone :is(strong, p) { color: var(--text-3); }
 .d-history p { color: var(--text-2); font-size: var(--fs-label); margin: 0; white-space: pre-wrap; }
-.d-board { grid-template-columns: repeat(4, minmax(0, 1fr)); align-items: start; }
-.d-column-hint { margin: 0 0 var(--s-3); color: var(--text-2); font-size: var(--fs-note); line-height: var(--lh-row); }
-.d-board-card p { color: var(--text-2); font-size: var(--fs-note); line-height: var(--lh-row); overflow-wrap: anywhere; }
-.d-board-card > small { display: block; color: var(--text-2); font-size: var(--fs-note); margin-top: var(--s-1); line-height: var(--lh-row); }
-.d-card-state { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-1) var(--s-3); margin-top: var(--s-2); } .d-card-kids > summary .state { font-size: var(--fs-note); font-weight: var(--fw-text); }
-.d-card-kid > .d-mark { margin-top: var(--s-1); } .d-card-state + small:not(:empty), .d-card-state + small:empty + p { margin-top: var(--s-2); }
-.d-card-footer { display: flex; align-items: center; margin-top: var(--s-2); }
+
 /* Map text keeps a floor on the screen, whatever the zoom: --map-k is how large one map pixel is drawn. Titles never go under 12px, marks and details never under 11px. */
 .map-stage { --map-k: calc(var(--map-text-scale, .5) * var(--app-scale)); --map-title: max(17px, calc(12.3px / var(--map-k))); --map-note: max(15px, calc(11.3px / var(--map-k))); --map-goal: max(20px, calc(13.5px / var(--map-k))); }
 .d-map-node, .d-map-goal { position: absolute; width: var(--work-node-width); transition: opacity .18s ease; }
@@ -155,15 +149,14 @@ dialog form > .d-help:empty, .d-form-fields:empty { display: none; }
 .d-form-error:empty { display: none; }
 .form-leave { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--s-5); color: var(--attention); font-size: var(--fs-label); }
 @media (min-width: 1710px) { .d-detail-grid { grid-template-columns: minmax(0, 2.5fr) minmax(360px, 1fr); } .d-detail-main { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 48px; align-content: start; } .d-detail-main > .d-section:first-child, .d-detail-main > .d-section:last-child { grid-column: 1 / -1; } }
-@media (max-width: 990px), (pointer: coarse) and (max-width: 1100px) { .d-board { grid-template-columns: repeat(2, minmax(0, 1fr)); } .d-detail-grid { grid-template-columns: minmax(0, 1fr); } .d-side { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-7); } :is( .d-detail-grid) > .d-side { padding-top: var(--s-5); border-top: 1px solid var(--rule); } :is( .d-detail-grid) > .d-side::before { display: none; } .d-side section + section { margin-top: 0; } }
+@media (max-width: 990px), (pointer: coarse) and (max-width: 1100px) { .d-detail-grid { grid-template-columns: minmax(0, 1fr); } .d-side { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-7); } :is( .d-detail-grid) > .d-side { padding-top: var(--s-5); border-top: 1px solid var(--rule); } :is( .d-detail-grid) > .d-side::before { display: none; } .d-side section + section { margin-top: 0; } }
 @media (max-width: 719px) {
   .d-work-detail section { scroll-margin-top: 120px; }
    .d-work-heading { flex-direction: column; gap: 18px; }
    .d-detail-grid { gap: var(--s-7); }
   .d-side { display: block; }
   .d-side section + section { margin-top: var(--s-7); }
-  .d-board { grid-template-columns: minmax(0, 1fr); min-width: 0; }
-  .d-board .kanban-column { min-height: 100px; }
+
   .d-section-title { gap: 10px; flex-wrap: wrap; }
   .d-section-title > div:first-child { flex: 1 1 160px; }
   .d-history { grid-template-columns: minmax(0, 1fr) auto; gap: 4px; } .d-history time { grid-column: 1 / -1; }
@@ -256,7 +249,6 @@ dialog form > .d-help:empty, .d-form-fields:empty { display: none; }
 /* 剛完成的那一列: 完成說明, 附檔, 復原 in the height the row already has. While the line is open the name gives way to it, never the row below. */
 /* 「完成第一項：…」 names what it ticks; a long name is cut, never the button's own words. */
 /* Two columns on a middling window: a row that unfolds has two controls, and beside the name they would leave it two words a line. They go under it (phone: mobile.css). */
-@media (pointer:coarse) { .d-board-card { -webkit-touch-callout:none; -webkit-user-select:none; user-select:none; } }
 @keyframes d-new-row { 0%, 60% { background-color: var(--selected); } 100% { background-color: transparent; } }
 .d-trail { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; margin-bottom: 4px; color: var(--muted); }
 .d-trail .d-case-link { font-size: var(--fs-label); }
@@ -278,13 +270,6 @@ dialog form > .d-help:empty, .d-form-fields:empty { display: none; }
 .w-danger { margin: 0; }
 
 /* Board card: the sub-tasks sit one tap below the card's own lines. */
-.d-card-kids { margin-top: var(--s-1); }
-.d-card-kids > summary { min-height: var(--touch); display: flex; align-items: center; color: var(--text-2); font-size: var(--fs-note); list-style: none; }
-.d-card-kid-list { display: grid; padding-bottom: 4px; }
-.d-card-kid { display: block; width: 100%; min-height: 44px; padding: var(--s-1) 0; border: 0; border-top: 1px solid var(--rule); background: transparent; color: var(--text-1); text-align: left; cursor: pointer; }
-.d-card-kid:hover strong { text-decoration: underline 1px; text-underline-offset: 5px; }
-.d-card-kid strong { display: block; font-size: var(--fs-label); overflow-wrap: anywhere; }
-.d-card-kid small { display: block; color: var(--text-2); font-size: var(--fs-note); line-height: var(--lh-row); }
 
 /* 案件 tab (desktop): a case laid out as on the map. Left, on a ground of its own, the case: days, name, what presses. Right, on lines that start
    from it, its tasks. The left part stays in view while a long list goes by. */

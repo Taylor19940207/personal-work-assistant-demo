@@ -30,7 +30,8 @@ const i18n = (() => {
   const t = (key, params = {}) => fill(key, params, String), tx = (key, params = {}) => fill(key, params, escape);
 
   // ---- 日期
-  const format = (date, options) => new Intl.DateTimeFormat(locales[lang], options).format(date);
+  const formats = new Map(); // making one takes far longer than using it, and a page asks for hundreds of dates
+  const format = (date, options) => { const key = lang + JSON.stringify(options); if (!formats.has(key)) formats.set(key, new Intl.DateTimeFormat(locales[lang], options)); return formats.get(key).format(date); };
   const asDate = value => value instanceof Date ? value : /^\d{4}-\d\d-\d\d$/.test(value) ? new Date(...value.split("-").map((n, i) => n - (i === 1))) : new Date(value);
   const daysFrom = date => { const now = new Date(); return Math.round((Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) - Date.UTC(now.getFullYear(), now.getMonth(), now.getDate())) / 86400000); };
   const first = words => words.charAt(0).toLocaleUpperCase(locales[lang]) + words.slice(1);
@@ -38,6 +39,7 @@ const i18n = (() => {
   const pad = n => String(n).padStart(2, "0");
   // 寫法在語言檔（date.day、date.dayYear）：01/02 在英文裡會讀錯，所以英文寫月份的名稱。
   const calendar = value => { const date = asDate(value), m = date.getMonth() + 1, d = date.getDate(); return t(date.getFullYear() === new Date().getFullYear() ? "date.day" : "date.dayYear", { yyyy: String(date.getFullYear()), m: String(m), mm: pad(m), d: String(d), dd: pad(d), mon: format(date, { month: "short" }) }); };
+  const monthDay = value => { const date = asDate(value), m = date.getMonth() + 1, d = date.getDate(); return t("date.day", { yyyy: String(date.getFullYear()), m: String(m), mm: pad(m), d: String(d), dd: pad(d), mon: format(date, { month: "short" }) }); }; // on an axis, where the year is said once beside it
   // 昨天、今天、明天、後天、N 天後（到 7），其餘寫月日：和 app.js 的 dayLabel 同一條規則。
   // `inside`: in the middle of a line (due tomorrow), so without a capital.
   function day(value, inside = false) {
@@ -97,7 +99,7 @@ const i18n = (() => {
   }
   document.documentElement.lang = lang;
   addEventListener("appsettings", refresh); addEventListener("storage", refresh); addEventListener("languagechange", refresh);
-  return { add: (name, table) => { tables[name] = { ...tables[name], ...table }; }, t, tx, day, when, stamp, calendar, clock, overdue, error, sentences, record, stored, constant, has: key => key in tables[base], isAny: (text, key) => languages.some(name => tables[name]?.[key] === text), inRecord, resolve, languages, tables, get lang() { return lang; } };
+  return { add: (name, table) => { tables[name] = { ...tables[name], ...table }; }, t, tx, day, when, stamp, calendar, monthDay, clock, overdue, error, sentences, record, stored, constant, has: key => key in tables[base], isAny: (text, key) => languages.some(name => tables[name]?.[key] === text), inRecord, resolve, languages, tables, get lang() { return lang; } };
 })();
 const { t, tx } = i18n;
 /* 靜態 HTML 裡的字：data-t="鍵"，屬性用 data-t-label（aria-label）、data-t-title。 */
