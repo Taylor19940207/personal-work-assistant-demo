@@ -4,10 +4,10 @@
 (() => {
   const themes = ["dark", "light", "system"], sizes = ["standard", "large"], languages = ["zh-Hant", "system", "ja", "en"], rails = ["", "open", "rail"], hints = ["", "seen"];
   const oneOf = (list, value) => list.includes(value) ? value : list[0];
-  const none = {}, plain = value => value && typeof value === "object" && !Array.isArray(value) ? value : none; // folded: which cases of the list are folded, by id (true／false once pressed)
+  const none = {}, plain = value => value && typeof value === "object" && !Array.isArray(value) ? value : none; // folded: which cases of the list are folded, by id (true／false once pressed); map: what is folded and open on 拓樸圖
   const records = {
     person: { key: "personal-assistant-person-v1", read: raw => ({ theme: oneOf(themes, raw.theme), displayName: typeof raw.displayName === "string" ? raw.displayName : "" }) },
-    device: { key: "personal-assistant-device-v1", read: raw => ({ textSize: oneOf(sizes, raw.textSize), language: oneOf(languages, raw.language), rail: oneOf(rails, raw.rail ?? raw.railPage), railHint: oneOf(hints, raw.railHint), folded: plain(raw.folded) }) }
+    device: { key: "personal-assistant-device-v1", read: raw => ({ textSize: oneOf(sizes, raw.textSize), language: oneOf(languages, raw.language), rail: oneOf(rails, raw.rail ?? raw.railPage), railHint: oneOf(hints, raw.railHint), folded: plain(raw.folded), map: plain(raw.map) }) }
   };
   const stored = key => {
     try { const value = JSON.parse(localStorage.getItem(key)); return value && typeof value === "object" && !Array.isArray(value) ? value : {}; }

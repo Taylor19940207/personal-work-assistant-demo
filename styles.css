@@ -18,7 +18,7 @@ button, [role="button"] { touch-action: manipulation; }
 
 /* Keyboard focus: one blue frame everywhere, 2px outside. A whole row draws it inside instead, so the next row does not cover it. */
 :is(button, a, input, select, textarea, summary, [tabindex]):focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
-.is-row:focus-visible, .attention-row:focus-visible, .command-result:focus-visible, .tree-event:focus-visible { outline-offset: -2px; }
+ .attention-row:focus-visible, .command-result:focus-visible, .tree-event:focus-visible { outline-offset: -2px; }
 
 /* A title that gets the focus only so that reading starts there shows no frame. */
 :is(h1, h2)[tabindex="-1"]:is(:focus, :focus-visible) { outline: none; }
@@ -46,11 +46,11 @@ button, [role="button"] { touch-action: manipulation; }
 :is(.primary-action, [data-primary="true"]) + .d-action, .secondary-action, :is(.dialog-actions, dialog footer) button:not(.primary-action) { min-height: var(--control-h); }
 /* 文字動作: second in its row, inside a sentence, a fold, one of many links to files. Padded 8px for the finger and pulled back by the same, so the letters keep the edge. */
 .d-action:not([data-primary]) ~ .d-action, .primary-action ~ .d-action ~ .d-action, .d-action ~ .d-action ~ .d-action, .record-state ~ .record-state, .record-delete,
-.empty > .d-action, .panel-scope .d-action, .map-legend .d-action, .d-request-dates .d-action, .w-version .d-action, .d-action[data-preview-context], .docs-mobile-back .d-action, .d-action[aria-pressed], .m-menu-body > a.d-action {
+.empty > .d-action, .panel-scope .d-action, .w-version .d-action, .d-action[data-preview-context], .docs-mobile-back .d-action, .d-action[aria-pressed], .m-menu-body > a.d-action {
   margin: 0 calc(var(--s-2) * -1); padding: 0 var(--s-2); border-color: transparent; background: transparent; color: var(--accent); text-align: left;
 }
 :is(.d-action:not([data-primary]) ~ .d-action, .primary-action ~ .d-action ~ .d-action, .d-action ~ .d-action ~ .d-action, .record-state ~ .record-state, .record-delete,
-.empty > .d-action, .panel-scope .d-action, .map-legend .d-action, .d-request-dates .d-action, .w-version .d-action, .d-action[data-preview-context], .docs-mobile-back .d-action, .d-action[aria-pressed]):hover { border-color: transparent; background: transparent; text-decoration: underline 1px; text-underline-offset: 5px; }
+.empty > .d-action, .panel-scope .d-action, .w-version .d-action, .d-action[data-preview-context], .docs-mobile-back .d-action, .d-action[aria-pressed]):hover { border-color: transparent; background: transparent; text-decoration: underline 1px; text-underline-offset: 5px; }
 .d-action[data-preview-context] { white-space: normal; }
 :is(.d-action, .secondary-action):disabled { color: var(--text-off); text-decoration: none; cursor: default; }
 /* One of two or three: the picked one is white with a blue line under it. */
@@ -80,18 +80,16 @@ button, [role="button"] { touch-action: manipulation; }
 .flow path.is-urgent { stroke: var(--urgent); stroke-width: var(--w-late); }
 .flow.is-late { z-index: 1; } /* red is never crossed by a grey one */
 /* On the map the stroke grows and shrinks with the picture. */
-.topology-svg.flow path { vector-effect: none; }
-.topology-svg.flow path.is-muted { stroke: var(--map-dim-line); stroke-width: var(--w-path); }
 /* 數字當主角: the number thin and large, the words around it small. */
 
 /* ---------- 列. A light line above every row; the first one is also the line under the section's title. It is as wide as the words, the hover ground 12px wider. */
- .attention-row, .tree-event, .d-context-link, .rl-row, .evidence-item, .d-evidence, .docs-row, .w-project-row {
+ .attention-row, .tree-event, .d-context-link, .evidence-item, .d-evidence, .docs-row, .w-project-row {
   --row-inset: var(--s-3); --row-line: var(--rule);
   background: linear-gradient(var(--row-line), var(--row-line)) var(--row-inset) 0 / calc(100% - var(--row-inset) * 2) 1px no-repeat;
 }
 /* The first line is the one the title sits on: a step stronger than the ones between rows. */
  :is(.d-section-title) + :is(.d-context-link, .d-evidence), .attention-summary + .attention-list > .attention-row:first-child { --row-line: var(--edge); }
-@media (hover: hover) { :is( .attention-row, .tree-event, .d-context-link, .rl-row, .evidence-item, .d-evidence, .docs-row, .w-project-row):hover { background-color: var(--hover); } }
+@media (hover: hover) { :is( .attention-row, .tree-event, .d-context-link, .evidence-item, .d-evidence, .docs-row, .w-project-row):hover { background-color: var(--hover); } }
 
 /* ---------- 勾選框. */
 input[type="checkbox"] { appearance: none; flex: none; display: grid; place-items: center; width: 18px; height: 18px; min-height: 0; margin: 0; padding: 0; border: 1.5px solid var(--line-control); border-radius: var(--radius); background: transparent; cursor: pointer; }
@@ -103,22 +101,21 @@ input[type="checkbox"]:disabled { opacity: .45; cursor: default; }
 /* ---------- 展開. One chevron for every fold. */
 summary { cursor: pointer; list-style: none; }
 summary::-webkit-details-marker { display: none; }
-.fold-mark, details > summary:not(.chron-event > *, .m-case > *, .m-project-info > *, .m-map-controls *)::before { content: ""; display: inline-block; flex: none; width: 6px; height: 6px; margin: 0 6px 0 1px; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: rotate(-45deg); transition: transform var(--t-fast); }
-details[open] > summary:not(.chron-event > *, .m-case > *, .m-project-info > *, .m-map-controls *)::before { transform: translateY(-2px) rotate(45deg); }
-.fold-mark.is-down { margin: 0 0 3px 8px; transform: rotate(45deg); }
+ details > summary:not(.m-case > *, .m-project-info > *)::before { content: ""; display: inline-block; flex: none; width: 6px; height: 6px; margin: 0 6px 0 1px; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: rotate(-45deg); transition: transform var(--t-fast); }
+details[open] > summary:not(.m-case > *, .m-project-info > *)::before { transform: translateY(-2px) rotate(45deg); }
 
 /* ---------- 欄位. A frame on all four sides says "fill this in"; what can only be read has none. Blue and twice as thick while typing, red when something is wrong. */
-:is(dialog, .w-field) :is(input:not([type="checkbox"], [type="hidden"], [type="file"]), select, textarea), .case-filter select, .d-state-control select {
+:is(dialog) :is(input:not([type="checkbox"], [type="hidden"], [type="file"]), select, textarea), .case-filter select, .d-state-control select {
   width: 100%; min-width: 0; min-height: var(--control-h); padding: var(--s-1) 10px; border: 1px solid var(--line-control); border-radius: var(--radius); background: var(--bg); color: var(--text-1); font: var(--fw-text) var(--fs-row)/var(--lh-row) var(--font);
 }
 dialog textarea { min-height: 88px; padding-block: var(--s-2); resize: vertical; }
 select option { background: var(--float); color: var(--text-1); }
 ::placeholder { color: var(--text-3); opacity: 1; }
-:is(dialog, .w-field) :is(input:not([type="checkbox"]), select, textarea):hover, .case-filter select:hover, .d-state-control select:hover { border-color: var(--text-1); }
-:is(dialog, .w-field) :is(input:not([type="checkbox"], [type="file"]), select, textarea):focus, .case-filter select:focus, .d-state-control select:focus { outline: 0; border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+:is(dialog) :is(input:not([type="checkbox"]), select, textarea):hover, .case-filter select:hover, .d-state-control select:hover { border-color: var(--text-1); }
+:is(dialog) :is(input:not([type="checkbox"], [type="file"]), select, textarea):focus, .case-filter select:focus, .d-state-control select:focus { outline: 0; border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
 dialog :is(input, select, textarea):is([aria-invalid="true"], :user-invalid) { border-color: var(--urgent); box-shadow: inset 0 0 0 1px var(--urgent); }
 :is(input, select, textarea):disabled { border-style: dashed; color: var(--text-off); opacity: 1; cursor: default; }
-dialog label, .w-field { color: var(--text-2); font-size: var(--fs-label); line-height: var(--lh-row); }
+dialog label { color: var(--text-2); font-size: var(--fs-label); line-height: var(--lh-row); }
 
 /* ---------- 浮層. A ground of their own and a frame (no shadow: on a near-black page nobody sees one). Four kinds: dialog, side panel, menu, bottom sheet. */
 dialog { padding: 0; border: 1px solid var(--edge); border-radius: var(--radius); background: var(--float); color: var(--text-1); }
@@ -170,7 +167,7 @@ dialog::backdrop { background: var(--scrim); }
 }
 
 .app-frame > .w-conflict { grid-area: 2 / 1; }
-.workspace-summary, .map-legend, .map-tools {
+.workspace-summary {
   display: flex;
   align-items: center;
 }
@@ -231,172 +228,9 @@ dialog::backdrop { background: var(--scrim); }
 .map-region, .mobile-overview, .list-region, .project-room { grid-row: 3; position: relative; min-width: 0; min-height: 0; overflow: hidden; }
 .workspace > .w-load-error { grid-row: 1; }
 .workspace > .workspace-heading { grid-row: 2; }
-/* Canvas above, one thin guide row below it: nothing explanatory lies on the canvas. */
 .map-region { display: grid; grid-template: minmax(0, 1fr) auto / minmax(0, 1fr); }
-.map-viewport, .map-tools { grid-area: 1 / 1 / 2 / 2; }
-.map-guide { grid-area: 2 / 1; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 2px var(--s-5); min-height: 34px; padding: var(--s-1) var(--gutter); background: var(--bg); color: var(--text-3); font-size: var(--fs-note); z-index: 4; }
-.map-guide p { margin: 0; }
-.map-viewport { position: absolute; inset: 0; overflow: hidden; cursor: grab; touch-action: none; overscroll-behavior: contain; user-select: none; -webkit-user-select: none; }
-.map-viewport.is-panning { cursor: grabbing; }
 .map-empty { grid-area: 1 / 1; padding: 0 var(--gutter); background: var(--bg); z-index: 5; }
-.map-region.is-empty :is(.map-tools, .map-guide, .m-map-controls) { display: none; }
 
-.map-stage {
-  --map-x: 0px;
-  --map-y: 0px;
-  --map-scale: .85;
-  position: absolute;
-  left: 0;
-  top: 0;
-  width: 1680px;
-  height: 900px;
-  transform-origin: 0 0;
-  transform: translate3d(var(--map-x), var(--map-y), 0) scale(var(--map-scale));
-  will-change: transform;
-}
-
-.topology-svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
-.topology-line { fill: none; stroke: var(--map-link); stroke-width: 1.4; vector-effect: non-scaling-stroke; }
-.topology-line[data-pattern="dash"] { stroke-dasharray: 8 7; }
-.topology-line[data-pattern="dot"] { stroke-dasharray: 2 7; }
-.topology-branch { fill: none; stroke: var(--map-branch); stroke-width: 1; vector-effect: non-scaling-stroke; }
-.topology-branch-root { stroke: var(--map-branch-root); }
-.topology-branch-trunk { stroke: var(--map-branch-trunk); stroke-width: 1.25; }
-.topology-branch-stem { stroke: var(--map-branch-stem); }
-.topology-path-group.is-muted .topology-line,
-.topology-path-group.is-muted .topology-branch { opacity: .16; }
-.topology-path-group.is-focused .topology-line { stroke: var(--signal); stroke-width: 1.8; }
-
-.project-lane-label {
-  position: absolute;
-  left: 48px;
-  width: 176px;
-  display: grid;
-  gap: 7px;
-  padding-left: 12px;
-  border: 0;
-  border-left: 2px solid var(--line-strong);
-  color: var(--paper);
-  text-align: left;
-  background: transparent;
-  cursor: pointer;
-  transition: opacity 180ms ease, transform 180ms ease;
-}
-.project-lane-label:hover { transform: translateX(4px); }
-.project-lane-label strong { font-size: var(--fs-row); font-weight: var(--fw-strong); }
-.project-lane-label small { color: var(--muted); font: var(--fs-note) var(--font); }
-.project-lane-label .lane-state { color: var(--state-color, var(--paper-2)); font: var(--fs-note) var(--font); }
-.project-lane-label.is-muted { opacity: .2; }
-
-.event-node {
-  --node-color: var(--paper-2);
-  position: absolute;
-  width: 178px;
-  min-height: 54px;
-  display: grid;
-  grid-template-columns: 16px 1fr;
-  grid-template-rows: auto auto;
-  column-gap: 9px;
-  align-items: center;
-  padding: 8px 10px;
-  border: 0;
-  background: transparent;
-  color: var(--paper-2);
-  text-align: left;
-  cursor: pointer;
-  transition: opacity 180ms ease, transform 180ms ease, color 180ms ease;
-}
-.event-node:hover { color: var(--paper); transform: translateY(-2px); }
-.event-node.is-muted { opacity: .17; }
-.event-node.is-selected { color: var(--paper); }
-.event-node.is-selected .node-mark { box-shadow: 0 0 0 5px rgb(var(--signal-rgb) / .12); }
-.event-node.is-current .node-label { color: var(--paper); }
-.node-mark {
-  grid-row: 1 / 3;
-  width: 12px;
-  height: 12px;
-  border: 2px solid var(--node-color);
-  background: var(--canvas);
-}
-.event-node[data-type="event"] .node-mark { border-radius: 50%; }
-.event-node[data-type="task"] .node-mark { border-color: var(--signal); }
-.event-node[data-type="decision"] .node-mark { transform: rotate(45deg); }
-.event-node[data-type="issue"] .node-mark { border-radius: 50% 50% 2px 50%; transform: rotate(45deg); border-color: var(--danger); }
-.event-node[data-type="milestone"] .node-mark { border-radius: 50%; border-color: var(--warning); box-shadow: inset 0 0 0 2px var(--canvas), inset 0 0 0 5px var(--warning); }
-.event-node[data-type="cluster"] .node-mark { width: 15px; height: 15px; border-color: var(--signal); background: var(--panel); box-shadow: inset 0 0 0 3px var(--canvas); }
-.event-node[data-type="cluster"] .node-label { color: var(--signal); }
-.node-label { min-width: 0; font-size: var(--fs-note); font-weight: var(--fw-strong); line-height: 1.3; text-wrap: pretty; }
-.node-date { color: var(--muted); font: var(--fs-note) var(--font); }
-.event-node[data-type="issue"] .node-label { color: var(--danger-soft); }
-.event-node[data-type="issue"].is-resolved .node-mark { border-color: var(--success); background: var(--success); }
-.event-node[data-type="issue"].is-resolved .node-label { color: var(--paper-2); text-decoration: line-through; text-decoration-color: var(--success); }
-.event-node[data-type="task"].is-resolved .node-mark { border-color: var(--success); background: var(--success); }
-.event-node[data-type="task"].is-resolved .node-label { color: var(--muted); text-decoration: line-through; text-decoration-color: var(--success); }
-.event-node.is-current .node-mark {
-  border-color: var(--signal);
-  background: var(--signal);
-}
-.event-node[data-type="milestone"].is-current .node-mark {
-  border-color: var(--warning);
-  background: var(--canvas);
-  box-shadow:
-    inset 0 0 0 2px var(--canvas),
-    inset 0 0 0 5px var(--warning);
-}
-.event-node[data-type="issue"].is-current .node-mark { border-color: var(--danger); background: var(--canvas); }
-.event-node[data-type="issue"].is-current.is-resolved .node-mark { border-color: var(--success); background: var(--success); }
-
-/* Semantic zoom keeps operational signals readable instead of shrinking every label equally. */
-.map-stage[data-zoom-level="context"] .event-node { width: 196px; }
-.map-stage[data-zoom-level="context"] .node-label { font-size: var(--fs-row); }
-.map-stage[data-zoom-level="context"] .node-date { font-size: var(--fs-note); }
-.map-stage[data-zoom-level="overview"] .event-node { width: 200px; }
-.map-stage[data-zoom-level="overview"] .node-label { font-size: 22px; line-height: 1.18; }
-.map-stage[data-zoom-level="overview"] .node-date { font-size: var(--fs-label); }
-.map-stage[data-zoom-level="overview"] .project-lane-label { width: 236px; }
-.map-stage[data-zoom-level="overview"] .project-lane-label strong { font-size: 24px; }
-.map-stage[data-zoom-level="overview"] .project-lane-label small,
-.map-stage[data-zoom-level="overview"] .project-lane-label .lane-state { font-size: var(--fs-row); }
-.map-stage[data-zoom-level="overview"] .event-node:not(.is-current):not(.is-selected):not([data-type="issue"]):not([data-type="milestone"]):not([data-type="cluster"]) {
-  opacity: 0;
-  pointer-events: none;
-}
-.map-stage[data-zoom-level="overview"] .project-end-label { width: 172px; font-size: var(--fs-label); }
-.map-stage[data-zoom-level="overview"] .project-end-label strong { font-size: 18px; }
-
-.project-end-label {
-  position: absolute;
-  width: 130px;
-  color: var(--muted);
-  font: var(--fs-note)/1.45 var(--font);
-}
-.project-end-label strong { display: block; color: var(--paper); font-size: var(--fs-note); }
-.project-end-label span { display: block; }
-.project-end-label button {
-  min-height: 32px;
-  margin-top: 7px;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: var(--signal);
-  font-size: var(--fs-note);
-  cursor: pointer;
-  transition: color 150ms ease, transform 150ms ease;
-}
-.project-end-label button:hover { color: var(--paper); transform: translateX(2px); }
-
-.map-legend { flex-wrap: wrap; gap: 2px 14px; }
-.map-legend span { display: flex; align-items: center; gap: 6px; }
-.map-legend [data-tier="urgent"] { color: var(--map-urgent-text); }
-.map-legend [data-tier="attention"] { color: var(--map-attention-text); }
-.map-legend [data-tier="waiting"] { color: var(--waiting); }
-.map-legend .d-action { min-height: 28px; font-size: var(--fs-note); }
-
-.map-tools { position: absolute; right: var(--gutter); bottom: var(--s-4); z-index: 4; border: 1px solid var(--edge); border-radius: var(--radius); background: var(--float); }
-.map-tools button, .map-tools output { min-width: 36px; height: 36px; display: grid; place-items: center; padding: 0 var(--s-3); border: 0; background: transparent; font-size: var(--fs-label); }
-.map-tools button { cursor: pointer; }
-.map-tools button:hover { background: var(--hover); }
-.map-tools output { min-width: 64px; padding: 0; color: var(--text-2); font-size: var(--fs-note); }
 
 .node-inspector {
   position: fixed;
@@ -468,7 +302,6 @@ dialog::backdrop { background: var(--scrim); }
 .work-dependency-option { display: flex; align-items: center; gap: var(--s-3); min-height: 44px; padding: var(--s-1) 0; cursor: pointer; }
 .work-dependency-option span { display: grid; gap: 4px; font-size: var(--fs-label); }
 .work-dependency-option small { color: var(--muted); font-size: var(--fs-note); }
-.task-relation button { display: block; min-height: 44px; border: 0; background: transparent; color: var(--signal); text-align: left; cursor: pointer; }
 
 .list-region { overflow: auto; padding: var(--s-5) var(--gutter) 80px; background: var(--bg); }
 .event-tree { max-width: 880px; }
@@ -673,8 +506,7 @@ dialog::backdrop { background: var(--scrim); }
 
 @media (max-width: 810px), (pointer: coarse) and (max-width: 900px) {
   .workspace-summary { display: none; }
-  .map-stage { --map-scale: .65; }
-  .board-shell, .records-layout, .project-overview { grid-template-columns: 1fr; }
+  .records-layout { grid-template-columns: 1fr; }
   .project-context-rail { padding: 0; }
 }
 

@@ -440,12 +440,6 @@ const uiState = {
   dragOrigin: null
 };
 
-let topologyLayout = {
-  width: 1680,
-  height: 900,
-  projectY: new Map(topologyProjects.map(project => [project.id, project.y]))
-};
-
 const mapStage = document.querySelector("#map-stage");
 const mapViewport = document.querySelector("#map-viewport");
 const mapView = document.querySelector("#map-view");
@@ -1061,38 +1055,6 @@ function getProjectNodes(project, includeFullTimeline = false) {
   return displayNodes;
 }
 
-function computeTopologyLayout() {
-  const projectY = new Map();
-  const extents = topologyProjects.map(project => {
-    const nodes = getProjectNodes(project).filter(node => !node.topologyHidden);
-    let top = 62;
-    let bottom = 62;
-    nodes.forEach(node => {
-      const halfHeight = estimateTopologyNodeHeight(node) / 2 + (node.current || node.type === "issue" ? 16 : 8);
-      const offset = Number(node.yOffset) || 0;
-      top = Math.max(top, halfHeight - offset);
-      bottom = Math.max(bottom, halfHeight + offset);
-    });
-    return { project, top, bottom };
-  });
-
-  let previous = null;
-  extents.forEach(extent => {
-    const y = previous
-      ? previous.y + previous.bottom + extent.top + 72
-      : Math.max(170, extent.top + 82);
-    projectY.set(extent.project.id, y);
-    previous = { ...extent, y };
-  });
-
-  const finalHeight = previous ? previous.y + previous.bottom + 110 : 900;
-  return { width: 1680, height: Math.max(900, Math.ceil(finalHeight)), projectY };
-}
-
-function projectLaneY(project) {
-  return topologyLayout.projectY.get(project.id) ?? project.y;
-}
-
 function getProjectSnapshot(project) {
   const data = workspaceData[project.id];
   const completed = data.tasks.filter(task => task.status === "done").length;
@@ -1204,7 +1166,7 @@ const caseGone = "say.caseGone";
 const openDialogs = [];
 const topDialog = () => openDialogs.findLast(dialog => dialog.matches(":modal") && dialog.isConnected);
 // What can be pressed in front of the toast: in the dialog, or on the page.
-const pressable = "button, a[href], input:not([type=hidden]), select, textarea, summary, label.d-done-file, .d-home-action, [tabindex='0'], .is-new"; // .is-new: the row that was just added
+const pressable = "button, a[href], input:not([type=hidden]), select, textarea, summary, label.d-done-file, .d-home-action, [tabindex='0'], .is-new, .tr"; // .tr: the whole row opens it (its name reaches over it); .is-new: the row that was just added
 function placeToast(moving = false) {
   if (!toast.classList.contains("is-visible")) return;
   const home = topDialog() || document.body;
@@ -1223,7 +1185,7 @@ function placeToast(moving = false) {
     // Only the part that shows: rows go on under the edge of what they scroll in.
     let { left, right, top, bottom } = el.getBoundingClientRect();
     for (let up = el.parentElement; up && up !== document.body; up = up.parentElement) if (getComputedStyle(up).overflowY !== "visible") { const box = up.getBoundingClientRect(); left = Math.max(left, box.left); right = Math.min(right, box.right); top = Math.max(top, box.top); bottom = Math.min(bottom, box.bottom); }
-    return { left, right, top, bottom, weight: el.closest(".d-done, .is-new, .m-views, .command-bar") ? 1000 : el.matches(".d-home-open, .d-home-row, .d-work-link") ? 1 : el.matches("button, a, label, .d-home-action") ? 100 : 1 }; // the whole of a row opens it, its own button is the one to keep clear; // a field can be scrolled free; a button is what one is about to press, 復原 of what was just done most of all
+    return { left, right, top, bottom, weight: el.closest(".d-done, .is-new, .m-views, .command-bar") ? 1000 : el.matches(".d-home-open, .d-home-row, .d-work-link, .tr") ? 1 : el.matches("button, a, label, .d-home-action") ? 100 : 1 }; // the whole of a row opens it, its own button is the one to keep clear; // a field can be scrolled free; a button is what one is about to press, 復原 of what was just done most of all
   }).filter(box => box.right > box.left && box.bottom > box.top && box.bottom > 0 && box.top < floor);
   const covers = (left, top, width, height) => taken.reduce((sum, box) => sum + box.weight * Math.max(0, Math.min(box.right + 4, left + width) - Math.max(box.left - 4, left)) * Math.max(0, Math.min(box.bottom + 4, top + height) - Math.max(box.top - 4, top)), 0);
   const put = (left, top) => { toast.style.left = `${Math.round(left)}px`; toast.style.top = `${Math.round(top)}px`; };
@@ -1469,83 +1431,7 @@ function nodePosition(project, node) {
   return { x, y: projectLaneY(project) + yOffset };
 }
 
-function projectPath(project) {
-  const projectNodes = getProjectNodes(project).filter(node => !node.topologyHidden);
-  const mainNodes = projectNodes.filter(node => !node.yOffset).sort((a, b) => a.x - b.x);
-  const laneY = projectLaneY(project);
-  const startX = 218;
-  const endX = Math.max(...projectNodes.map(node => Number(node.x) || startX), 1220) + 80;
-  const path = `M ${startX} ${laneY} C ${startX + 35} ${laneY}, ${startX + 45} ${laneY}, ${startX + 70} ${laneY} L ${endX} ${laneY}`;
-  const branchGroups = new Map();
-  projectNodes.filter(node => node.yOffset).forEach(node => {
-    const key = node.branchGroupKey || `${node.branchAnchorX}|${node.branchSide}`;
-    if (!branchGroups.has(key)) branchGroups.set(key, []);
-    branchGroups.get(key).push(node);
-  });
-  const branches = [...branchGroups.values()].map(group => {
-    const positions = group.map(node => ({ node, ...nodePosition(project, node) }));
-    const originXs = [...new Set(group.map(node => Number(node.branchAnchorX) || Number(node.x)))].sort((a, b) => a - b);
-    const side = Number(group[0].branchSide) || Math.sign(Number(group[0].yOffset)) || 1;
-    const trunkX = Math.max(232, Math.min(...originXs) - 44);
-    const nearestY = side < 0 ? Math.max(...positions.map(item => item.y)) : Math.min(...positions.map(item => item.y));
-    const farthestY = side < 0 ? Math.min(...positions.map(item => item.y)) : Math.max(...positions.map(item => item.y));
-    const approachY = laneY + side * 28;
-    const roots = originXs.map(originX => `<path class="topology-branch topology-branch-root" d="M ${originX} ${laneY} C ${originX - 18} ${laneY}, ${trunkX} ${approachY}, ${trunkX} ${nearestY}" />`).join("");
-    const trunk = `<path class="topology-branch topology-branch-trunk" d="M ${trunkX} ${nearestY} L ${trunkX} ${farthestY}" />`;
-    const stems = positions.map(item => `<path class="topology-branch topology-branch-stem" d="M ${trunkX} ${item.y} L ${item.x} ${item.y}" />`).join("");
-    return `${roots}${trunk}${stems}`;
-  }).join("");
-  return `<g class="topology-path-group" data-project-path="${project.id}"><path class="topology-line" data-pattern="${project.pattern}" d="${path}" />${branches}</g>`;
-}
-
-function eventNode(project, node) {
-  const pos = nodePosition(project, node);
-  const nodeHeight = estimateTopologyNodeHeight(node);
-  const nodeType = new Set(["event", "task", "decision", "issue", "milestone", "cluster"]).has(node.type) ? node.type : "event";
-  const nodeDate = String(node.date || "未排定");
-  const normalizedNodeDate = normalizeDateValue(nodeDate);
-  const selected = uiState.selectedNodeId === node.id;
-  const muted = uiState.focusProjectId && uiState.focusProjectId !== project.id;
-  const issueRecord = nodeType === "issue" ? workspaceData[project.id]?.issues.find(issue => issue.id === (node.linkedRecordId || `issue-${node.id}`)) : null;
-  const resolved = issueRecord?.status === "resolved" || nodeType === "task" && node.taskStatus === "done";
-  return `
-    <button class="event-node ${node.current ? "is-current" : ""} ${selected ? "is-selected" : ""} ${muted ? "is-muted" : ""} ${resolved ? "is-resolved" : ""}"
-      type="button" data-node-id="${escapeHTML(node.id)}" data-project-id="${project.id}" data-type="${nodeType}" ${node.clusterHasIssue ? "data-has-issue=\"true\"" : ""}
-      style="left:${pos.x - 10}px;top:${pos.y - nodeHeight / 2}px"
-      aria-label="${escapeHTML(project.name)}，${escapeHTML(nodeDate)}，${escapeHTML(node.label)}${nodeType === "cluster" ? "，開啟同日完整項目" : ""}${node.current ? "，目前位置" : ""}${resolved ? nodeType === "task" ? "，任務已完成" : "，問題已解決" : ""}">
-      <span class="node-mark" aria-hidden="true"></span>
-      <span class="node-label">${escapeHTML(node.label)}</span>
-      <time class="node-date" ${normalizedNodeDate ? `datetime="${escapeHTML(normalizedNodeDate)}"` : ""}>${escapeHTML(nodeDate)}</time>
-    </button>`;
-}
-
-function renderTopology() {
-  topologyLayout = computeTopologyLayout();
-  mapStage.style.width = `${topologyLayout.width}px`;
-  mapStage.style.height = `${topologyLayout.height}px`;
-  const paths = topologyProjects.map(projectPath).join("");
-  const labels = topologyProjects.map(project => {
-    const snapshot = getProjectSnapshot(project);
-    const laneY = projectLaneY(project);
-    return `
-      <button class="project-lane-label ${uiState.focusProjectId && uiState.focusProjectId !== project.id ? "is-muted" : ""}"
-        type="button" data-focus-project="${project.id}"
-        style="top:${laneY - 31}px;--state-color:${projectTone(snapshot.tone)}">
-        <strong>${escapeHTML(project.name)}</strong><small>${snapshot.progress}% / ${escapeHTML(snapshot.deadline.display)}</small><span class="lane-state">${escapeHTML(snapshot.state)} · ${snapshot.openIssues.length} 問題 · ${escapeHTML(snapshot.deadline.short)}</span>
-      </button>`;
-  }).join("");
-  const nodes = topologyProjects.flatMap(project => getProjectNodes(project).filter(node => !node.topologyHidden).map(node => eventNode(project, node))).join("");
-  const ends = topologyProjects.map(project => {
-    const finalNode = getProjectNodes(project).filter(node => !node.topologyHidden && node.type !== "cluster").sort((a, b) => b.x - a.x)[0];
-    const snapshot = getProjectSnapshot(project);
-    return `<div class="project-end-label" style="left:${Math.min(Math.max(finalNode.x + 205, 1300), 1450)}px;top:${projectLaneY(project) - 27}px"><strong>${escapeHTML(snapshot.state)}</strong><span>${escapeHTML(snapshot.deadline.short)}${snapshot.currentTask ? ` · ${escapeHTML(snapshot.currentTask.title)}` : ""}</span><button type="button" data-open-project="${project.id}">進入案件</button></div>`;
-  }).join("");
-
-  mapStage.innerHTML = `<svg class="topology-svg" viewBox="0 0 ${topologyLayout.width} ${topologyLayout.height}" aria-hidden="true">${paths}</svg>${labels}${nodes}${ends}`;
-  updatePortfolioSummary();
-  updateFocusClasses();
-  applyTransform();
-}
+let renderTopology = () => {}; // map.js, with what workspace.js adds to it
 
 // i18n:start
 // The right end of the page's heading: how many cases run, issues open, dates near. Whole sentences, so every language has its own order.
@@ -1555,118 +1441,11 @@ function showSummary(counts) {
 // i18n:end
 function updatePortfolioSummary() {} // workspace.js
 
-function updateFocusClasses() {
-  document.querySelectorAll("[data-project-path]").forEach(path => {
-    const id = path.dataset.projectPath;
-    path.classList.toggle("is-focused", uiState.focusProjectId === id);
-    path.classList.toggle("is-muted", Boolean(uiState.focusProjectId && uiState.focusProjectId !== id));
-  });
-  document.querySelectorAll(".event-node").forEach(node => {
-    node.classList.toggle("is-muted", issuesOnly && node.dataset.type !== "issue" && node.dataset.hasIssue !== "true");
-  });
-}
-
-function applyTransform() {
-  mapStage.style.setProperty("--map-x", `${uiState.x}px`);
-  mapStage.style.setProperty("--map-y", `${uiState.y}px`);
-  mapStage.style.setProperty("--map-scale", uiState.scale);
-  // What the node text is sized by: in steps (always rounded to the larger text), so a pinch does not lay out every card again on every frame.
-  const textScale = String(Math.floor(uiState.scale * 20 + 1e-6) / 20);
-  if (mapStage.style.getPropertyValue("--map-text-scale") !== textScale) mapStage.style.setProperty("--map-text-scale", textScale);
-  const zoomLevel = uiState.scale < .68 ? "overview" : uiState.scale < .95 ? "context" : "detail";
-  const zoomLabel = zoomLevel === "overview" ? "概覽" : zoomLevel === "context" ? "一般" : "細節";
-  mapStage.dataset.zoomLevel = zoomLevel;
-  mapStage.querySelectorAll(".event-node").forEach(node => {
-    const overviewHidden = zoomLevel === "overview"
-      && !node.matches(".is-current, .is-selected, [data-type='issue'], [data-type='milestone'], [data-type='cluster']");
-    node.tabIndex = overviewHidden ? -1 : 0;
-    if (overviewHidden) node.setAttribute("aria-hidden", "true");
-    else node.removeAttribute("aria-hidden");
-  });
-  zoomValue.value = `${Math.round(uiState.scale * 100)}% · ${zoomLabel}`;
-  zoomValue.textContent = zoomValue.value;
-}
-
-// The desktop may go down to what the former page zoom gave (.55 × .9). The phone never had that zoom: its map is laid out to fill the screen at .55, and smaller cards would only cut more names.
-const compactMap = matchMedia("(max-width: 719px), (pointer: coarse) and (max-width: 1100px)");
-const minMapScale = () => compactMap.matches ? .55 : .5;
-let mapCameraReady = false;
-let mapCameraSize = null;
-let mapAimPending = false;
-let mapColumnsDrawn = 0;
-let portfolioScroll = { page: 0, list: 0 };
-// Pointer coordinates and DOMRects are visual pixels. Pan, scroll and CSS
-// translations are stored in layout pixels. The page has no CSS zoom of its own, so this is 1 unless one is added.
+// Pointer coordinates and DOMRects are visual pixels. The page has no CSS zoom of its own, so this is 1 unless one is added.
 function appLayoutScale() {
   return parseFloat(getComputedStyle(document.documentElement).zoom) || 1;
 }
-
-function mapPoint(clientX, clientY) {
-  const rect = mapViewport.getBoundingClientRect();
-  const scale = appLayoutScale();
-  return { x: (clientX - rect.left) / scale, y: (clientY - rect.top) / scale };
-}
-
-function resizeMapCamera() {
-  const width = mapViewport.clientWidth, height = mapViewport.clientHeight;
-  if (!width || !height) return;
-  if (!mapCameraReady || mapAimPending) return aimMap();
-  if (mapCameraSize) {
-    uiState.x += (width - mapCameraSize.width) / 2;
-    uiState.y += (height - mapCameraSize.height) / 2;
-  }
-  mapCameraSize = { width, height };
-  applyTransform();
-}
-
-function fitMap() {
-  const width = mapViewport.clientWidth, height = mapViewport.clientHeight;
-  if (!width || !height) return;
-  mapCameraReady = true;
-  mapAimPending = false;
-  mapCameraSize = { width, height };
-  const scaleX = (width - 30) / topologyLayout.width;
-  const scaleY = (height - 20) / topologyLayout.height;
-  uiState.scale = Math.min(1, Math.max(minMapScale(), Math.min(scaleX, scaleY)));
-  uiState.x = Math.max(10, (width - topologyLayout.width * uiState.scale) / 2);
-  uiState.y = Math.max(2, (height - topologyLayout.height * uiState.scale) / 2);
-  applyTransform();
-}
-
-// Point the camera at the picked case, or at everything. The filter can be set while the map is not on screen: then it waits until it is.
-// Left as it was aimed: nobody has zoomed or dragged it since.
-let mapAimed = null;
-const mapUntouched = () => !mapAimed || ["scale", "x", "y"].every(key => Math.abs(uiState[key] - mapAimed[key]) < .01);
-const noteAim = () => { mapAimed = { scale: uiState.scale, x: uiState.x, y: uiState.y }; };
-function aimMap() { placeMap(); noteAim(); }
-function placeMap() {
-  const width = mapViewport.clientWidth, height = mapViewport.clientHeight;
-  if (!width || !height) { mapAimPending = true; return; }
-  const project = getProject(uiState.focusProjectId);
-  if (!project) return fitMap();
-  mapCameraReady = true;
-  mapAimPending = false;
-  mapCameraSize = { width, height };
-  uiState.scale = Math.max(.78, uiState.scale);
-  uiState.y = height / 2 - projectLaneY(project) * uiState.scale;
-  applyTransform();
-}
-
-function setZoom(nextScale) {
-  const rect = mapViewport.getBoundingClientRect();
-  setZoomAt(nextScale, rect.left + rect.width / 2, rect.top + rect.height / 2);
-}
-
-function setZoomAt(nextScale, clientX, clientY) {
-  const { x: pointerX, y: pointerY } = mapPoint(clientX, clientY);
-  const previous = uiState.scale;
-  const worldX = (pointerX - uiState.x) / previous;
-  const worldY = (pointerY - uiState.y) / previous;
-  uiState.scale = Math.min(1.6, Math.max(minMapScale(), nextScale));
-  uiState.x = pointerX - worldX * uiState.scale;
-  uiState.y = pointerY - worldY * uiState.scale;
-  applyTransform();
-}
+let portfolioScroll = { page: 0, list: 0 };
 
 function setView(view, { persistPreference = true } = {}) {
   const isMobile = window.innerWidth < 720;
@@ -1695,11 +1474,7 @@ function setView(view, { persistPreference = true } = {}) {
   if (showList) renderList();
   if (showMobileOverview) renderMobileOverview();
   window.mobileWorkspace?.sync();
-  if (showMap) requestAnimationFrame(() => { if (mapView.hidden || uiState.surface !== "portfolio") return;
-    const untouched = mapUntouched();
-    if (untouched && window.mapColumns && mapColumnsDrawn !== mapColumns()) { renderTopology(); return aimMap(); } // room for two cases side by side, or no longer. Someone's own zoom and place stay.
-    resizeMapCamera(); if (untouched) noteAim();
-  });
+  if (showMap) { if (uiState.surface === "portfolio") mapGraph.shown(); } else if (uiState.surface === "portfolio") mapGraph.left(); // drawn at once, for the size it has now
 }
 
 function renderList() {
@@ -2042,8 +1817,8 @@ function showWholeMap() {
   inspector.classList.remove("is-open");
   inspector.setAttribute("aria-hidden", "true");
   inspector.inert = true;
-  if (wasNodeInspector) { history.replaceState(...portfolioEntry()); renderTopology(); }
-  fitMap(); noteAim();
+  if (wasNodeInspector) history.replaceState(...portfolioEntry());
+  mapGraph.whole();
 }
 
 // The four pages of the side bar, from a case or task page too. Each is an entry of its own: 返回 goes to the page before, and the address opens it again.
@@ -3503,103 +3278,6 @@ scheduleForm.addEventListener("submit", event => {
   refreshProjectDataSurface();
   showToast(savedMessage(t(scope === "project" ? "say.caseDueSaved" : "say.taskDueSaved"), projectId));
 });
-
-// The canvas owns its gestures; the surrounding reading/forms keep native zoom.
-(() => {
-  const pointers = new Map();
-  let pan = null, pinch = null, moved = false, suppressUntil = 0;
-  const point = event => mapPoint(event.clientX, event.clientY);
-  function pair() {
-    const [a, b] = [...pointers.values()];
-    return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, distance: Math.hypot(a.x - b.x, a.y - b.y) };
-  }
-  function rebase() {
-    pan = pinch = null;
-    if (pointers.size >= 2) {
-      const center = pair();
-      pinch = { distance: Math.max(1, center.distance), scale: uiState.scale,
-        worldX: (center.x - uiState.x) / uiState.scale,
-        worldY: (center.y - uiState.y) / uiState.scale };
-      moved = true;
-    } else if (pointers.size === 1) {
-      const pointer = pointers.values().next().value;
-      pan = { ...pointer, mapX: uiState.x, mapY: uiState.y };
-    }
-    uiState.dragging = pointers.size > 0 && moved;
-    mapViewport.classList.toggle("is-panning", uiState.dragging);
-  }
-  function reset() {
-    const captured = [...pointers.entries()];
-    if (moved) suppressUntil = performance.now() + 700;
-    pointers.clear(); pan = pinch = null; moved = false;
-    uiState.dragging = false; uiState.dragOrigin = null;
-    mapViewport.classList.remove("is-panning");
-    captured.forEach(([id, pointer]) => {
-      if (pointer.target.hasPointerCapture?.(id)) pointer.target.releasePointerCapture(id);
-    });
-  }
-  mapViewport.addEventListener("pointerdown", event => {
-    if (event.pointerType === "mouse" && (event.button !== 0 || event.target.closest("button, a, input, select, textarea"))) return;
-    if (!pointers.size) { moved = false; suppressUntil = 0; }
-    // Capturing on the original element preserves ordinary taps on node buttons.
-    const target = event.target;
-    pointers.set(event.pointerId, { ...point(event), target });
-    if (event.isTrusted) target.setPointerCapture?.(event.pointerId);
-    rebase();
-  });
-  mapViewport.addEventListener("pointermove", event => {
-    const pointer = pointers.get(event.pointerId);
-    if (!pointer) return;
-    Object.assign(pointer, point(event));
-    if (pinch && pointers.size >= 2) {
-      const center = pair();
-      uiState.scale = Math.min(1.6, Math.max(minMapScale(), pinch.scale * center.distance / pinch.distance));
-      uiState.x = center.x - pinch.worldX * uiState.scale;
-      uiState.y = center.y - pinch.worldY * uiState.scale;
-    } else if (pan) {
-      const dx = pointer.x - pan.x, dy = pointer.y - pan.y;
-      if (!moved && Math.hypot(dx, dy) < (event.pointerType === "mouse" ? 2 : 6)) return;
-      moved = true;
-      uiState.x = pan.mapX + dx; uiState.y = pan.mapY + dy;
-    } else return;
-    if (event.cancelable) event.preventDefault();
-    uiState.dragging = true; mapViewport.classList.add("is-panning");
-    applyTransform();
-  });
-  function end(event) {
-    const pointer = pointers.get(event.pointerId);
-    if (!pointer) return;
-    pointers.delete(event.pointerId);
-    if (moved) suppressUntil = performance.now() + 700;
-    if (pointer.target.hasPointerCapture?.(event.pointerId)) pointer.target.releasePointerCapture(event.pointerId);
-    rebase();
-  }
-  ["pointerup", "pointercancel", "lostpointercapture"].forEach(type => mapViewport.addEventListener(type, end));
-  mapViewport.addEventListener("click", event => {
-    if (event.detail > 0 && (moved && pointers.size || performance.now() < suppressUntil)) {
-      event.preventDefault(); event.stopImmediatePropagation();
-    }
-  }, true);
-  // Safari can dispatch GestureEvents in addition to pointer events. Cancel its
-  // default page zoom, while pointer events above remain the single camera owner.
-  ["gesturestart", "gesturechange", "gestureend"].forEach(type => {
-    mapViewport.addEventListener(type, event => event.preventDefault(), { passive: false });
-  });
-  mapViewport.addEventListener("touchmove", event => {
-    if (event.touches.length > 1 && event.cancelable) event.preventDefault();
-  }, { passive: false });
-  window.addEventListener("blur", reset);
-  window.addEventListener("resize", reset);
-  document.addEventListener("visibilitychange", () => { if (document.hidden) reset(); });
-})();
-
-mapViewport.addEventListener("wheel", event => {
-  event.preventDefault();
-  const deltaMultiplier = event.deltaMode === WheelEvent.DOM_DELTA_LINE ? 16 : event.deltaMode === WheelEvent.DOM_DELTA_PAGE ? mapViewport.clientHeight : 1;
-  const deltaY = event.deltaY * deltaMultiplier;
-  const zoomFactor = Math.exp(-deltaY * .0016);
-  setZoomAt(uiState.scale * zoomFactor, event.clientX, event.clientY);
-}, { passive: false });
 
 document.addEventListener("keydown", event => {
   if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {

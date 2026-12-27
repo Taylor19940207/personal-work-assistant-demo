@@ -27,21 +27,22 @@
     <link rel="apple-touch-icon" href="./icons/apple-touch-180.png" />
     <link rel="preload" href="./fonts/barlow-400.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="preload" href="./fonts/barlow-500.woff2" as="font" type="font/woff2" crossorigin />
-    <link rel="stylesheet" href="./tokens.css?v=20261227-v3" />
-    <link rel="stylesheet" href="./tokens-legacy.css?v=20261227-v3" />
-    <link rel="stylesheet" href="./styles.css?v=20261227-v3" />
-    <link rel="stylesheet" href="./timeline.css?v=20261227-v3" />
-    <link rel="stylesheet" href="./delivery.css?v=20261227-v3" />
-    <link rel="stylesheet" href="./workspace.css?v=20261227-v3" />
-    <link rel="stylesheet" href="./documents.css?v=20261227-v3" />
-    <link rel="stylesheet" href="./motion.css?v=20261227-v3" />
-    <link rel="stylesheet" href="./mobile.css?v=20261227-v3" />
-    <link rel="stylesheet" href="./v2.css?v=20261227-v3" />
-    <link rel="stylesheet" href="./pages.css?v=20261227-v3" />
-    <link rel="stylesheet" href="./lang.css?v=20261227-v3" />
-    <link rel="stylesheet" href="./task.css?v=20261227-v3" />
-    <link rel="stylesheet" href="./time.css?v=20261227-v3" />
-    <link rel="stylesheet" href="./board.css?v=20261227-v3" />
+    <link rel="stylesheet" href="./tokens.css?v=20261227-v3b" />
+    <link rel="stylesheet" href="./tokens-legacy.css?v=20261227-v3b" />
+    <link rel="stylesheet" href="./styles.css?v=20261227-v3b" />
+    <link rel="stylesheet" href="./timeline.css?v=20261227-v3b" />
+    <link rel="stylesheet" href="./delivery.css?v=20261227-v3b" />
+    <link rel="stylesheet" href="./workspace.css?v=20261227-v3b" />
+    <link rel="stylesheet" href="./documents.css?v=20261227-v3b" />
+    <link rel="stylesheet" href="./motion.css?v=20261227-v3b" />
+    <link rel="stylesheet" href="./mobile.css?v=20261227-v3b" />
+    <link rel="stylesheet" href="./v2.css?v=20261227-v3b" />
+    <link rel="stylesheet" href="./pages.css?v=20261227-v3b" />
+    <link rel="stylesheet" href="./lang.css?v=20261227-v3b" />
+    <link rel="stylesheet" href="./task.css?v=20261227-v3b" />
+    <link rel="stylesheet" href="./time.css?v=20261227-v3b" />
+    <link rel="stylesheet" href="./board.css?v=20261227-v3b" />
+    <link rel="stylesheet" href="./map.css?v=20261227-v3b" />
     <meta name="robots" content="noindex, nofollow" />
   </head>
   <body>
@@ -103,29 +104,11 @@
           <button type="button" class="v-lk tm-log" data-chron-log data-t="tl.log"></button>
         </section>
 
-        <section id="map-view" lang="zh-Hant" class="map-region" aria-label="拓樸圖">
+        <section id="map-view" class="map-region">
           <div id="map-viewport" class="map-viewport">
-            <div id="map-stage" class="map-stage" aria-live="polite"></div>
+            <div id="map-stage" class="map-stage"></div>
           </div>
-
-          <div class="map-tools" aria-label="地圖控制">
-            <button type="button" data-action="zoom-out" aria-label="縮小"><svg class="ico" aria-hidden="true"><use href="#i16-minus"/></svg></button>
-            <output id="zoom-value" class="mono" aria-live="polite"></output>
-            <button type="button" data-action="zoom-in" aria-label="放大"><svg class="ico" aria-hidden="true"><use href="#i16-plus"/></svg></button>
-            <button type="button" data-action="fit">顯示全圖</button>
-          </div>
-
-          <div class="map-guide">
-            <div class="map-legend" aria-label="節點圖例">
-              <span data-tier="urgent"><i class="map-glyph"></i>緊急：逾期、問題</span>
-              <span data-tier="attention"><i class="map-glyph"></i>要處理：今天、核對、補件</span>
-              <span data-tier="waiting"><i class="map-glyph"></i>等對方</span>
-              <span data-tier="normal"><i class="map-glyph"></i>正常</span>
-              <span><i class="chron-mark plan"></i>預計交付</span>
-              <button type="button" class="d-action" data-action="map-alerts" aria-pressed="false">只看要注意的</button>
-            </div>
-            <p>滾輪縮放，拖曳移動。點名稱開啟任務，點數字展開子任務。</p>
-          </div>
+          <footer class="map-guide"></footer>
         </section>
 
         <section id="mobile-overview" class="mobile-overview" data-t-label="nav.cases" hidden></section>
@@ -349,30 +332,32 @@
     <input id="evidence-input" class="visually-hidden" type="file" multiple tabindex="-1" data-t-label="dlg.pickFiles" />
     <input id="backup-input" class="visually-hidden" type="file" accept="application/json,.json" tabindex="-1" data-t-label="dlg.pickBackup" />
     <div id="toast" class="toast" role="status" aria-live="polite" popover="manual"></div>
-    <script type="text/plain" data-example-src="./press.js?v=20261227-v3"></script>
-    <script type="text/plain" data-example-src="./icons.js?v=20261227-v3"></script>
-    <script type="text/plain" data-example-src="./i18n.js?v=20261227-v3"></script>
-    <script type="text/plain" data-example-src="./lang/zh-Hant.js?v=20261227-v3"></script>
-    <script type="text/plain" data-example-src="./lang/ja.js?v=20261227-v3"></script>
-    <script type="text/plain" data-example-src="./lang/en.js?v=20261227-v3"></script>
-    <script type="text/plain" data-example-src="./version.js?v=20261227-v3"></script>
-    <script type="text/plain" data-example-src="./parts.js?v=20261227-v3"></script>
-    <script type="text/plain" data-example-src="./task-road.js?v=20261227-v3"></script>
-    <script type="text/plain" data-example-src="./settings.js?v=20261227-v3"></script>
-    <script type="text/plain" data-example-src="./shell.js?v=20261227-v3"></script>
-    <script type="text/plain" data-example-src="./demo-home.js?v=20261227-v3"></script>
-    <script type="text/plain" data-example-src="./file-picker.js?v=20261227-v3"></script>
-    <script type="text/plain" data-example-src="./app.js?v=20261227-v3"></script>
-    <script type="text/plain" data-example-src="./documents-model.js?v=20261227-v3"></script>
-    <script type="text/plain" data-example-src="./requirement-lists.js?v=20261227-v3"></script>
-    <script type="text/plain" data-example-src="./timeline.js?v=20261227-v3"></script>
-    <script type="text/plain" data-example-src="./board.js?v=20261227-v3"></script>
-    <script type="text/plain" data-example-src="./delivery.js?v=20261227-v3"></script>
-    <script type="text/plain" data-example-src="./workspace.js?v=20261227-v3"></script>
-    <script type="text/plain" data-example-src="./settings-window.js?v=20261227-v3"></script>
-    <script type="text/plain" data-example-src="./documents-ui.js?v=20261227-v3"></script>
-    <script type="text/plain" data-example-src="./motion.js?v=20261227-v3"></script>
-    <script type="text/plain" data-example-src="./mobile.js?v=20261227-v3"></script>
-    <script type="text/plain" data-example-src="./start.js?v=20261227-v3"></script>
-  <script src="./examples.js?v=20261227-v3"></script></body>
+    <script type="text/plain" data-example-src="./press.js?v=20261227-v3b"></script>
+    <script type="text/plain" data-example-src="./icons.js?v=20261227-v3b"></script>
+    <script type="text/plain" data-example-src="./i18n.js?v=20261227-v3b"></script>
+    <script type="text/plain" data-example-src="./lang/zh-Hant.js?v=20261227-v3b"></script>
+    <script type="text/plain" data-example-src="./lang/ja.js?v=20261227-v3b"></script>
+    <script type="text/plain" data-example-src="./lang/en.js?v=20261227-v3b"></script>
+    <script type="text/plain" data-example-src="./version.js?v=20261227-v3b"></script>
+    <script type="text/plain" data-example-src="./parts.js?v=20261227-v3b"></script>
+    <script type="text/plain" data-example-src="./task-road.js?v=20261227-v3b"></script>
+    <script type="text/plain" data-example-src="./settings.js?v=20261227-v3b"></script>
+    <script type="text/plain" data-example-src="./shell.js?v=20261227-v3b"></script>
+    <script type="text/plain" data-example-src="./demo-home.js?v=20261227-v3b"></script>
+    <script type="text/plain" data-example-src="./file-picker.js?v=20261227-v3b"></script>
+    <script type="text/plain" data-example-src="./app.js?v=20261227-v3b"></script>
+    <script type="text/plain" data-example-src="./documents-model.js?v=20261227-v3b"></script>
+    <script type="text/plain" data-example-src="./requirement-lists.js?v=20261227-v3b"></script>
+    <script type="text/plain" data-example-src="./panel.js?v=20261227-v3b"></script>
+    <script type="text/plain" data-example-src="./timeline.js?v=20261227-v3b"></script>
+    <script type="text/plain" data-example-src="./board.js?v=20261227-v3b"></script>
+    <script type="text/plain" data-example-src="./delivery.js?v=20261227-v3b"></script>
+    <script type="text/plain" data-example-src="./map.js?v=20261227-v3b"></script>
+    <script type="text/plain" data-example-src="./workspace.js?v=20261227-v3b"></script>
+    <script type="text/plain" data-example-src="./settings-window.js?v=20261227-v3b"></script>
+    <script type="text/plain" data-example-src="./documents-ui.js?v=20261227-v3b"></script>
+    <script type="text/plain" data-example-src="./motion.js?v=20261227-v3b"></script>
+    <script type="text/plain" data-example-src="./mobile.js?v=20261227-v3b"></script>
+    <script type="text/plain" data-example-src="./start.js?v=20261227-v3b"></script>
+  <script src="./examples.js?v=20261227-v3b"></script></body>
 </html>

@@ -10,20 +10,18 @@
 :where(.d-action, .docs-main-actions button, .dialog-close, [data-doc-close], [data-w-close], [data-dialog-close]):active:not(:disabled) {
   translate: 0 1px;
 }
-.d-work-link strong, .d-map-open strong, .d-context-link strong, .d-map-goal strong {
+.d-work-link strong, .d-context-link strong {
   transition: color var(--motion-fast) ease;
 }
 dialog :is(input, textarea, select):focus-visible, summary:focus-visible {
   outline: 2px solid var(--focus);
   outline-offset: 2px;
 }
-.d-map-open, .d-map-goal > button, .d-work-link, .docs-row, .d-context-link {
+.d-work-link, .docs-row, .d-context-link {
   transition: color var(--motion-fast) ease, background-color var(--motion-fast) ease,
     border-color var(--motion-fast) ease;
 }
 @media (hover: hover) {
-  .d-map-open:hover, .d-map-goal > button:hover { background: rgb(var(--signal-rgb) / .035); }
-  .d-map-goal > button:hover strong { color: var(--signal); }
 }
 
 /* Native discrete transitions retain the top layer while visually closing,

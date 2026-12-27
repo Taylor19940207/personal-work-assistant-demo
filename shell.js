@@ -17,16 +17,6 @@ const shell = (() => {
     sync();
     dispatchEvent(new Event("resize")); // the map and the time line measure themselves again, the same way as when the window changes
   }
-  // 拓樸圖在側欄展開時只排得下一欄、收起來就排得下兩欄：說一次，由人決定。離開那一頁、按掉或自己收過，就不再說。
-  function hint() {
-    const old = frame.querySelector(".v-hint"), told = appSettings.get("device").railHint === "seen";
-    const useful = side.isConnected && !told && !isRail() && view() === "map" && window.mapColumns?.() === 1 && window.mapColumns(side.offsetWidth - 52) === 2;
-    if (useful === Boolean(old)) return;
-    if (old) { old.remove(); if (!told) appSettings.set("device", { railHint: "seen" }); return; }
-    frame.querySelector(".workspace-heading > div").insertAdjacentHTML("afterend", `<p class="v-hint" role="note"><span>${t("nav.hint")}</span><button type="button" class="v-lk" data-shell="fold">${t("nav.fold")}</button><button type="button" class="v-ib" data-shell="hint" aria-label="${t("nav.hintClose")}">${ic("close")}</button></p>`);
-  }
-  const forgetHint = () => { frame.querySelector(".v-hint")?.remove(); appSettings.set("device", { railHint: "seen" }); };
-
   const keys = () => `<span class="v-keys" aria-hidden="true"><kbd>${apple ? ic("cmd") : "Ctrl"}</kbd><kbd>K</kbd></span>`;
   // 設定的預覽也用這一份畫（live 為否）：沒有 id、沒有動作。
   function html({ live = true, name = "", state = "local", zero = 0 } = {}) {
@@ -102,7 +92,7 @@ const shell = (() => {
     for (const link of side.querySelectorAll("[data-view]")) if (link.dataset.view === here) link.setAttribute("aria-current", "page"); else link.removeAttribute("aria-current");
     for (const el of side.querySelectorAll(".v-item:not(#issue-count)")) if (rail) el.setAttribute("aria-label", el.dataset.tip); else el.removeAttribute("aria-label");
     const key = side.querySelector(".v-fold"), name = t(rail ? "nav.unfold" : "nav.fold"); key.dataset.tip = name; key.setAttribute("aria-label", name); key.setAttribute("aria-expanded", String(!rail));
-    paintCounts(); drawLine(); hint();
+    paintCounts(); drawLine();
   }
   function draw() {
     const held = side.contains(document.activeElement) ? [...side.querySelectorAll("button, a")].indexOf(document.activeElement) : -1;
@@ -122,7 +112,7 @@ const shell = (() => {
   addEventListener("languagechange-app", () => { if (side.isConnected) draw(); else { paintSave(); paintCounts(); } });
   addEventListener("appsettings", () => { if (side.isConnected) { paintSave(); sync(); } });
   addEventListener("storage", () => { if (side.isConnected) { paintSave(); sync(); } });
-  document.addEventListener("click", event => { const key = event.target.closest("[data-shell]")?.dataset.shell; if (key === "fold") fold(); else if (key === "hint") forgetHint(); });
+  document.addEventListener("click", event => { const key = event.target.closest("[data-shell]")?.dataset.shell; if (key === "fold") fold(); });
   document.addEventListener("keydown", event => { if (event.key === "\\" && (event.metaKey || event.ctrlKey) && side.isConnected && !topDialog()) { event.preventDefault(); fold(); } });
   document.fonts?.ready.then(() => drawLine());
   translatePage();

@@ -17,9 +17,6 @@
   }
   words(); addEventListener('languagechange-app', () => { words(); sync(); });
   workspace.prepend(views);
-  const controls = document.createElement('div'); controls.className = 'm-map-controls';
-  controls.innerHTML = `<button type="button" data-action="fit">顯示全圖</button><details><summary>工具</summary><div><button type="button" data-action="zoom-in">${ic("plus", "sm")} 放大</button><button type="button" data-action="zoom-out">${ic("minus", "sm")} 縮小</button><button type="button" data-action="map-alerts" aria-pressed="false">只看要注意的</button><button type="button" data-m-action="help">操作說明</button></div></details>`;
-  mapView.append(controls);
   const menu = document.createElement('dialog'); menu.className = 'm-menu'; menu.setAttribute('aria-labelledby', 'm-menu-title'); document.body.append(menu);
   let returnFocus = null;
   function showMenu(title, content) {
@@ -131,7 +128,7 @@
       viewScroll[presentation()] = window.scrollY;
       chosenView = viewButton.dataset.mView;
       setView(['mine', 'list'].includes(chosenView) ? chosenView : 'map');
-      requestAnimationFrame(() => window.scrollTo({ top: chosenView === 'canvas' ? 0 : viewScroll[chosenView] || 0, behavior: 'instant' }));
+      requestAnimationFrame(() => window.scrollTo({ top: viewScroll[chosenView] || 0, behavior: 'instant' }));
       return;
     }
     const action = event.target.closest('[data-m-action]')?.dataset.mAction;
@@ -140,8 +137,8 @@
       item(t('head.manage'), 'data-workspace-action="manager"', t('mob.manageText')) +
       item(t('mob.help'), 'data-m-action="help"') + '<a class="d-action" href="./glossary.html" target="_blank" rel="noopener">' + t('nav.glossary') + ' ' + ic("out", "sm") + '</a>');
     if (action === 'help') {
-      controls.querySelector('details').open = false;
-      showMenu('操作說明', '<p>展開案件可查看任務狀態，點任務名稱開啟任務。</p><p>拓樸圖可單指拖曳、雙指縮放。點名稱先看摘要，再開啟任務或選「更多」（' + ic("more") + '）；點數字展開子任務。</p><p class="map-legend"><span data-tier="urgent"><i class="map-glyph"></i>緊急：逾期、問題</span> <span data-tier="attention"><i class="map-glyph"></i>要處理：今天、核對、補件</span> <span data-tier="waiting"><i class="map-glyph"></i>等對方</span> <span data-tier="normal"><i class="map-glyph"></i>正常</span></p><p>「顯示全圖」會將全部案件縮放至畫面內。</p><p>時間軸依日期顯示各案件的進度。</p>');
+      const mark = (kind, words) => `<span>${stateWord(kind, t(words), { mark: true })}</span>`;
+      showMenu(t('mob.help'), `<p>${t('map.helpCases')}</p><p>${t('map.helpMap')}</p><p class="map-legend">${mark('late', 'state.late')}${mark('issue', 'state.issue')}${mark('today', 'state.today')}${mark('check', 'state.check')}${mark('supply', 'state.supply')}${mark('waiting', 'state.waiting')}${mark('done', 'state.finished')}</p><p>${t('map.helpList')}</p>`);
     }
     if (action === 'add') {
       showMenu(t('nav.add'), deliveryModel.addMenuItems().map(entry => item(entry.label, entry.attrs, entry.hint)).join(''));

@@ -79,7 +79,7 @@ function createTaskBoard(deps) {
     });
     return `<svg class="flow${n > 6 ? " lots" : ""}" viewBox="0 0 46 18" aria-hidden="true">${parts.sort((a, b) => a[0] - b[0]).map(part => part[1]).join("")}</svg>`;
   }
-  const childKind = (view, child) => child.status !== "done" && deps.taskMark(view.reader, view.project, child, true)?.kind || child.status;
+  const childKind = (view, child) => child.status !== "done" && deps.taskMark(view.reader, view.project, child, true)?.worst || child.status;
   // 展開的子任務：共用的任務列（taskRow），卡裡沒有開合與「⋯」的位置
   function childRow(view, child) {
     const { data, project, reader } = view, below = deps.liveKids(data, child.id), done = child.status === "done", mark = done ? null : deps.taskMark(reader, project, child, below.length > 0), kind = mark?.kind || child.status, id = e(child.id), day = normalizeDateValue(child.due);

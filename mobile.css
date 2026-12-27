@@ -1,4 +1,4 @@
-.m-toolbar, .m-views, .m-map-controls { display: none; }
+.m-toolbar, .m-views { display: none; }
 .m-menu { width: min(460px, calc(100vw - 24px)); padding: var(--s-4) 0 var(--s-5); }
 .m-menu header { align-items: center; padding: 0 var(--s-4) var(--s-2); }
 .m-menu h2, .m-menu h2:focus-visible { margin: 0; font-size: var(--fs-section); }
@@ -25,7 +25,7 @@
   .status-strip .count-scope.is-all { display: inline; white-space: nowrap; color: var(--text-2); }
   .status-strip .local-indicator { margin-left: auto; min-width: 0; }
   .m-toolbar { display: flex; align-items: center; gap: 0; height: 52px; margin: 0 -8px; }
-  .m-toolbar button, .m-toolbar select, .m-views button, .m-map-controls button, .m-map-controls summary { min-height: 44px; border: 0; padding: 0 var(--s-2); font: var(--fs-label) var(--font); color: var(--text-2); background: transparent; cursor: pointer; white-space: nowrap; }
+  .m-toolbar button, .m-toolbar select, .m-views button { min-height: 44px; border: 0; padding: 0 var(--s-2); font: var(--fs-label) var(--font); color: var(--text-2); background: transparent; cursor: pointer; white-space: nowrap; }
   .m-toolbar button { min-width: 44px; }
   .m-toolbar select { flex: 1; width: 0; min-width: 0; padding: 0 var(--s-1); font-size: 1rem; color: var(--text-1); text-overflow: ellipsis; }
   .m-toolbar [data-m-action="add"] { color: var(--accent); }
@@ -38,32 +38,10 @@
   .m-views button[aria-pressed="true"] { color: var(--text-1); font-weight: var(--fw-strong); }
   .m-views button[aria-pressed="true"]::after { content: ""; position: absolute; inset: auto 0 0; height: 2px; background: var(--accent); }
   .m-project .m-views { display: none; }
-  .m-canvas { height: 100dvh; min-height: 0; overflow: hidden; }
-  .m-canvas .workspace { height: calc(100dvh - var(--m-bar-height)); position: relative; touch-action: none; }
-  .m-canvas .m-views { position: absolute; top: 0; left: 0; right: 0; z-index: 6; background: var(--bg); touch-action: none; }
-  .m-canvas .map-region:not([hidden]) { display: block; position: absolute; inset: 0; overflow: hidden; }
-  .map-guide, .map-tools { display: none; }
   .map-empty { padding-top: 44px; }
-  .m-map-controls { display: flex; gap: 6px; position: absolute; right: max(12px, env(safe-area-inset-right)); bottom: max(12px, env(safe-area-inset-bottom)); z-index: 6; touch-action: none; }
-  .m-map-controls button, .m-map-controls summary { display: flex; align-items: center; justify-content: center; padding: 0 var(--s-3); border: 1px solid var(--edge); border-radius: var(--radius); background: var(--float); color: var(--text-1); }
-  .m-map-controls details > div { display: grid; padding: 4px; border: 1px solid var(--hair2); border-radius: var(--radius); background: var(--f-group); box-shadow: var(--sh-dlg); position: absolute; bottom: 52px; right: 0; min-width: 160px; }
-  .m-map-controls details button { justify-content: flex-start; padding: 0 var(--s-4); border: 0; }
-  .m-map-controls [aria-pressed="true"] { background: var(--sel); }
-  .m-map-controls details { interpolate-size: numeric-only; }
-  .m-map-controls details::details-content { overflow: visible; transition: none; }
-  .m-map-controls summary { list-style: none; }
-  .m-map-controls summary::-webkit-details-marker { display: none; }
-  /* The expand button keeps a finger-sized 44px and sits under the mark, which then has the whole width of the card. */
-  .d-map-node > .d-action.d-action.d-action { position: absolute; right: 0; bottom: 0; margin: 0; min-width: calc(44px / var(--map-scale)); min-height: calc(44px / var(--map-scale)); }
-  .d-map-node:has(> .d-action) .d-map-open { align-content: center; min-height: calc(44px / var(--map-scale) + var(--map-note) * 1.35); }
-  .d-map-node:has(> .d-action) .d-map-open > :not(.d-map-mark) { margin-right: calc(44px / var(--map-scale) - 6px); }
-  .d-map-goal [data-open-project] { padding: 8px 4px 8px 10px; }
-  .d-map-goal .d-map-mark { align-items: baseline; }
-  .d-map-goal .d-map-mark > span { white-space: normal; }
-  .d-map-goal .d-map-mark + .d-map-facts { display: none; }
   .mobile-overview:not([hidden]), .list-region:not([hidden]) { display: block; padding: var(--s-4) max(16px, env(safe-area-inset-right)) max(28px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); min-height: 0; overflow: visible; }
-   .d-detail-grid > .d-side { padding: 0; border: 0; }
-  .d-trail-far, .d-trail-end { display: none !important; }
+
+  .d-trail-far { display: none !important; }
   .d-trail, .d-trail + h1 { display: block; }
   .d-trail-step { display: inline-flex; align-items: center; }
   .d-trail .d-case-link { display: inline-flex; align-items: center; }
@@ -77,12 +55,10 @@
   /* The fade is laid over the tabs; as a mask it let the page show through the strip while scrolling under it. */
   .project-room-content { overflow: visible; }
   .project-surface { padding: var(--s-4) max(16px, env(safe-area-inset-right)) max(28px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); }
-  .d-brief-list > div { grid-template-columns: 76px minmax(0,1fr); min-height: 44px; } .d-brief-list .d-signals { padding: var(--s-1) 0; }
+
   .d-work-detail section { scroll-margin-top: calc(var(--m-bar-height) + 56px); }
   .d-action, .d-state-control select { min-height: 44px; }
-  .d-detail-grid { grid-template-columns: minmax(0,1fr); gap: var(--s-7); }
-  .d-detail-grid { margin-top: var(--s-5); padding-top: var(--s-5); border-top: 1px solid var(--rule); }
-   .reading-work .d-detail-grid > .d-side > section { padding-top: var(--s-4); border-top: 1px solid var(--rule); }
+
   .d-side { display: block; }
   /* On the case page, what is late or waiting comes before a long task list, not after it. */
 
@@ -120,8 +96,6 @@
   dialog.docs-library { overflow: hidden; }
   dialog, dialog[open], dialog.docs-library, dialog.docs-library[open] { translate: none; }
   :is(button, a, summary):is(:hover, :active) { translate: none; }
-  .project-lane-label:hover,
-  .event-node:hover, .project-end-label button:hover { transform: none; }
   /* Expanding an item must not keep moving the following touch targets. */
   details::details-content { transition: none; }
 }
@@ -133,18 +107,13 @@ html { scroll-padding-top: 16px; }
   html { scroll-padding-top: calc(var(--m-bar-height) + 64px); }
   .d-action { min-width: 44px; }
 
-  .chron-switch button { min-height: 44px; min-width: 44px; }
-  .d-work-date .d-action, .d-request-dates .d-action, .d-request .d-actions .d-action { min-height: 44px; }
-  .d-request details > summary, .d-work-detail details > summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; }
+   .d-work-detail details > summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; }
   .dialog-close, .d-dialog header button, .w-dialog header > button, .m-menu header button, .docs-header .d-actions button { min-width: 44px; min-height: 44px; }
   #toast .toast-action { min-width: 44px; min-height: 44px; }
   dialog summary, #work-flow-form .work-flow-section summary, .docs-versions > summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; }
   dialog .d-check, dialog .dialog-actions button, .d-dialog footer button, .w-dialog footer button { min-height: 44px; }
   dialog .d-check { display: flex; align-items: center; }
   .d-check > input { width: 24px; height: 24px; margin: 0; }
-  .d-map-more .d-action.d-action.d-action { min-height: calc(44px / var(--map-scale)); }
-  .d-delivery-end { min-height: calc(44px / var(--map-scale)); min-width: calc(44px / var(--map-scale)); }
-  .d-map-open { min-height: calc(44px / var(--map-scale)); }
   /* A row holds the tick/expand control, the name, a status tag and 「⋯」. 「⋯」 always stays at the right edge;
      where the row gets narrow (small phone, deep level) the tag goes under the name instead of squeezing it. */
   /* The menu of 「⋯」 comes up from the bottom edge and keeps clear of the system gesture bar. */
@@ -153,18 +122,6 @@ html { scroll-padding-top: 16px; }
   .d-row-sheet h2 { min-width: 0; margin: 0; font-size: var(--fs-section); line-height: var(--lh-title); color: var(--text-1); overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
   .d-row-sheet [data-row-close] { flex: none; min-width: 44px; min-height: 44px; padding: 0 var(--s-2); border: 0; background: transparent; color: var(--accent); font-size: var(--fs-label); cursor: pointer; }
   .d-row-sheet [role="menu"] { padding: 0; }
-  /* A map node tapped on the phone: what it is about, then the two ways on. */
-  .d-map-sheet { padding: 0 var(--s-4) var(--s-1); }
-  .d-map-sheet .d-map-mark { font-size: var(--fs-row); }
-  .d-map-sheet .d-map-mark > span { white-space: normal; }
-  .d-map-sheet-marks { display: flex; flex-wrap: wrap; gap: var(--s-1) var(--s-4); padding: var(--s-1) 0 var(--s-2); }
-  .d-map-sheet dl { display: grid; gap: var(--s-2); margin: 0; padding: var(--s-1) 0 var(--s-4); font-size: var(--fs-label); line-height: var(--lh-row); }
-  .d-map-sheet dl > div { display: grid; grid-template-columns: 72px minmax(0, 1fr); gap: 12px; }
-  .d-map-sheet dt { color: var(--text-2); }
-  .d-map-sheet dd { margin: 0; overflow-wrap: anywhere; }
-  .d-map-sheet-actions { display: flex; align-items: center; gap: var(--s-5); }
-  .d-map-sheet-actions button { min-height: 48px; font-size: var(--fs-row); }
-  .d-map-sheet-actions button:only-child { flex: 1; }
   .d-row-item.d-row-item { min-height: 48px; font-size: var(--fs-row); }
 }
 /* Very long or space-less names wrap inside their column instead of widening the page; rows clip them to two lines

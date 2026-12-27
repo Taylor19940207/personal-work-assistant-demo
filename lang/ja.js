@@ -1,4 +1,5 @@
-/* 日本語。機械翻訳の下書き、待母語者校對（ネイティブの確認待ち）。キーと {パラメーター} は zh-Hant.js と同じ。 */
+/* 日本語。機械翻訳の下書き、待母語者校對（ネイティブの確認待ち）。キーと {パラメーター} は zh-Hant.js と同じ。
+   行尾的「// 待校對」＝第三版新加或改過的句子，還沒有母語者看過；看過就刪掉那個記號。 */
 i18n.add("ja", {
   "app.name": "ワークスペース",
   "app.sampleTitle": "サンプル｜{name}",
@@ -40,8 +41,6 @@ i18n.add("ja", {
   "nav.add": "追加",
   "nav.fold": "サイドバーを折りたたむ",
   "nav.unfold": "サイドバーを広げる",
-  "nav.hint": "サイドバーをたたむと、図を 2 列に並べられます。",
-  "nav.hintClose": "ヒントを閉じる",
   "nav.mine": "自分のタスク",
   "nav.issues": "問題・課題",
   "nav.cases": "案件一覧",
@@ -138,7 +137,7 @@ i18n.add("ja", {
   "look.preview": "プレビュー · {theme} · 文字サイズ{size}",
   "look.systemNow": "この端末は現在{theme}です",
   "look.deviceOnly": "この端末にのみ適用されます",
-  "look.partly": "タイムライン、トポロジーマップ、ドキュメント一覧はまだ中国語のままです。",
+  "look.partly": "タイムライン、トポロジーマップ、ドキュメント一覧はまだ中国語のままです。", // 待校對
   "look.themeFailed": "テーマを保存できず、元のままです。保存容量が足りない可能性があります。空き容量を増やしてから選び直してください。",
   "look.sizeFailed": "文字サイズを保存できず、元のままです。保存容量が足りない可能性があります。空き容量を増やしてから選び直してください。",
   "look.languageFailed": "言語を保存できず、元のままです。保存容量が足りない可能性があります。空き容量を増やしてから選び直してください。",
@@ -571,27 +570,27 @@ i18n.add("ja", {
   "board.statusOf": "{name}の状態",
   "board.subs": "サブタスク {done}/{total}",
   "board.below": "配下 {done}/{total}",
-  "board.moveTo": "「{x}」に移動",
-  "board.fStart": "開始する",
-  "board.fReopen": "再開する",
-  "board.fCheck": "提出物を確認",
-  "board.who": "担当",
-  "board.givenTo": "{who}が担当しています。保存すると移動します。",
-  "board.savedMoves": "保存すると移動します。",
-  "board.keeps": "記録した進捗と資料は残ります。",
-  "board.moved": "「{name}」を「{x}」に移動しました",
-  "board.needSubs": "必須サブタスクが残り {n} 件",
-  "board.needList": "リストの未準備が {n} 件",
-  "board.cant": "まだ移動できません",
-  "board.refused": "「{x}」に移動できません：{why}",
-  "board.first": "完了すると移動できます",
-  "board.opens": "離すとこのフォームが開きます",
-  "board.stay": "ここで離すと取り消し",
-  "board.drop": "下のどれかにドラッグして離します",
-  "board.list": "リスト {done}/{total}",
-  "board.from": "{name}から受領",
-  "board.more": "あと {n} 件を表示",
-  "board.strands": "追加したタスクは 1 本の線になり、状態の位置で止まります。",
+  "board.moveTo": "「{x}」に移動", // 待校對
+  "board.fStart": "開始する", // 待校對
+  "board.fReopen": "再開する", // 待校對
+  "board.fCheck": "提出物を確認", // 待校對
+  "board.who": "担当", // 待校對
+  "board.givenTo": "{who}が担当しています。保存すると移動します。", // 待校對
+  "board.savedMoves": "保存すると移動します。", // 待校對
+  "board.keeps": "記録した進捗と資料は残ります。", // 待校對
+  "board.moved": "「{name}」を「{x}」に移動しました", // 待校對
+  "board.needSubs": "必須サブタスクが残り {n} 件", // 待校對
+  "board.needList": "リストの未準備が {n} 件", // 待校對
+  "board.cant": "まだ移動できません", // 待校對
+  "board.refused": "「{x}」に移動できません：{why}", // 待校對
+  "board.first": "完了すると移動できます", // 待校對
+  "board.opens": "離すとこのフォームが開きます", // 待校對
+  "board.stay": "ここで離すと取り消し", // 待校對
+  "board.drop": "下のどれかにドラッグして離します", // 待校對
+  "board.list": "リスト {done}/{total}", // 待校對
+  "board.from": "{name}から受領", // 待校對
+  "board.more": "あと {n} 件を表示", // 待校對
+  "board.strands": "追加したタスクは 1 本の線になり、状態の位置で止まります。", // 待校對
   "rec.issue": "問題",
   "rec.decision": "意思決定",
   "rec.task": "タスク",
@@ -760,6 +759,9 @@ i18n.add("ja", {
   "stored.roundOk": "今回の確認で合格",
   "stored.follow": "「{x}」をフォロー",
   "stored.dueMoved": "タスク期限を変更",
+  "stored.replyMoved": "「{x}」の回答予定日を変更", // 待校對
+  "stored.handInMoved": "「{x}」の提出日を変更", // 待校對
+  "stored.nReplyDay": "回答予定日", // 待校對
   "stored.rankMoved": "優先度を変更",
   "stored.taskEdit": "タスクを編集",
   "stored.taskAdd": "タスクを追加：{x}",
@@ -1682,286 +1684,308 @@ i18n.add("ja", {
   "demo.w2": "小林さん待ち", "demo.f2": "登記簿謄本を取得する", "demo.g2": "許可申請 · 提出日 明後日",
   "demo.l1": "営業所の住所を確認する", "demo.l2": "代表者の氏名を確認する", "demo.l3": "株主名簿を作成する", "demo.under": "会社設立 · 会社の基本情報を整理する",
   // ---- 任務頁與任務板（v3a）
-  "task.spec": "依頼内容：{text}",
-  "task.upStart": "開始前に完了",
-  "task.upSubmit": "確認依頼の前に完了",
-  "task.upDeliver": "納品前に完了",
-  "task.toGo": "残り <b>{n}</b> 件",
-  "task.allIn": "すべて揃いました",
-  "task.canFinish": "完了できます",
-  "task.needsFirst": "先に前提条件を完了",
-  "task.finishThis": "このタスクを完了",
-  "task.delivery": "納品",
-  "task.next": "次へ",
-  "task.setDue": "期限を設定",
-  "task.writeStandard": "完了の基準を書く",
-  "task.writeNow": "進捗を書く",
-  "task.contact": "連絡窓口",
-  "task.handIn": "提出日",
-  "task.records": "記録",
-  "task.time": "このタスクの時間",
-  "task.typeName": "名前を入力し Enter で続けて追加",
-  "task.moreFields": "期限と担当も入力",
-  "task.visit": "「{name}」を開く",
-  "task.cancelledOn": "{day}に取り消し",
-  "task.whySub": "手順に分け、期限と担当を付ける",
-  "task.whyList": "まとめて揃えるもの。複数行を貼り付け可",
-  "task.whyAsk": "誰に依頼するか、誰に送るか",
-  "task.asked": "{name}に依頼",
-  "task.sentTo": "{name}に送付",
-  "task.cameFromWho": "{name}から受領",
-  "task.expectReply": "回答予定",
-  "task.expectIn": "受領予定",
-  "task.passes": "割り当ての経過",
-  "task.trail": "現在の場所",
-  "task.toCase": "案件の概要に戻る",
-  "task.toCaseOf": "案件の概要に戻る：{name}",
-  "task.backToRow": "「{task}」のリストの「{item}」に戻る",
-  "task.cameFrom": "{path} から",
-  "task.status": "状態",
-  "task.statusLabel": "タスクの状態",
-  "task.who": "担当",
-  "task.me": "自分",
-  "task.due": "期限",
-  "task.now": "現在の進捗",
-  "task.result": "完了の結果",
-  "task.finished": "タスク完了",
-  "task.before": "完了前の進捗",
-  "task.noProgress": "まだ書かれていません",
-  "task.noStandard": "まだ設定されていません",
-  "task.toEvent": "予定に変える",
-  "task.update": "進捗を更新",
-  "task.removeThis": "これを削除",
-  "task.restore": "これを元に戻す",
-  "task.why": "理由：{text}",
-  "task.cancelMeans": "進捗と必須項目には数えず、上のタスクの完了も妨げません。履歴と書類は残ります。",
-  "task.parentToo": "上のタスク「{name}」も取り消されています。先にそちらを元に戻してください。",
-  "task.toReview": "確認待ちのタスク",
-  "task.noHandIn": "提出の明細はまだありません",
-  "task.sendBack": "差し戻す",
-  "task.legacy": "旧版の小項目（未統合）",
-  "task.open": "未完了",
-  "task.noSubs": "サブタスクはまだありません。いくつかの手順に分けて、一つずつ終えられます。",
-  "task.subHint": "提出物は合格ですが、未完了のサブタスクが {n} 件あります。すべて終わるとこのタスクを完了できます。",
-  "task.sub": "サブタスク",
-  "task.list": "リスト",
-  "task.noList": "リストはまだありません。そろえる資料をここに並べ、一つずつ確認できます。",
-  "task.people": "相手とのやり取り",
-  "task.exchange": "やり取り",
-  "task.adjust": "編集",
-  "task.anotherRound": "新しい回を追加",
-  "task.receiveMore": "追加分の受領を記録",
-  "task.givenTo": "担当：{name}",
-  "task.sendBy": "送付期限 {day}",
-  "task.lastReply": "最新の返答：{text}",
-  "task.rounds": "やり取りの記録 {n}",
-  "task.round": "{n} 回目",
-  "task.gotOn": "受領 {day}",
-  "task.askedOn": "依頼 {day}",
-  "task.sentOn": "送付 {day}",
-  "task.keptRecord": "保存された記録",
-  "task.waitMore": "{who}の再提出待ち",
-  "task.xRevise": "修正が必要",
-  "task.xPreparing": "準備中",
-  "task.xToAsk": "まだ依頼していません",
-  "task.xGotAll": "資料はすべて受領済み",
-  "task.xAccepted": "確認済み",
-  "task.xEnded": "終了",
-  "task.xOld": "旧版の記録",
-  "task.conditions": "前提条件",
-  "task.setCondition": "条件を設定",
-  "task.noConditions": "どのタスクが終われば、開始・提出・納品できるか。",
-  "task.condBefore": "{phase}の前に完了が必要",
-  "task.condFree": "もう妨げになりません。解除できます",
-  "task.gone": "削除済み",
-  "task.condOff": "解除",
-  "task.condOffLabel": "条件を解除：{name}",
-  "task.oldConditions": "旧版の依存関係 · 参考のみ",
-  "task.oldConditionsText": "自動では条件になっていません。ここで設定し直せます。",
-  "task.dates": "日付と記録",
-  "task.addDates": "日付や記録を追加",
-  "task.keyDate": "重要な日付",
-  "task.wasOn": "実際",
-  "task.agreed": "約束",
-  "task.planned": "予定",
-  "task.event": "予定",
-  "task.otherEvent": "別の予定を追加",
-  "task.unsolved": "未解決",
-  "task.solved": "解決済み",
-  "task.issuesBelow": "サブタスクに未解決の問題があります。サブタスクで確認できます。",
-  "task.noDates": "重要な日付、予定、問題、経過をここに記録します。",
-  "task.log": "タスクの記録",
-  "task.reviews": "タスクの確認記録 {n}",
-  "task.noReply": "返答はまだありません",
-  "task.noDocs": "書類はまだありません。「書類を追加」を押すか、ここにファイルをドロップします。",
-  "task.dropToo": "この欄へのドロップも可",
-  "task.docShared": "{n} 件のタスクで共用",
-  "task.downloadThat": "「{name}」をダウンロード",
-  "item.missing": "準備待ち",
-  "item.checking": "確認待ち",
-  "item.revise": "要再提出",
-  "item.ready": "準備済み",
-  "item.doc": "書類",
-  "item.keptVersion": "保存された版",
-  "item.sent": "送付済み",
-  "item.from": "「{name}」から",
-  "item.fromChecked": "「{name}」から、確認済み",
-  "item.confirmed": "確認済み",
-  "item.sentBack": "差し戻し",
-  "item.sending": "{n} 回目の送付",
-  "item.logReply": "返答を記録",
-  "item.replyOf": "{n} 回目の送付への返答を記録",
-  "item.allSent": "送付済み、先方の確認待ち",
-  "item.listNamed": "リスト：{name}",
-  "item.append": "項目を追加",
-  "item.batch": "書類をまとめて追加",
-  "item.settings": "リストの設定",
-  "item.unfiled": "未分類の書類を整理（{n}）",
-  "item.unfiledTitle": "未分類の書類を整理",
-  "item.openDoc": "書類「{name}」を開く",
-  "item.visit": "「{name}」の進捗を開く",
-  "item.remove": "項目を削除",
-  "item.makeList": "リストを作成",
-  "item.needOne": "1 項目以上入力してください",
-  "item.own": "自分で用意する",
-  "item.toOwn": "自分で用意するに変更",
-  "item.newAssigned": "タスクを追加して割り当てる…",
-  "item.history": "項目の記録 {n}",
-  "item.docUse": "書類の用途",
-  "item.docAnother": "別の書類として追加",
-  "item.docUpdate": "{name} を更新",
-  "item.stateNow": "現在の状態",
-  "item.note": "確認や再提出についての説明（任意）",
-  "item.source": "もとになるタスク（任意）",
-  "item.addDocs": "書類や URL を追加",
-  "item.keptDocs": "残す書類",
-  "item.rename": "項目名を変更",
-  "item.name": "名前",
-  "item.mySub": "自分のサブタスク · {name}",
-  "item.addSub": "自分のサブタスクを追加",
-  "item.save": "保存",
-  "item.add": "追加",
-  "item.pickTask": "タスクを選び直してください",
-  "item.needName": "項目名を入力してください",
-  "item.needWhat": "再提出や修正が必要な内容を書いてください",
-  "item.checkFirst": "先に「{name}」の提出物を確認してください。合格するとこの項目も準備済みになります",
-  "item.needHandIn": "先にもとのタスクで受領を記録するか、「自分で用意する」を選んでください",
-  "item.needVersion": "追加する新しい版を選んでください",
-  "item.noChange": "変更はありません",
-  "item.handedIn": "提出済み、未確認です。合格するとこの項目も準備済みになります",
-  "item.result": "提出された結果",
-  "item.waitResult": "このタスクの結果待ち",
-  "item.willOwn": "保存すると自分で用意するに変わります",
-  "item.noOther": "この案件には選べるタスクがまだありません",
-  "item.receiveAgain": "受領をもう一度記録",
-  "item.loggedOn": "記録日 {day}",
-  "item.resultFor": "「{name}」のリストがこのタスクの結果を待っています。受け取ったらここに記録します。",
-  "item.url": "URL",
-  "item.resultNote": "結果の説明",
-  "item.needResult": "書類を選ぶか、URL か結果を入力してください",
-  "item.cantSend": "まだ送付できません。準備済みで未送付の項目がありません。先に項目を確認してください。",
-  "item.sendingNow": "今回送付する項目",
-  "item.needWhoWhen": "相手と実際の日付を確認してください",
-  "item.resultMoved": "タスクの結果が変わりました。もう一度確認してください",
-  "item.needItems": "今回送付した項目を選んでください",
-  "item.files": "ファイル",
-  "item.orFolder": "またはフォルダー全体",
-  "item.intoList": "リストに保存",
-  "item.needFiles": "ファイルかフォルダーを選んでください",
-  "item.needKeep": "保存するファイルを 1 つ以上選んでください",
-  "item.later": "あとで分類",
-  "item.skip": "この書類は追加しない",
-  "item.removeTitle": "「{name}」を削除",
-  "item.removeKeeps": "送付の記録、書類、関連するタスクは残ります。",
-  "item.removeGo": "削除する",
-  "item.keepLast": "送付の記録があります。最後の項目は残すか、名前を変えてください",
-  "item.saveFiled": "分類を保存",
-  "item.needPlace": "項目を 1 つ以上選んでください",
-  "item.needListName": "リスト名を入力してください",
-  "tl.actual": "記録",
-  "tl.add": "日付を追加",
-  "tl.addKeyDate": "重要な日付を追加",
-  "tl.after": "納品の {n} 日後",
-  "tl.ago": "{n} 日前",
-  "tl.agreed": "確定 {day}",
-  "tl.agreedDay": "予定日",
-  "tl.alerts": "要対応のみ",
-  "tl.asked": "依頼済み：{name}",
-  "tl.backOf": "差し戻し：{name}",
-  "tl.byAll": "全期間",
-  "tl.byDay": "日",
-  "tl.byMonth": "月",
-  "tl.byWeek": "週",
-  "tl.closed": "回答を待たずに完了",
-  "tl.decision": "決定：{name}",
-  "tl.delivered": "納品済み",
-  "tl.delivery": "納品予定",
-  "tl.done": "タスク完了",
-  "tl.due": "タスクの期限",
-  "tl.dueShort": "期限",
-  "tl.early": "{n} 日早い",
-  "tl.editDate": "日付を編集",
-  "tl.editEvent": "予定を編集",
-  "tl.emptyDay": "この日の予定はありません。",
-  "tl.endOf": "終了：{name}",
-  "tl.event": "予定",
-  "tl.finOn": "{day} 完了",
-  "tl.follow": "フォロー：{name}",
-  "tl.goal": "納品",
-  "tl.got": "受領：{name}",
-  "tl.handBack": "提出予定",
-  "tl.handIn": "提出日",
-  "tl.in": "{n} 日後",
-  "tl.keyDate": "重要な日付",
-  "tl.log": "すべての記録",
-  "tl.logNone": "まだ記録はありません。",
-  "tl.moveDelivery": "納品日を変更",
-  "tl.moveDue": "期限を変更",
-  "tl.noActive": "進行中の案件がありません。先に案件を追加するか、元に戻してください。",
-  "tl.docs": "書類 {n}",
-  "tl.solved": "解決済み",
-  "tl.addedMany": "タスクを {n} 件追加",
-  "tl.none": "日付はまだありません",
-  "tl.noneCases": "案件を追加して日付を決めると、ここに表示されます。",
-  "tl.noneHow": "タスクに期限を付けるか納品日を決めると、この線の上に表示されます。",
-  "tl.noneTasks": "タスクを追加して期限を付けると、この線の上に表示されます。",
-  "tl.okOf": "確認済み：{name}",
-  "tl.openCase": "案件を開く",
-  "tl.openIssue": "問題を開く",
-  "tl.openRecord": "元の記録を開く",
-  "tl.openRequest": "やり取りを開く",
-  "tl.others": "他 {n} 件",
-  "tl.planned": "予定 {day}",
-  "tl.replied": "回答あり",
-  "tl.reply": "回答予定",
-  "tl.result": "結果を提出済み",
-  "tl.returned": "差し戻し",
-  "tl.returnedKind": "差し戻し",
-  "tl.round": "{n} 回目",
-  "tl.sendBy": "送付期限",
-  "tl.sent": "送付済み：{name}",
-  "tl.setDelivery": "納品日を設定",
-  "tl.setDue": "期限を設定",
-  "tl.tardy": "{n} 日遅れ",
-  "tl.toReview": "確認に提出",
-  "tl.toToday": "今日に戻る",
-  "tl.undone": "元に戻した：",
-  "tl.wasDue": "期限は {day}",
-  "tl.whole": "全期間",
-  "tl.caseLane": "案件全体",
-  "tl.caseLaneText": "どのタスクにも属さない予定、記録、納品です。",
-  "tl.nthDelivery": "{n} 回目の納品",
-  "tl.beforeNth": "{n} 回目の納品より前に完了",
-  "tl.dayOfDelivery": "納品日",
-  "tl.readyText": "タスクはすべて完了しました。渡したら、ここで記録します。",
-  "tl.belongs": "対象",
-  "tl.sameDue": "期限は変わっていません。別の日を選んでください。",
-  "tl.days": "日付",
-  "tl.kidsLeft": "未完了のサブタスクが {n} 件あります。すべて完了すると完了にできます。",
-  "tl.gap": "期限から納品まで",
-  "tl.nDays": "{n} 日",
-  "tl.onlyCase": "この案件だけ表示",
-  "tl.required": "必須項目",
-  "tl.tasks": "タスク",
-  "stored.gotAll": "資料はそろい、要件を満たしています"
+  "task.spec": "依頼内容：{text}", // 待校對
+  "task.upStart": "開始前に完了", // 待校對
+  "task.upSubmit": "確認依頼の前に完了", // 待校對
+  "task.upDeliver": "納品前に完了", // 待校對
+  "task.toGo": "残り <b>{n}</b> 件", // 待校對
+  "task.allIn": "すべて揃いました", // 待校對
+  "task.canFinish": "完了できます", // 待校對
+  "task.needsFirst": "先に前提条件を完了", // 待校對
+  "task.finishThis": "このタスクを完了", // 待校對
+  "task.delivery": "納品", // 待校對
+  "task.next": "次へ", // 待校對
+  "task.setDue": "期限を設定", // 待校對
+  "task.writeStandard": "完了の基準を書く", // 待校對
+  "task.writeNow": "進捗を書く", // 待校對
+  "task.contact": "連絡窓口", // 待校對
+  "task.handIn": "提出日", // 待校對
+  "task.records": "記録", // 待校對
+  "task.time": "このタスクの時間", // 待校對
+  "task.typeName": "名前を入力し Enter で続けて追加", // 待校對
+  "task.moreFields": "期限と担当も入力", // 待校對
+  "task.visit": "「{name}」を開く", // 待校對
+  "task.cancelledOn": "{day}に取り消し", // 待校對
+  "task.whySub": "手順に分け、期限と担当を付ける", // 待校對
+  "task.whyList": "まとめて揃えるもの。複数行を貼り付け可", // 待校對
+  "task.whyAsk": "誰に依頼するか、誰に送るか", // 待校對
+  "task.asked": "{name}に依頼", // 待校對
+  "task.sentTo": "{name}に送付", // 待校對
+  "task.cameFromWho": "{name}から受領", // 待校對
+  "task.expectReply": "回答予定", // 待校對
+  "task.expectIn": "受領予定", // 待校對
+  "task.passes": "割り当ての経過", // 待校對
+  "task.trail": "現在の場所", // 待校對
+  "task.toCase": "案件の概要に戻る", // 待校對
+  "task.toCaseOf": "案件の概要に戻る：{name}", // 待校對
+  "task.backToRow": "「{task}」のリストの「{item}」に戻る", // 待校對
+  "task.cameFrom": "{path} から", // 待校對
+  "task.status": "状態", // 待校對
+  "task.statusLabel": "タスクの状態", // 待校對
+  "task.who": "担当", // 待校對
+  "task.me": "自分", // 待校對
+  "task.due": "期限", // 待校對
+  "task.now": "現在の進捗", // 待校對
+  "task.result": "完了の結果", // 待校對
+  "task.finished": "タスク完了", // 待校對
+  "task.before": "完了前の進捗", // 待校對
+  "task.noProgress": "まだ書かれていません", // 待校對
+  "task.noStandard": "まだ設定されていません", // 待校對
+  "task.toEvent": "予定に変える", // 待校對
+  "task.update": "進捗を更新", // 待校對
+  "task.removeThis": "これを削除", // 待校對
+  "task.restore": "これを元に戻す", // 待校對
+  "task.why": "理由：{text}", // 待校對
+  "task.cancelMeans": "進捗と必須項目には数えず、上のタスクの完了も妨げません。履歴と書類は残ります。", // 待校對
+  "task.parentToo": "上のタスク「{name}」も取り消されています。先にそちらを元に戻してください。", // 待校對
+  "task.toReview": "確認待ちのタスク", // 待校對
+  "task.noHandIn": "提出の明細はまだありません", // 待校對
+  "task.sendBack": "差し戻す", // 待校對
+  "task.legacy": "旧版の小項目（未統合）", // 待校對
+  "task.open": "未完了", // 待校對
+  "task.noSubs": "サブタスクはまだありません。いくつかの手順に分けて、一つずつ終えられます。", // 待校對
+  "task.subHint": "提出物は合格ですが、未完了のサブタスクが {n} 件あります。すべて終わるとこのタスクを完了できます。", // 待校對
+  "task.sub": "サブタスク", // 待校對
+  "task.list": "リスト", // 待校對
+  "task.noList": "リストはまだありません。そろえる資料をここに並べ、一つずつ確認できます。", // 待校對
+  "task.people": "相手とのやり取り", // 待校對
+  "task.exchange": "やり取り", // 待校對
+  "task.adjust": "編集", // 待校對
+  "task.anotherRound": "新しい回を追加", // 待校對
+  "task.receiveMore": "追加分の受領を記録", // 待校對
+  "task.givenTo": "担当：{name}", // 待校對
+  "task.sendBy": "送付期限 {day}", // 待校對
+  "task.lastReply": "最新の返答：{text}", // 待校對
+  "task.rounds": "やり取りの記録 {n}", // 待校對
+  "task.round": "{n} 回目", // 待校對
+  "task.gotOn": "受領 {day}", // 待校對
+  "task.askedOn": "依頼 {day}", // 待校對
+  "task.sentOn": "送付 {day}", // 待校對
+  "task.keptRecord": "保存された記録", // 待校對
+  "task.waitMore": "{who}の再提出待ち", // 待校對
+  "task.xRevise": "修正が必要", // 待校對
+  "task.xPreparing": "準備中", // 待校對
+  "task.xToAsk": "まだ依頼していません", // 待校對
+  "task.xGotAll": "資料はすべて受領済み", // 待校對
+  "task.xAccepted": "確認済み", // 待校對
+  "task.xEnded": "終了", // 待校對
+  "task.xOld": "旧版の記録", // 待校對
+  "task.conditions": "前提条件", // 待校對
+  "task.setCondition": "条件を設定", // 待校對
+  "task.noConditions": "どのタスクが終われば、開始・提出・納品できるか。", // 待校對
+  "task.condBefore": "{phase}の前に完了が必要", // 待校對
+  "task.condFree": "もう妨げになりません。解除できます", // 待校對
+  "task.gone": "削除済み", // 待校對
+  "task.condOff": "解除", // 待校對
+  "task.condOffLabel": "条件を解除：{name}", // 待校對
+  "task.oldConditions": "旧版の依存関係 · 参考のみ", // 待校對
+  "task.oldConditionsText": "自動では条件になっていません。ここで設定し直せます。", // 待校對
+  "task.dates": "日付と記録", // 待校對
+  "task.addDates": "日付や記録を追加", // 待校對
+  "task.keyDate": "重要な日付", // 待校對
+  "task.wasOn": "実際", // 待校對
+  "task.agreed": "約束", // 待校對
+  "task.planned": "予定", // 待校對
+  "task.event": "予定", // 待校對
+  "task.otherEvent": "別の予定を追加", // 待校對
+  "task.unsolved": "未解決", // 待校對
+  "task.solved": "解決済み", // 待校對
+  "task.issuesBelow": "サブタスクに未解決の問題があります。サブタスクで確認できます。", // 待校對
+  "task.noDates": "重要な日付、予定、問題、経過をここに記録します。", // 待校對
+  "task.log": "タスクの記録", // 待校對
+  "task.reviews": "タスクの確認記録 {n}", // 待校對
+  "task.noReply": "返答はまだありません", // 待校對
+  "task.noDocs": "書類はまだありません。「書類を追加」を押すか、ここにファイルをドロップします。", // 待校對
+  "task.dropToo": "この欄へのドロップも可", // 待校對
+  "task.docShared": "{n} 件のタスクで共用", // 待校對
+  "task.downloadThat": "「{name}」をダウンロード", // 待校對
+  "item.missing": "準備待ち", // 待校對
+  "item.checking": "確認待ち", // 待校對
+  "item.revise": "要再提出", // 待校對
+  "item.ready": "準備済み", // 待校對
+  "item.doc": "書類", // 待校對
+  "item.keptVersion": "保存された版", // 待校對
+  "item.sent": "送付済み", // 待校對
+  "item.from": "「{name}」から", // 待校對
+  "item.fromChecked": "「{name}」から、確認済み", // 待校對
+  "item.confirmed": "確認済み", // 待校對
+  "item.sentBack": "差し戻し", // 待校對
+  "item.sending": "{n} 回目の送付", // 待校對
+  "item.logReply": "返答を記録", // 待校對
+  "item.replyOf": "{n} 回目の送付への返答を記録", // 待校對
+  "item.allSent": "送付済み、先方の確認待ち", // 待校對
+  "item.listNamed": "リスト：{name}", // 待校對
+  "item.append": "項目を追加", // 待校對
+  "item.batch": "書類をまとめて追加", // 待校對
+  "item.settings": "リストの設定", // 待校對
+  "item.unfiled": "未分類の書類を整理（{n}）", // 待校對
+  "item.unfiledTitle": "未分類の書類を整理", // 待校對
+  "item.openDoc": "書類「{name}」を開く", // 待校對
+  "item.visit": "「{name}」の進捗を開く", // 待校對
+  "item.remove": "項目を削除", // 待校對
+  "item.makeList": "リストを作成", // 待校對
+  "item.needOne": "1 項目以上入力してください", // 待校對
+  "item.own": "自分で用意する", // 待校對
+  "item.toOwn": "自分で用意するに変更", // 待校對
+  "item.newAssigned": "タスクを追加して割り当てる…", // 待校對
+  "item.history": "項目の記録 {n}", // 待校對
+  "item.docUse": "書類の用途", // 待校對
+  "item.docAnother": "別の書類として追加", // 待校對
+  "item.docUpdate": "{name} を更新", // 待校對
+  "item.stateNow": "現在の状態", // 待校對
+  "item.note": "確認や再提出についての説明（任意）", // 待校對
+  "item.source": "もとになるタスク（任意）", // 待校對
+  "item.addDocs": "書類や URL を追加", // 待校對
+  "item.keptDocs": "残す書類", // 待校對
+  "item.rename": "項目名を変更", // 待校對
+  "item.name": "名前", // 待校對
+  "item.mySub": "自分のサブタスク · {name}", // 待校對
+  "item.addSub": "自分のサブタスクを追加", // 待校對
+  "item.save": "保存", // 待校對
+  "item.add": "追加", // 待校對
+  "item.pickTask": "タスクを選び直してください", // 待校對
+  "item.needName": "項目名を入力してください", // 待校對
+  "item.needWhat": "再提出や修正が必要な内容を書いてください", // 待校對
+  "item.checkFirst": "先に「{name}」の提出物を確認してください。合格するとこの項目も準備済みになります", // 待校對
+  "item.needHandIn": "先にもとのタスクで受領を記録するか、「自分で用意する」を選んでください", // 待校對
+  "item.needVersion": "追加する新しい版を選んでください", // 待校對
+  "item.noChange": "変更はありません", // 待校對
+  "item.handedIn": "提出済み、未確認です。合格するとこの項目も準備済みになります", // 待校對
+  "item.result": "提出された結果", // 待校對
+  "item.waitResult": "このタスクの結果待ち", // 待校對
+  "item.willOwn": "保存すると自分で用意するに変わります", // 待校對
+  "item.noOther": "この案件には選べるタスクがまだありません", // 待校對
+  "item.receiveAgain": "受領をもう一度記録", // 待校對
+  "item.loggedOn": "記録日 {day}", // 待校對
+  "item.resultFor": "「{name}」のリストがこのタスクの結果を待っています。受け取ったらここに記録します。", // 待校對
+  "item.url": "URL", // 待校對
+  "item.resultNote": "結果の説明", // 待校對
+  "item.needResult": "書類を選ぶか、URL か結果を入力してください", // 待校對
+  "item.cantSend": "まだ送付できません。準備済みで未送付の項目がありません。先に項目を確認してください。", // 待校對
+  "item.sendingNow": "今回送付する項目", // 待校對
+  "item.needWhoWhen": "相手と実際の日付を確認してください", // 待校對
+  "item.resultMoved": "タスクの結果が変わりました。もう一度確認してください", // 待校對
+  "item.needItems": "今回送付した項目を選んでください", // 待校對
+  "item.files": "ファイル", // 待校對
+  "item.orFolder": "またはフォルダー全体", // 待校對
+  "item.intoList": "リストに保存", // 待校對
+  "item.needFiles": "ファイルかフォルダーを選んでください", // 待校對
+  "item.needKeep": "保存するファイルを 1 つ以上選んでください", // 待校對
+  "item.later": "あとで分類", // 待校對
+  "item.skip": "この書類は追加しない", // 待校對
+  "item.removeTitle": "「{name}」を削除", // 待校對
+  "item.removeKeeps": "送付の記録、書類、関連するタスクは残ります。", // 待校對
+  "item.removeGo": "削除する", // 待校對
+  "item.keepLast": "送付の記録があります。最後の項目は残すか、名前を変えてください", // 待校對
+  "item.saveFiled": "分類を保存", // 待校對
+  "item.needPlace": "項目を 1 つ以上選んでください", // 待校對
+  "item.needListName": "リスト名を入力してください", // 待校對
+  "tl.actual": "記録", // 待校對
+  "tl.add": "日付を追加", // 待校對
+  "tl.addKeyDate": "重要な日付を追加", // 待校對
+  "tl.after": "納品の {n} 日後", // 待校對
+  "tl.ago": "{n} 日前", // 待校對
+  "tl.agreed": "確定 {day}", // 待校對
+  "tl.agreedDay": "予定日", // 待校對
+  "tl.alerts": "要対応のみ", // 待校對
+  "tl.asked": "依頼済み：{name}", // 待校對
+  "tl.backOf": "差し戻し：{name}", // 待校對
+  "tl.byAll": "全期間", // 待校對
+  "tl.byDay": "日", // 待校對
+  "tl.byMonth": "月", // 待校對
+  "tl.byWeek": "週", // 待校對
+  "tl.closed": "回答を待たずに完了", // 待校對
+  "tl.decision": "決定：{name}", // 待校對
+  "tl.delivered": "納品済み", // 待校對
+  "tl.delivery": "納品予定", // 待校對
+  "tl.done": "タスク完了", // 待校對
+  "tl.due": "タスクの期限", // 待校對
+  "tl.dueShort": "期限", // 待校對
+  "tl.early": "{n} 日早い", // 待校對
+  "tl.editDate": "日付を編集", // 待校對
+  "tl.editEvent": "予定を編集", // 待校對
+  "tl.emptyDay": "この日の予定はありません。", // 待校對
+  "tl.endOf": "終了：{name}", // 待校對
+  "tl.event": "予定", // 待校對
+  "tl.finOn": "{day} 完了", // 待校對
+  "tl.follow": "フォロー：{name}", // 待校對
+  "tl.goal": "納品", // 待校對
+  "tl.got": "受領：{name}", // 待校對
+  "tl.handBack": "提出予定", // 待校對
+  "tl.handIn": "提出日", // 待校對
+  "tl.in": "{n} 日後", // 待校對
+  "tl.keyDate": "重要な日付", // 待校對
+  "tl.log": "すべての記録", // 待校對
+  "tl.logNone": "まだ記録はありません。", // 待校對
+  "tl.moveDelivery": "納品日を変更", // 待校對
+  "tl.moveDue": "期限を変更", // 待校對
+  "tl.alertsShort": "要対応", // 待校對
+  "tl.byAllShort": "全期", // 待校對
+  "tl.moveReply": "回答予定日を変更", // 待校對
+  "tl.moveHandIn": "提出日を変更", // 待校對
+  "tl.needDay": "日付を入力してください", // 待校對
+  "tl.sameDay": "日付は変わっていません。別の日を選んでください。", // 待校對
+  "tl.noActive": "進行中の案件がありません。先に案件を追加するか、元に戻してください。", // 待校對
+  "tl.docs": "書類 {n}", // 待校對
+  "tl.solved": "解決済み", // 待校對
+  "tl.addedMany": "タスクを {n} 件追加", // 待校對
+  "tl.none": "日付はまだありません", // 待校對
+  "tl.noneCases": "案件を追加して日付を決めると、ここに表示されます。", // 待校對
+  "tl.noneHow": "タスクに期限を付けるか納品日を決めると、この線の上に表示されます。", // 待校對
+  "tl.noneTasks": "タスクを追加して期限を付けると、この線の上に表示されます。", // 待校對
+  "tl.okOf": "確認済み：{name}", // 待校對
+  "tl.openCase": "案件を開く", // 待校對
+  "tl.openIssue": "問題を開く", // 待校對
+  "tl.openRecord": "元の記録を開く", // 待校對
+  "tl.openRequest": "やり取りを開く", // 待校對
+  "tl.others": "他 {n} 件", // 待校對
+  "tl.planned": "予定 {day}", // 待校對
+  "tl.replied": "回答あり", // 待校對
+  "tl.reply": "回答予定", // 待校對
+  "tl.result": "結果を提出済み", // 待校對
+  "tl.returned": "差し戻し", // 待校對
+  "tl.returnedKind": "差し戻し", // 待校對
+  "tl.round": "{n} 回目", // 待校對
+  "tl.sendBy": "送付期限", // 待校對
+  "tl.sent": "送付済み：{name}", // 待校對
+  "tl.setDelivery": "納品日を設定", // 待校對
+  "tl.setDue": "期限を設定", // 待校對
+  "tl.tardy": "{n} 日遅れ", // 待校對
+  "tl.toReview": "確認に提出", // 待校對
+  "tl.toToday": "今日に戻る", // 待校對
+  "tl.undone": "元に戻した：", // 待校對
+  "tl.wasDue": "期限は {day}", // 待校對
+  "tl.whole": "全期間", // 待校對
+  "tl.caseLane": "案件全体", // 待校對
+  "tl.caseLaneText": "どのタスクにも属さない予定、記録、納品です。", // 待校對
+  "tl.nthDelivery": "{n} 回目の納品", // 待校對
+  "tl.beforeNth": "{n} 回目の納品より前に完了", // 待校對
+  "tl.dayOfDelivery": "納品日", // 待校對
+  "tl.readyText": "タスクはすべて完了しました。渡したら、ここで記録します。", // 待校對
+  "tl.belongs": "対象", // 待校對
+  "tl.sameDue": "期限は変わっていません。別の日を選んでください。", // 待校對
+  "tl.days": "日付", // 待校對
+  "tl.kidsLeft": "未完了のサブタスクが {n} 件あります。すべて完了すると完了にできます。", // 待校對
+  "tl.gap": "期限から納品まで", // 待校對
+  "tl.nDays": "{n} 日", // 待校對
+  "tl.onlyCase": "この案件だけ表示", // 待校對
+  "tl.required": "必須項目", // 待校對
+  "tl.tasks": "タスク", // 待校對
+  "stored.gotAll": "資料はそろい、要件を満たしています", // 待校對
+
+  // 拓樸圖
+  "map.goal": "納品予定", // 待校對
+  "map.names": "名前をすべて表示", // 待校對
+  "map.cancelled": "取り消し済みを表示", // 待校對
+  "map.fit": "全体を表示", // 待校對
+  "map.zoom": "拡大・縮小", // 待校對
+  "map.smaller": "縮小", // 待校對
+  "map.larger": "拡大", // 待校對
+  "map.legend": "凡例", // 待校對
+  "map.noTasks": "タスクはまだありません", // 待校對
+  "map.below": "サブタスク：{what}", // 待校對
+  "map.leftOpen": "未解決の問題 {n} 件", // 待校對
+  "map.helpCases": "案件やタスクの名前を押すと、下に詳細が出ます。そこで完了、開く、サブタスクの追加ができます。", // 待校對
+  "map.helpMap": "線は左の案件から出て、各タスクを通り、右の納品へ向かいます。数字を押すと開閉します。赤い線は期限切れのタスクで止まり、破線は相手待ちです。", // 待校對
+  "map.helpList": "タイムラインは日付順に各案件の進み具合を示します。" // 待校對
 });

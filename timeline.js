@@ -4,7 +4,7 @@
    x 是真的日期，一天一樣寬。d 是「離今天幾天」，過去是負的。樣子在 time.css。 */
 const workTimeline = (() => {
   const e = escapeHTML, dayMs = 86400000, model = () => window.deliveryModel;
-  const compact = matchMedia("(max-width: 719px), (pointer: coarse) and (max-width: 1100px)"), calm = matchMedia("(prefers-reduced-motion: reduce)");
+  const compact = SidePanel.phone, calm = matchMedia("(prefers-reduced-motion: reduce)");
   const views = new Map(); // what one is looking at, by page: kept while the page is open, never saved
 
   // ---------- 日子
@@ -49,7 +49,7 @@ const workTimeline = (() => {
       for (const r of task.requests || []) requestDays(n, r, task);
       for (const r of task.reviewRounds || []) {
         put(n, r.sentAt, "rec", t("tl.toReview"), { note: r.person });
-        if (r.state === "waiting") { put(n, r.expectedDate, "back", t("tl.reply"), { ok: false, who: r.person }); if (n.s === "waiting" && dayOf(r.sentAt) !== null) { n.sent = dayOf(r.sentAt) - today; const back = dayOf(r.expectedDate); if (back !== null) n.back = back - today; } }
+        if (r.state === "waiting") { put(n, r.expectedDate, "back", t("tl.reply"), { ok: false, who: r.person, reply: r.id }); if (n.s === "waiting" && dayOf(r.sentAt) !== null) { n.sent = dayOf(r.sentAt) - today; const back = dayOf(r.expectedDate); if (back !== null) n.back = back - today; } }
         put(n, r.repliedAt, r.state === "revise" ? "is" : "rec", t(r.state === "revise" ? "tl.returned" : "tl.replied"), { note: r.reply });
         if (r.state === "closed") put(n, r.closedAt, "rec", t("tl.closed"), { note: r.closeReason });
       }
@@ -63,7 +63,7 @@ const workTimeline = (() => {
     const inbound = r.direction === "inbound", target = { item: r.id, act: "open-request" }, waits = r.state === "waiting" && (r.assignment || !inbound);
     if (!["accepted", "cancelled", "checking"].includes(r.state)) {
       const expecting = r.state === "waiting" && !inbound, due = expecting ? r.expectedDate : r.due, value = dayOf(due);
-      if (value !== null && !(r.assignment && due === task.due && !waits)) put(n, due, waits ? "back" : "ms", waits ? t(r.assignment ? "tl.handBack" : "tl.reply") : r.title, { ...target, ok: false, red: value < today, who: r.person, note: waits && !r.assignment ? r.title : t(r.assignment || inbound ? "tl.handIn" : "tl.sendBy") });
+      if (value !== null && !(r.assignment && due === task.due && !waits)) put(n, due, waits ? "back" : "ms", waits ? t(r.assignment ? "tl.handBack" : "tl.reply") : r.title, { ...target, reply: waits && r.id, ok: false, red: value < today, who: r.person, note: waits && !r.assignment ? r.title : t(r.assignment || inbound ? "tl.handIn" : "tl.sendBy") });
       if (r.followOn && r.followOn !== due) put(n, r.followOn, "ms", t("tl.follow", { name: r.title }), { ...target, ok: false, who: r.person });
       if (n.s === "waiting" && waits) {
         const given = r.assignment && (task.history || []).findLast?.(h => ["設定指派", "改派任務", "改派工作"].includes(h.title)); // i18n-data
@@ -169,12 +169,14 @@ const workTimeline = (() => {
     if (n.due !== undefined) out.push([`M${N(X(n.due))} ${N(y - 7)}V${N(y + 7)}`, n.s === "done" ? "gate d" : n.points.some(p => p.k === "due" && p.red) ? "gate u" : "gate"]);
     return { out: n.c.paused ? out.map(([d, k]) => [d, k === "f" ? "f hold" : k]) : out, tail, cls: n.c.paused && cls === "a" ? "a hold" : cls };
   }
+  // The short stroke of a due date stands under the name when the name is over it, so that it never cuts a letter.
+  const clear = (list, y, a, b) => list.map(([d, k]) => k.startsWith("gate") && +d.slice(1).split(" ")[0] > a - 3 && +d.slice(1).split(" ")[0] < b + 3 ? [d.replace(/ .*/, ` ${N(y)}V${N(y + 9)}`), k] : [d, k]);
   const paths = (list, extra = "") => list.map(([d, cls]) => line(d, cls + (extra && !/gate|goal/.test(cls) ? " " + extra : ""))).join("");
   function markOf(cl, y, open, cls = "", box = true) {
     const p = cl.ps[0]; if (box && p.k === "fin" && p.n.light && !p.n.kids.length) return tickBox(p.n, cl.x, y, cls); // a ticked box stays a box: it can be unticked where it was ticked
     const many = cl.ps.length > 1, red = cl.ps.some(item => item.k === "is" && !item.solved || item.red), kind = many ? "many" + (red ? " red" : "") : `${p.k}${p.ok ? "" : " open"}${p.red ? " red" : ""}${p.solved ? " solved" : ""}`;
     const inner = many ? `<i>${cl.ps.length}</i>` : p.k === "is" ? ic("issue") : p.k === "fin" ? ic("done") : p.k === "due" || p.k === "dlv" ? "" : "<i></i>";
-    return `<button type="button" class="tev ${kind}${open ? " on" : ""} ${cls}" style="left:${N(cl.x)}px;top:${N(y)}px" data-tm-ev="${e(p.key)}"${many ? ` data-n="${cl.ps.length}"` : ""} aria-label="${e(cl.ps.map(item => `${full(item.d)} ${item.k === "due" ? t("tl.due") : item.title}`).join(t("list.comma")))}">${inner}</button>`;
+    return `<button type="button" class="tev ${kind}${open ? " on" : ""} ${cls}" style="left:${N(cl.x)}px;top:${N(y)}px" data-tm-ev="${e(p.key)}"${many ? ` data-n="${cl.ps.length}"` : ""} aria-label="${e(cl.ps.map(item => `${full(item.d)} ${item.k === "due" ? t("tl.due") : item.title}${item.red ? " " + i18n.overdue(item.d) : ""}`).join(t("list.comma")))}">${inner}</button>`;
   }
   const tickBox = (n, x, y, cls = "") => `<label class="tnow ${look(n.s)}${n.depth ? " sub1" : ""} ${cls} sq" style="left:${N(x)}px;top:${N(y)}px"><input type="checkbox" data-delivery-check="${e(n.task.id)}" data-work="${e(n.task.parentId)}" aria-label="${tx("row.finish", { name: n.name })}"${n.s === "done" ? " checked" : ""}${n.c.active ? "" : " disabled"}>${ic(n.s === "done" ? "boxon" : "box")}</label>`;
   /* 站在今天上的記號。簡單子任務是可以勾的方框，和其他頁同一個動作 */
@@ -192,7 +194,7 @@ const workTimeline = (() => {
   }
   const stateWords = n => ["queue", "doing", "done"].includes(n.s) ? "" : said(n.s, big(n.said));
   const early = n => n.due === undefined || n.fin === undefined || n.due === n.fin ? "" : t(n.fin < n.due ? "tl.early" : "tl.tardy", { n: Math.abs(n.due - n.fin) });
-  const counts = (reader, c, list) => reader.total(c.project, list.map(n => n.task));
+  const counts = (reader, c, list) => reader.total(c.project, list.map(n => n.task), reader.issuesIn(c.project).filter(issue => !c.by.has(issue.taskId)).length); // the problems of the case itself too: the same number as on the map and in the list
 
   // ---------- 詳情：一筆、一件、一天。動作都是既有的（delivery.js、workspace.js 的 click 處理）
   const act = (name, label, n, more = "", cls = "") => `<button type="button" class="v-btn${cls}" data-delivery-action="${name}" data-project="${e(n.c.id)}" data-work="${e(n.task?.id || "")}" ${more}>${label}</button>`;
@@ -210,6 +212,7 @@ const workTimeline = (() => {
     const n = p.n, c = n.c, item = p.item ? `data-item="${e(p.item)}"` : "", out = [];
     if (p.act === "appointment" && c.active) out.push(act("appointment", t("tl.editEvent"), n, item));
     if (p.act === "timeline-edit-date" && c.active) out.push(act(p.act, t("tl.editDate"), n, item));
+    if (p.reply && c.active) out.push(act("reply-date", t(p.title === t("tl.handBack") ? "tl.moveHandIn" : "tl.moveReply"), n, `data-item="${e(p.reply)}"`));
     if (p.act === "open-request") out.push(act(p.act, t("tl.openRequest"), n, item));
     if (p.record) out.push(`<button type="button" class="v-btn" data-open-project-tab="${p.tab}" data-project-id="${e(c.id)}" data-record-id="${e(p.record)}">${t(p.issue ? "tl.openIssue" : "tl.openRecord")}</button>`);
     if (p.k === "due" && c.active) out.push(inCase ? `<button type="button" class="v-btn" data-edit-task-schedule="${e(n.task.id)}">${t("tl.moveDue")}</button>` : act("edit", t("do.edit"), n));
@@ -237,38 +240,41 @@ const workTimeline = (() => {
     if (n.kids.some(k => k.s !== "done")) return "";
     return n.light ? `<label class="v-btn is-pri"><input type="checkbox" class="v-hide" data-delivery-check="${e(task.id)}" data-work="${e(task.parentId)}">${t("do.finish")}</label>` : act("complete", t("do.finish"), n, "", " is-pri");
   }
-  const closeKey = () => `<button type="button" class="v-ib" data-tm-close aria-label="${t("common.close")}">${ic("close")}</button>`;
-  const head = (up, title, more = "") => `<header><div>${up}<h2 class="h2" tabindex="-1">${title}</h2>${more}</div>${closeKey()}</header>`;
   /* 任務與案件的詳情，順序固定：路徑、名稱、狀況 → 按鈕 → 是誰、哪一天 → 底下的任務（全站的任務列）→ 日期 */
-  const facts = rows => `<dl class="fcts">${rows.filter(Boolean).map(([name, value]) => `<div><dt>${name}</dt><dd>${value}</dd></div>`).join("")}</dl>`;
   const deliveryFact = c => c.days === undefined ? e(t("date.none")) : `${e(full(c.days))} <span>${e(c.delivered ? (c.nth > 1 ? t("tl.nthDelivery", { n: c.nth }) : t("state.delivered")) : c.paused ? t("case.paused") : c.late ? i18n.overdue(c.days) : away(c.days))}</span>`;
   const under = (title, list) => !list.length ? "" : sectionHTML(title, `<div class="tl0">${list.map(k => taskRow({ kind: k.s, name: k.name, open: `data-tm-pick="${e(k.id)}"`, words: stateWords(k), date: k.s === "done" || k.due === undefined ? "" : onAxis(k.due),
     dot: k.light ? `<label class="d-tree-check-hit pt"><input type="checkbox" class="d-tree-check" data-delivery-check="${e(k.task.id)}" data-work="${e(k.task.parentId)}" aria-label="${tx("row.finish", { name: k.name })}"${k.s === "done" ? " checked" : ""}${k.c.active ? "" : " disabled"}></label>` : "" })).join("")}</div>`, { n: `${list.filter(k => k.s === "done").length}/${list.length}` });
   const dates = (points, adds, view, options) => sectionHTML(t("tl.days"), points.length ? pointList(points, view.ev, options) : `<p class="none">${t("tl.none")}</p>`, { actions: adds ? `<span class="adds">${adds}</span>` : "" });
   function taskPanel(n, view, inCase) {
-    const c = n.c, last = n.due ?? n.back, trail = []; for (let up = n.up; up; up = up.up) trail.unshift(up); trail.unshift(c);
+    const c = n.c, due = dayOf(n.task.due), last = n.due ?? n.back, trail = []; for (let up = n.up; up; up = up.up) trail.unshift(up); trail.unshift(c);
     const marks = [n.said && stateWord(n.s, e(n.said), { mark: true }), ...n.others.map(item => stateWord(item.kind, big(item.text), { mark: true })), n.s === "done" && stateWord("done", t("state.finished"), { mark: true }), c.paused && `<span class="st pz">${t("case.paused")}</span>`].filter(Boolean).join("");
-    const main = nextAction(n), left = n.kids.filter(k => k.s !== "done").length, who = (n.task.requests || []).find(req => req.assignment)?.person, days = c.days !== undefined && !c.delivered && !c.paused && n.s !== "done" && last > 0 ? c.days - last : undefined;
-    const nth = n.s === "done" ? c.past.findIndex(d => d >= n.fin) : -1, adds = !c.active || n.s === "done" ? "" : [n.due === undefined && (inCase ? `<button type="button" class="ad" data-edit-task-schedule="${e(n.task.id)}">${ic("plus")}${t("tl.setDue")}</button>` : entry("edit", t("tl.setDue"), n)), entry("milestone", t("tl.keyDate"), n), entry("appointment", t("tl.event"), n)].filter(Boolean).join("");
-    return head(`<span class="trl">${trail.map(up => `<button type="button" class="up" data-tm-pick="${e(up.id)}">${e(up.name)}</button>`).join("<i>/</i>")}</span>`, e(n.name), marks && `<span class="sts">${marks}</span>`) +
-      `<div class="pc"><div class="pa">${main}${act("open", t("do.open"), n, "", main ? "" : " is-pri")}${c.active && n.s !== "done" ? act("sub", ic("plus") + t("task.sub"), n) : ""}</div>${!main && left && c.active && n.s !== "done" ? `<p class="okn">${t("tl.kidsLeft", { n: left })}</p>` : ""}${nth < 0 ? "" : `<p class="okn">${t("tl.beforeNth", { n: nth + 1 })}</p>`}
-      ${facts([[t("task.who"), e(who || t("task.me"))], [t("tl.dueShort"), n.due === undefined ? e(t("date.none")) : e(full(n.due))], [t("tl.dayOfDelivery"), deliveryFact(c)], days !== undefined && [t("tl.gap"), e(days < 0 ? t("tl.after", { n: -days }) : t("tl.nDays", { n: days }))]])}${under(t("row.subs"), n.kids)}${dates(n.points, adds, view, { inCase })}</div>`;
+    const main = nextAction(n), left = n.kids.filter(k => k.s !== "done").length, who = (n.task.requests || []).find(req => req.assignment)?.person, days = c.days !== undefined && !c.delivered && !c.paused && n.s !== "done" && due !== null && last > 0 ? c.days - last : undefined;
+    const nth = n.s === "done" ? c.past.findIndex(d => d >= n.fin) : -1, adds = !c.active || n.s === "done" ? "" : [due === null && (inCase ? `<button type="button" class="ad" data-edit-task-schedule="${e(n.task.id)}">${ic("plus")}${t("tl.setDue")}</button>` : entry("edit", t("tl.setDue"), n)), entry("milestone", t("tl.keyDate"), n), entry("appointment", t("tl.event"), n)].filter(Boolean).join("");
+    return panelHTML({ trail: trail.map(up => [e(up.name), `data-tm-pick="${e(up.id)}"`]), title: e(n.name), marks,
+      acts: `${main}${act("open", t("do.open"), n, "", main ? "" : " is-pri")}${c.active && n.s !== "done" ? act("sub", ic("plus") + t("task.sub"), n) : ""}`,
+      notes: [!main && left && c.active && n.s !== "done" && t("tl.kidsLeft", { n: left }), nth >= 0 && t("tl.beforeNth", { n: nth + 1 })],
+      facts: [[t("task.who"), e(who || t("task.me"))], [t("tl.dueShort"), due === null ? e(t("date.none")) : e(full(due - today))], due === null && n.back !== undefined && [t(who ? "tl.handBack" : "tl.reply"), e(full(n.back))], [t("tl.dayOfDelivery"), deliveryFact(c)], days !== undefined && [t("tl.gap"), e(days < 0 ? t("tl.after", { n: -days }) : t("tl.nDays", { n: days }))]],
+      sections: under(t("row.subs"), n.kids) + dates(n.points, adds, view, { inCase }) });
   }
   function casePanel(c, view, inCase, reader) {
     const marks = counts(reader, c, below(c)), required = model().progress(c.data);
-    return head("", e(c.name), marks.length || c.paused ? `<span class="sts">${marks.map(m => stateWord(m.kind, big(m.text), { mark: true })).join("")}${c.paused ? `<span class="st pz">${t("case.paused")}</span>` : ""}</span>` : "") + `<div class="pc">${c.ready ? `<p class="okn">${t("tl.readyText")}</p>` : ""}
-      <div class="pa">${c.ready ? act("accept-goal", t("over.deliver"), c.own, "", " is-pri") : ""}${inCase ? "" : `<button type="button" class="v-btn${c.ready ? "" : " is-pri"}" data-open-project="${e(c.id)}">${t("tl.openCase")}</button>`}${c.active ? act("create", ic("plus") + t("do.addTask"), c.own) : ""}${inCase && c.active ? `<button type="button" class="v-btn" data-action="open-project-schedule">${t(c.days === undefined ? "tl.setDelivery" : "tl.moveDelivery")}</button>` : ""}${!inCase && uiState.focusProjectId !== c.id ? `<button type="button" class="lk" data-focus-project="${e(c.id)}">${t("tl.onlyCase")}</button>` : ""}</div>
-      ${facts([c.goal && [t("case.goal"), e(c.goal)], [t("tl.dayOfDelivery"), deliveryFact(c)], required.total && [t("tl.required"), `${required.done}/${required.total}`]])}${under(t("tl.tasks"), c.kids)}${dates(casePoints(c), c.active ? entry("appointment", t("tl.event"), c.own) : "", view, { who: true, inCase })}</div>`;
+    return panelHTML({ title: e(c.name), marks: marks.map(m => stateWord(m.kind, big(m.text), { mark: true })).join("") + (c.paused ? pausedWord() : ""),
+      acts: `${c.ready ? act("accept-goal", t("over.deliver"), c.own, "", " is-pri") : ""}${inCase ? "" : `<button type="button" class="v-btn${c.ready ? "" : " is-pri"}" data-open-project="${e(c.id)}">${t("tl.openCase")}</button>`}${c.active ? act("create", ic("plus") + t("do.addTask"), c.own) : ""}${inCase && c.active ? `<button type="button" class="v-btn" data-action="open-project-schedule">${t(c.days === undefined ? "tl.setDelivery" : "tl.moveDelivery")}</button>` : ""}${!inCase && uiState.focusProjectId !== c.id ? `<button type="button" class="lk" data-focus-project="${e(c.id)}">${t("tl.onlyCase")}</button>` : ""}`,
+      notes: [c.ready && t("tl.readyText")], facts: [c.goal && [t("case.goal"), e(c.goal)], [t("tl.dayOfDelivery"), deliveryFact(c)], required.total && [t("tl.required"), `${required.done}/${required.total}`]],
+      sections: under(t("tl.tasks"), c.kids) + dates(casePoints(c), c.active ? entry("appointment", t("tl.event"), c.own) : "", view, { who: true, inCase }) });
   }
+  const pausedWord = () => `<span class="st pz">${t("case.paused")}</span>`;
   function ownPanel(c, view, inCase) {
     const points = casePoints(c).filter(p => p.n === c.own);
-    return head(`<button type="button" class="up" data-tm-pick="${e(c.id)}">${e(c.name)}</button>`, t("tl.caseLane"), c.paused ? `<span class="st pz">${t("case.paused")}</span>` : "") + `<div class="pc"><p class="okn">${t("tl.caseLaneText")}</p>${pointList(points, view.ev, { inCase })}${c.active ? `<div class="adds">${entry("appointment", t("tl.event"), c.own)}</div>` : ""}</div>`;
+    return panelHTML({ trail: [[e(c.name), `data-tm-pick="${e(c.id)}"`]], title: t("tl.caseLane"), marks: c.paused ? pausedWord() : "", notes: [t("tl.caseLaneText")], facts: [[t("tl.dayOfDelivery"), deliveryFact(c)]],
+      sections: dates(points, c.active ? entry("appointment", t("tl.event"), c.own) : "", view, { inCase }) });
   }
   // The delivery to come is a day of the case like any other.
   const casePoints = c => [...everyPoint(c), ...c.gone, ...(c.days !== undefined && !c.delivered ? [{ d: c.days, k: "dlv", key: c.id + "/|goal", n: c.own, ok: false, red: c.late, title: t("tl.delivery"), note: c.goal }] : [])].sort((a, b) => a.d - b.d);
   function dayPanel(cases, view, inCase) {
     const day = view.day - today, points = cases.flatMap(casePoints).filter(p => p.d === day), live = cases.filter(c => c.active);
-    return head(`<span class="up">${e(weekday(day))} · ${e(away(day))}</span>`, e(full(day))) + `<div class="pc">${points.length ? `<ul class="dlx">${points.map(p => pointRow(p, view.ev === p.key, { who: true, inCase })).join("")}</ul>` : `<p class="none">${t("tl.emptyDay")}</p>`}${live.length ? `<div class="adds">${live.length === 1 ? entry("appointment", t("add.event"), live[0].own, `data-date="${iso(view.day)}"`) : `<button type="button" class="ad" data-tm-add data-date="${iso(view.day)}" aria-haspopup="menu" aria-expanded="false">${ic("plus")}${t("add.event")}</button>`}</div>` : ""}</div>`;
+    const add = !live.length ? "" : live.length === 1 ? entry("appointment", t("tl.event"), live[0].own, `data-date="${iso(view.day)}"`) : `<button type="button" class="ad" data-tm-add data-date="${iso(view.day)}" aria-haspopup="menu" aria-expanded="false">${ic("plus")}${t("tl.event")}</button>`;
+    return panelHTML({ trail: [[`${e(weekday(day))} · ${e(away(day))}`]], title: e(full(day)), sections: sectionHTML(t("tl.days"), points.length ? `<ul class="dlx">${points.map(p => pointRow(p, view.ev === p.key, { who: true, inCase })).join("")}</ul>` : `<p class="none">${t("tl.emptyDay")}</p>`, { n: points.length || "", actions: add && `<span class="adds">${add}</span>` }) });
   }
   /* 完整紀錄：每一筆，新的在上，照日子分組。去處和案件的「完整紀錄」相同 */
   function logPanel(cases) {
@@ -279,7 +285,14 @@ const workTimeline = (() => {
     // Two or more tasks added on one day are one line; it unfolds.
     const added = row => /^新增(子)?任務/.test(row.item.title || ""); // i18n-data
     const day = list => { const many = list.filter(added); if (many.length < 2) return list.map(one).join(""); return list.filter(row => !added(row) || row === many[0]).map(row => row !== many[0] ? one(row) : `<li><details><summary><i><span class="tev rec" style="left:8px;top:9px"><i></i></span></i><b>${t("tl.addedMany", { n: many.length })}</b>${ic("down", "sm")}</summary><ul>${many.map(one).join("")}</ul></details></li>`).join(""); };
-    return head(`<span class="up">${uiState.focusProjectId ? e(cases[0]?.name || "") : t("head.allCases")}</span>`, t("tl.log")) + `<div class="pc rc">${[...days].map(([on, list]) => `<section><h3>${on === today ? `${todayWord()} ` : ""}${e(full(on - today))} <small>${e(weekday(on - today))}</small></h3><ul>${day(list)}</ul></section>`).join("") || `<p class="none">${t("tl.logNone")}</p>`}</div>`;
+    return panelHTML({ trail: [[uiState.focusProjectId ? e(cases[0]?.name || "") : t("head.allCases")]], title: t("tl.log"), cls: "rc",
+      sections: [...days].map(([on, list]) => sectionHTML(`${on === today ? `${todayWord()} ` : ""}${e(full(on - today))}`, `<ul>${day(list)}</ul>`, { note: e(weekday(on - today)) })).join("") || `<p class="none">${t("tl.logNone")}</p>` });
+  }
+  /* 給其他頁用：一件任務（或沒有 workId＝整個案件）的面板內容；找不到＝空字串。ev＝打開的那一筆日子 */
+  function detail(projectId, workId = "", { ev = "" } = {}) {
+    const project = getProject(projectId); if (!project || !workspaceData[projectId]) return "";
+    today = dayOf(localISODate()); const reader = model().mapStatusReader(), c = caseNode(project, reader), n = workId ? c.by.get(workId) : c, inCase = uiState.surface === "project";
+    return !n ? "" : n.isCase ? casePanel(n, { ev }, inCase, reader) : taskPanel(n, { ev }, inCase);
   }
 
   // ==================== 時間軸頁與案件的分頁
@@ -309,7 +322,7 @@ const workTimeline = (() => {
     shell() {
       if (!this.any) { this.innerHTML = this.blank(); return; }
       const legend = [["u", t("state.late")], ["w", t("state.waiting")], ["gate", t("tl.dueShort")], ["ms", t("tl.agreedDay")]].map(([k, text]) => `<span><svg class="tx-lines" width="18" height="14" aria-hidden="true">${k === "gate" ? line("M9 1V13", "gate") : k === "ms" ? line("M9 3l4 4-4 4-4-4Z", "ms") : line("M0 7H18", k)}</svg>${text}</span>`).join("");
-      this.innerHTML = `<div class="tl1"><div class="tm-ax"></div><div class="tm-st" tabindex="0" role="group" aria-label="${t("nav.list")}"><div class="tm-cv"></div></div><footer class="ft2"><div class="lg2">${legend}</div><div class="tm-mini" tabindex="0" role="slider" aria-label="${t("tl.whole")}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"></div><div class="sc"><button type="button" data-tm-alerts aria-pressed="${this.view.alerts}">${t("tl.alerts")}</button><hr>${scales.map(([k, key]) => `<button type="button" data-tm-scale="${k}">${t(key)}</button>`).join("")}</div></footer><button type="button" class="v-btn tm-home" data-tm-home hidden>${t("tl.toToday")}</button></div>`;
+      this.innerHTML = `<div class="tl1"><div class="tm-ax"></div><div class="tm-st" tabindex="0" role="group" aria-label="${t("nav.list")}"><div class="tm-cv"></div></div><footer class="ft2"><div class="lg2">${legend}</div><div class="tm-mini" tabindex="0" role="slider" aria-label="${t("tl.whole")}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"></div><div class="sc"><button type="button" data-tm-alerts aria-pressed="${this.view.alerts}" aria-label="${t("tl.alerts")}">${t(compact.matches ? "tl.alertsShort" : "tl.alerts")}</button><hr>${scales.map(([k, key]) => `<button type="button" data-tm-scale="${k}" aria-label="${t(key)}">${t(compact.matches && k === "all" ? "tl.byAllShort" : key)}</button>`).join("")}</div></footer><button type="button" class="v-btn tm-home" data-tm-home hidden>${t("tl.toToday")}</button></div>`;
       this.st = this.querySelector(".tm-st"); this.cv = this.querySelector(".tm-cv"); this.ax = this.querySelector(".tm-ax"); this.mini = this.querySelector(".tm-mini"); this.seen = undefined;
       this.panel();
     }
@@ -334,7 +347,7 @@ const workTimeline = (() => {
         } else {
           const go = (n, d) => {
             // A row keeps the height it had when one came in: ticking something off must not move the ones below it.
-            if (!v.heights.has(n.id)) v.heights.set(n.id, !m && !n.isOwn && n.points.some(p => p.d < 0 || p.d === 0 && p.k !== "due")); const lab = v.heights.get(n.id) && !g.tight, hh = m ? (d ? 48 : 52) : lab ? (d ? 44 : 47) : d ? 28 : 31;
+            if (!v.heights.has(n.id)) v.heights.set(n.id, !m && !n.isOwn && n.points.some(p => p.d < 0 || p.d === 0 && p.k !== "due")); const lab = v.heights.get(n.id) && !g.tight, hh = m ? (d ? 48 : 52) : lab ? (d ? 51 : 54) : d ? 28 : 31;
             g.lanes.push({ n, y: y + (m ? 32 : d ? 22 : 24) * F, d, lab }); y += hh * F; if (!v.closed.has(n.id)) n.kids.forEach(k => go(k, d + 1));
           };
           top.forEach(k => go(k, 0)); if (!c.kids.length) y += 44 * F;
@@ -360,7 +373,7 @@ const workTimeline = (() => {
     scale(ppd, at = this.restAt(), day = at / this.view.ppd + this.ox) { this.view.ppd = Math.max(.7, Math.min(120, ppd)); this.ox = day - at / this.view.ppd; }
     draw(refit = true) {
       if (!this.any) return; this.seen = this.clientWidth; if (!this.seen || !this.st) return; readType(); this.style.setProperty("--tf", F);
-      const v = this.view; this.classList.toggle("with", this.opened() && !compact.matches); this.classList.toggle("tight", this.clientWidth < 1000);
+      const v = this.view; this.classList.toggle("with", this.opened() && !compact.matches); this.classList.toggle("tight", this.clientWidth < 1000); if (compact.matches) this.style.setProperty("--tm-top", `calc(var(--m-bar-height) + ${(this.one ? projectTabs : document.querySelector(".m-views"))?.offsetHeight || 0}px)`); // the ruler stops under the tabs, which stand still as well
       const foot = this.querySelector(".ft2"), legend = this.querySelector(".lg2"); legend.className = "lg2"; if (this.mini.clientWidth < 165 || foot.scrollWidth > foot.clientWidth) legend.className = "lg2 hid";
       this.layout();
       // Until someone has moved it, it is laid out for the room there is. After that only 全期 follows the width.
@@ -445,7 +458,7 @@ const workTimeline = (() => {
       if (sent !== undefined && m) { /* the names stand over the lines on the phone: it ends at its tick, the panel says with which delivery it went */ }
       else if (sent !== undefined) { const xd = X(sent), x1 = Math.max(tail, xd - 46); out.push([xd - tail > 22 ? `M${N(tail)} ${N(y)}H${N(x1)}C${N(xd - 4)} ${N(y)} ${N(xd)} ${N(y - Math.min(20, (y - laneY) * .4))} ${N(xd)} ${N(laneY + 9)}` : `M${N(tail)} ${N(y)}C${N(xd)} ${N(y)} ${N(xd)} ${N(y - 10)} ${N(xd)} ${N(laneY + 9)}`, "d to"]); }
       else if (!gone && !over && tail <= xg + 1) { const x1 = Math.max(tail, xg - fun, xg > T0 + 12 ? T0 : -1e9); out.push([Math.abs(y - g.gy) < 1 ? `M${N(tail)} ${N(y)}H${N(xg - 8)}` : xg - x1 > 26 ? `M${N(tail)} ${N(y)}H${N(x1)}C${N(x1 + (xg - x1) * .6)} ${N(y)} ${N(x1 + (xg - x1) * .4)} ${N(g.gy)} ${N(xg - 7)} ${N(g.gy)}` : `M${N(tail)} ${N(y)}C${N(xg + 6)} ${N(y)} ${N(xg)} ${N(y + (g.gy - y) * .3)} ${N(xg)} ${N(g.gy + Math.sign(y - g.gy) * 8)}`, cls + (g.shut ? " thin" : "")]); }
-      lines.push(`<g data-l="${e(n.id)}"${hot === n.id ? ' class="hot"' : ""}>${paths(out.map(([d, k]) => [d, k + (dim ? " hotx" : "")]))}</g>`);
+      const at = lines.length, drawn = list => { lines[at] = `<g data-l="${e(n.id)}"${hot === n.id ? ' class="hot"' : ""}>${paths(list.map(([d, k]) => [d, k + (dim ? " hotx" : "")]))}</g>`; }; drawn(out);
       if (g.shut && n.isOwn) { for (const d of n.c.past) lines.push(diamond(X(d), y, "d hotx", 5)); if (n.c.paused) html.push(stopMark(n.c, T0, y)); return; }
       if (g.shut) { if (n.s !== "done") lines.push(`<g class="${look(n.s)}">${n.s === "late" || under ? `<path class="dt u hotx" d="M${N(T0)} ${N(y - 4)}l4 7h-8z"/>` : `<circle cx="${N(T0)}" cy="${N(y)}" r="2.8" class="dt ${n.s === "waiting" ? "o " : ""}${dim}"/>`}</g>`); return; }
       if (!show) return;
@@ -461,6 +474,7 @@ const workTimeline = (() => {
       const side0 = Math.min(T0, pw - 6) - 15 - (T0 < pw ? l.d * 18 : 0), mid = y - 13 * F - g.gy, blocked = !m && !gone && xg > pw - 112 * F && (Math.abs(mid - 3 * F) < 30 * F || g.c.ready && Math.abs(mid - 50 * F) < 26 * F), edge = blocked ? Math.min(side0, pw - this.offWidth(g.c)) : side0, min = m ? 16 : this.G.lc ? 24 : 6, space = edge - min, body = `${fold}<button type="button" class="nmx" data-tm-pick="${e(n.id)}"${n.task ? ` data-lane="${e(n.task.id)}"` : ""}>${e(n.name)}</button>${says}`, name = `ln ${look(n.s)}${n.isOwn && !n.c.paused && !n.c.past.length && n.last <= 0 ? " calm" : ""}${l.d ? " sub1" : ""}${v.sel === n.id ? " sel" : ""} ${dim}`, top = m ? y - 30 * F : y - 23 * F;
       const went = sent ?? (n.c.delivered && n.s === "done" && n.fin !== undefined && n.fin <= n.c.days ? n.c.days : undefined), sentX = went === undefined ? 0 : X(went), rightOf = Math.max(Math.min(X(n.fin ?? 0) + 10, sentX - 12), min + need), own2 = went !== undefined && !m && X(n.fin) > min && rightOf < sentX - 7 && rightOf < pw - 8;
       const ends = n.isOwn && n.c.delivered && !m && X(n.c.days) - 50 - min > need && X(n.c.days) < pw;
+      if (!m) { const right = ends ? X(n.c.days) - 50 : own2 ? rightOf : need <= space || T0 > pw * .3 ? edge : min + l.d * 14 + need; drawn(clear(out, y, right - need, right)); }
       if (ends) html.push(`<div class="${name}" style="right:${N(pw - X(n.c.days) + 50)}px;top:${N(top)}px">${body}</div>`);
       else if (own2) html.push(`<div class="${name}" style="right:${N(pw - rightOf)}px;max-width:${N(rightOf - min)}px;top:${N(top)}px">${body}</div>`); // its line ends at that delivery, so its name stands at its own tick, not at today
       else if (m && 16 + l.d * 16 + need > T0 - 4) { this.crossed.push([top, top + 24 * F]); }
@@ -470,7 +484,7 @@ const workTimeline = (() => {
     }
     laneWords(g, l, cs, { pw, T0, xg, gone, zone, dim, html }) {
       const { n, y } = l, items = cs.map(k => { const p = k.ps.find(item => item.k === "is") || k.ps.at(-1); return { x: k.x, d: p.d, above: n.isOwn && p.d <= 0, txt: p.txt, short: p.k === "back" ? onAxis(p.d) : "", key: k.ps[0].key, pr: p.k === "due" ? 0 : p.k === "back" ? 1 : p.k === "fin" || p.k === "dlv" ? 2 : p.d > 0 ? 2 : p.k === "is" ? 3 : p.k === "ms" || p.k === "ap" ? 4 : 5, cls: p.red || p.k === "is" && !p.solved ? "red" : p.k === "back" ? "back" : p.k === "dlv" ? "dlv" : p.d >= 0 && !p.ok ? "plan" : "" }; });
-      const tagW = 118 * F, taken = gone ? [] : xg > -20 && xg < pw - 112 * F ? [[xg - 10, xg + tagW]] : xg >= pw - 112 * F ? [[pw - this.offWidth(g.c), pw]] : [], keyAt = gone || !g.c.ready || this.keyBeside(g.c, xg, pw) ? [] : xg > pw - 128 * F ? [[pw - this.offWidth(g.c), pw]] : [[xg + 8, xg + 30 + wide(t("over.deliver"), 12, 500)]], near = at => Math.abs(at - g.gy - 3) < 26 * F ? taken : Math.abs(at - g.gy - 50 * F) < 24 * F ? keyAt : [], stick = T0 <= pw * .3;
+      const tagW = 118 * F, taken = gone ? [] : xg > -20 && xg < pw - 112 * F ? [[xg - 10, xg + tagW]] : xg >= pw - 112 * F ? [[pw - this.offWidth(g.c), pw]] : [], keyAt = gone || !g.c.ready || this.keyBeside(g.c, xg, pw) ? [] : xg > pw - 128 * F ? [[pw - this.offWidth(g.c), pw]] : [[xg + 8, xg + 30 + wide(t("over.deliver"), 12, 500)]], near = at => Math.abs(at - g.gy - 9 * F) < 32 * F ? taken : Math.abs(at - g.gy - 50 * F) < 24 * F ? keyAt : [], stick = T0 <= pw * .3;
       const past = l.lab || n.isOwn ? place(items.filter(i => i.d <= 0 && !(n.s === "today" && i.d === 0 && i.pr === 0) && !i.above), [this.G.lc ? 24 : 4, T0 > 60 ? Math.min(pw - 6, T0 - 3) : pw - 6], near(y + 15 * F)) : [], future = items.filter(i => i.d > 0);
       const stuck = stick ? Math.min(pw * .6, 460, wide(n.name, 13.5, 500) + 14 * l.d + (n.kids.length ? 46 : 0) + wide(n.said || early(n) || t("tl.after", { n: 99 }), 12, 500) + 34) + 22 : 0, lo = Math.max(4, T0 + 16, stuck), ahead = place(future.filter(i => i.x <= zone), [lo, Math.min(pw - 6, zone === 1e9 ? pw : Math.max(zone + 36, lo))], near(y - 14 * F));
       for (const i of future.filter(item => item.x > zone)) {
@@ -503,12 +517,8 @@ const workTimeline = (() => {
     // ---------- 詳情：桌機在右側，手機從下方（同一種底部面板，Esc 與返回都關得掉）
     panelHTML() { const v = this.view; if (v.log) return logPanel(this.cases); if (v.day !== null) return dayPanel(this.cases, v, this.one); const n = v.sel && this.find(v.sel); return !n ? "" : n.isOwn ? ownPanel(n.c, v, this.one) : n.isCase ? casePanel(n, v, this.one, this.reader) : taskPanel(n, v, this.one); }
     panel() {
-      const old = this.querySelector(".tm-pnl"), top = old?.querySelector(".pc")?.scrollTop || 0, html = this.panelHTML(), phone = compact.matches, focused = old?.contains(document.activeElement) ? document.activeElement.dataset.tmEv : null;
-      if (!html) { if (old?.open) old.close(); old?.remove(); this.panelFor = ""; return; }
-      const at = [this.view.sel, this.view.day, this.view.log].join("~"), same = this.panelFor === at; this.panelFor = at; let el = old;
-      if (!el || (el.tagName === "DIALOG") !== phone) { old?.remove(); el = document.createElement(phone ? "dialog" : "aside"); el.className = phone ? "tm-pnl tm-sheet" : "tm-pnl"; this.append(el); if (phone) { el.addEventListener("close", () => { if (el.isConnected && this.opened()) this.shut(false); }); el.addEventListener("click", event => { if (event.target === el) el.close(); }); } }
-      el.innerHTML = html; el.setAttribute("aria-label", el.querySelector("h2").textContent); if (same) el.querySelector(".pc").scrollTop = top; if (phone && !el.open) { el.showModal(); el.querySelector("h2").focus({ preventScroll: true }); }
-      if (focused) el.querySelector(`[data-tm-ev="${CSS.escape(focused)}"]`)?.focus({ preventScroll: true }); const on = el.querySelector("li.on"); if (on && (!same || focused)) on.scrollIntoView({ block: "nearest" });
+      const v = this.view; let el = this.querySelector("side-panel"); if (!el) this.append(el = document.createElement("side-panel"));
+      el.fill(this.panelHTML(), { key: [v.sel, v.day, v.log].join("~"), closed: () => { if (this.opened()) this.shut(false); } });
     }
     show(change, focus) {
       const v = this.view, was = this.opened(); if (!was) this.back = focus || this.nameOf(document.activeElement); const log = v.log || v.fromLog && this.opened(); Object.assign(v, { sel: "", ev: "", day: null, log: false }, change); v.fromLog = Boolean(log) && !v.log && this.opened(); document.querySelector(".tm-log")?.setAttribute("aria-pressed", String(v.log)); this.panel(); const width = this.classList.contains("with");
@@ -610,14 +620,14 @@ const workTimeline = (() => {
       lines.push(paths([...S.out, ...(G !== undefined && G >= 0 && S.tail < xg ? [[`M${N(S.tail)} ${N(y)}H${N(xg - 8)}`, S.cls]] : []), ...(G !== undefined && S.tail > xg + 1 && n.s !== "done" && !c.delivered ? [[`M${N(Math.max(xg, X(0)))} ${N(y)}H${N(S.tail)}`, "over"]] : [])])); if (G !== undefined) lines.push(diamond(xg, y, c.delivered ? "d" : c.late ? "u" : ""));
       const cs = cluster(n.points, X, 13), items = cs.map(k => { const p = k.ps.find(item => item.k === "is") || k.ps.at(-1); return { x: k.x, key: k.ps[0].key, txt: p.k === "due" ? `${t("tl.dueShort")} ${p.txt}` : p.txt, pr: p.k === "due" || p.k === "fin" ? 0 : p.k === "back" ? 1 : p.d >= 0 ? 2 : p.k === "is" ? 3 : 4, cls: p.red || p.k === "is" && !p.solved ? "red" : p.k === "back" ? "back" : p.d >= 0 && !p.ok ? "plan" : "" }; });
       // 主線下面先放字，放不下的放上面；逾期的天數直接寫在紅線上
-      const bound = [2, G === undefined || xg < X(0) ? W - 2 : xg - 16], under = place(items, bound, [], 10, 60), rest = items.filter(i => !under.some(p => p.key === i.key)), late = n.s === "late" && n.lateFrom < 0 ? { x: (X(n.lateFrom) + X(0)) / 2, wd: wide(i18n.overdue(n.lateFrom), 14, 500) + 6 } : null; if (late) late.x = Math.max(late.wd / 2 + 6, late.x);
-      const above = place(rest, bound, late ? [[late.x - late.wd / 2, late.x + late.wd / 2]] : [], 10, 60), text = (p, top) => `<button type="button" tabindex="-1" class="tx-l hl ${p.cls}${v.ev === p.key ? " on" : ""}" data-tm-ev="${e(p.key)}" style="left:${N(p.l)}px;top:${N(top)}px;width:${N(p.wd)}px">${e(p.txt)}</button>`;
+      const bound = [2, G === undefined || xg < X(0) ? W - 2 : xg - 16], sides = (list, busy) => { const T = X(0), left = place(list.filter(i => i.x <= T + .5), [bound[0], Math.min(T - 5, bound[1])], busy, 10, 60), over = place(list.filter(i => !left.some(p => p.key === i.key) && i.x > T - 4), [Math.max(T + 6, bound[0]), bound[1]], busy, 10, 60); return [...left, ...over]; }, under = sides(items, []), rest = items.filter(i => !under.some(p => p.key === i.key)), late = n.s === "late" && n.lateFrom < 0 ? { x: (X(n.lateFrom) + X(0)) / 2, wd: wide(i18n.overdue(n.lateFrom), 14, 500) + 6 } : null; if (late) late.x = Math.max(late.wd / 2 + 6, late.x);
+      const above = sides(rest, late ? [[late.x - late.wd / 2, late.x + late.wd / 2]] : []), text = (p, top) => `<button type="button" tabindex="-1" class="tx-l hl ${p.cls}${v.ev === p.key ? " on" : ""}" data-tm-ev="${e(p.key)}" style="left:${N(p.l)}px;top:${N(top)}px;width:${N(p.wd)}px">${e(p.txt)}</button>`;
       for (const k of cs) if (k.ps.length > 1) this.clusters.set(k.ps[0].key, k.ps);
       html.push(...cs.map(k => markOf(k, y, k.ps.some(p => p.key === v.ev))), ...under.map(p => text(p, y + 10 * F)), ...above.map(p => text(p, y - 28 * F))); if (late) html.push(`<span class="gapn k-late" style="left:${N(late.x - late.wd / 2 - 6)}px;width:${N(late.wd + 12)}px;top:${N(y - 27 * F)}px">${tx("date.overdueBig", { n: -n.lateFrom })}</span>`);
       if (n.s !== "done") html.push(nowMark(n, X(0), y, "", { tick: false, quiet: true })); if (G !== undefined) html.push(`<span class="gl" style="left:${N(xg + 13)}px;top:${N(y - 8 * F)}px"><b>${goal} ${e(goalDay)}</b></span>`);
       shown.forEach((k, i) => {
         const ky = y1 + i * kh + kh - 8 * F, s = strand(k, ky, X), pc = cluster(k.points, X, 11), worst = k.s !== "late" && k.kids.length ? worstBelow(k) : null, joins = G !== undefined && G >= 0; if (worst) s.out.push([`M${N(X(worst.lateFrom))} ${N(ky)}H${N(X(0))}`, "u glow"], [`M${N(X(worst.lateFrom))} ${N(ky - 7)}V${N(ky + 7)}`, "gate u"]);
-        lines.push(paths([...s.out, ...(joins && s.tail < xg - 30 ? [[`M${N(s.tail)} ${N(ky)}H${N(xg - 30)}C${N(xg - 10)} ${N(ky)} ${N(xg)} ${N(ky)} ${N(xg)} ${N(y + 9)}`, s.cls]] : [])]));
+        const over = wide(k.name, 12.5, 500) + (wordsOf(k) ? wide(wordsOf(k), 12, 500) + 8 : 0), left = X(0) - 15 - deep(k); lines.push(paths([...clear(s.out, ky, left - over, left), ...(joins && s.tail < xg - 30 ? [[`M${N(s.tail)} ${N(ky)}H${N(xg - 30)}C${N(xg - 10)} ${N(ky)} ${N(xg)} ${N(ky)} ${N(xg)} ${N(y + 9)}`, s.cls]] : [])]));
         for (const m of pc) if (m.ps.length > 1) this.clusters.set(m.ps[0].key, m.ps);
         html.push(...pc.map(m => markOf(m, ky, m.ps.some(p => p.key === v.ev))), `<span class="kn ${look(k.s)}" style="right:${N(W - X(0) + 15 + deep(k))}px;max-width:${N(Math.max(60, X(0) - 18 - deep(k)))}px;top:${N(ky - 20 * F)}px"><button type="button" data-delivery-action="open" data-project="${e(c.id)}" data-work="${e(k.task.id)}">${e(k.name)}</button>${stateWords(k)}</span>`);
         if (k.s !== "done") html.push(nowMark(k, X(0), ky, "sub1", { quiet: true })); const ahead = k.points.find(p => p.k === "due" && p.d > 0); if (ahead && k.s !== "done" && X(ahead.d) < xg - 34 - wide(ahead.txt)) html.push(`<span class="tx-l" style="left:${N(X(ahead.d) + 6)}px;top:${N(ky - 19 * F)}px;width:${room(ahead.txt)}px">${e(ahead.txt)}</span>`);
@@ -670,5 +680,5 @@ const workTimeline = (() => {
   }
   const openLog = () => { const root = [...document.querySelectorAll("chron-view")].find(el => el.getClientRects().length); if (root) root.view.log ? root.shut() : root.show({ log: true }, '[data-chron-log]'); };
   document.addEventListener("click", event => { const add = event.target.closest("[data-chron-add]"); if (add) addMenu(add); else if (event.target.closest("[data-chron-log]")) openLog(); });
-  return { render, strip, addKey, addItems, hasDates, origin, restore, focusDelivery };
+  return { render, strip, detail, addKey, addItems, hasDates, origin, restore, focusDelivery };
 })();

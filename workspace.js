@@ -243,6 +243,8 @@
   }
   let activePreview = null;
   async function accessFile(fileId, versionId, download = false, trigger = document.activeElement) {
+    const context = trigger?.dataset?.previewContext;
+    if (trigger && !trigger.isConnected) trigger = document.activeElement; // picked in a menu, which is gone by now: the button that opened the menu has the focus again
     const data = workspaceData[uiState.projectId];
     const file = data?.files.find(item => item.id === fileId) || documentModel.find(fileId);
     const version = versionId ? file?.versions.find(item => item.id === versionId) : documentModel.current(file);
@@ -266,8 +268,8 @@
     if (location.href !== route || (trigger && !trigger.isConnected) || activePreview?.open) return;
     const work = data?.tasks.find(work=>work.id===uiState.focusRecordId);
     const source = trigger?.closest(".docs-library") ? t("nav.docs") :
-      [getProject(uiState.projectId)?.name,trigger?.dataset.previewContext || work?.title].filter(Boolean).join(" / ");
-    const back = (trigger?.closest(".rl-list") || trigger?.closest(".d-dialog")?.querySelector('[name="rowState"]')) ? t("mob.toListItem") : trigger?.closest(".d-work-detail") ? t("say.backToTask") : t("say.closePreview");
+      [getProject(uiState.projectId)?.name,context || work?.title].filter(Boolean).join(" / ");
+    const back = (trigger?.closest(".rl-item") || trigger?.closest(".d-dialog")?.querySelector('[name="rowState"]')) ? t("mob.toListItem") : trigger?.closest(".d-work-detail") ? t("say.backToTask") : t("say.closePreview");
     const preview = document.createElement("dialog");
     preview.className = "w-file-preview";
     preview.setAttribute("aria-labelledby","file-preview-name");
@@ -782,8 +784,7 @@
     const nothing = workspaceUnreadable || !getPortfolioProjects().length;
     mapView.classList.toggle("is-empty", nothing); appFrame.classList.toggle("no-cases", nothing);
     mapEmpty.hidden = !nothing;
-    mapEmpty.innerHTML = !nothing ? "" : workspaceUnreadable ? window.unreadableCard() : noCasesPage(t("case.none"), t("say.mapEmpty"));
-    if (nothing) { topologyLayout = { width: 800, height: 380, projectY: new Map() }; mapStage.style.width = "800px"; mapStage.style.height = "380px"; mapStage.innerHTML = ""; }
+    mapEmpty.innerHTML = !nothing ? "" : workspaceUnreadable ? window.unreadableCard() : mapGraph.blank + noCasesPage(t("case.none"), t("say.mapEmpty"));
   };
   const controls = document.createElement("div"); controls.className = "w-overview-actions";
   const manage = () => { controls.innerHTML = `<button type="button" class="d-action v-btn" data-workspace-action="manager">${t("head.manage")}</button>`; }; manage(); addEventListener("languagechange-app", manage);

@@ -292,15 +292,10 @@ function createRequirementLists({ form, field, select, action, uid, record, norm
     return dependencies.some(id => id && related(data,id,target,seen));
   }
   function focusRow(requestId,rowId,position) {
-    const list = projectRoomContent.querySelector(`[data-request-id="${CSS.escape(requestId)}"]`);
-    const row = list?.querySelector(`.nm[data-row="${CSS.escape(rowId)}"]`);
+    const list = () => projectRoomContent.querySelector(`[data-request-id="${CSS.escape(requestId)}"]`);
+    if (list()?.matches(".shut")) list().querySelector('[data-road="fold"]').click(); // a list that is all ready is one strand until it is opened
+    const row = list()?.querySelector(`.nm[data-row="${CSS.escape(rowId)}"]`);
     if (!row) return;
-    const opening = [];
-    for (let el = row.parentElement; el && el !== list.parentElement; el = el.parentElement) {
-      if (el.tagName === "DETAILS" && !el.open) {
-        opening.push(el); el.classList.add("rl-restoring"); el.open = true;
-      }
-    }
     // Wait for the expanded row to accept focus and the mobile dialog to unlock scrolling.
     requestAnimationFrame(() => {
       if (!row.isConnected || topDialog()) return;
@@ -313,7 +308,6 @@ function createRequirementLists({ form, field, select, action, uid, record, norm
       const top = Math.max(0,pane.top,document.querySelector(".m-toolbar")?.getBoundingClientRect().bottom || 0);
       if (rect.top < top || rect.bottom > Math.min(innerHeight,pane.bottom)) row.scrollIntoView({block:"center",behavior:"instant"});
       row.focus({preventScroll:true});
-      opening.forEach(el=>el.classList.remove("rl-restoring"));
     });
   }
   function outputForm(data,task){

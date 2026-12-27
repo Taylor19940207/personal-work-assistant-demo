@@ -1,4 +1,5 @@
-/* English. Machine-drafted, 待母語者校對 (to be checked by a native speaker). The keys and the {parameters} are those of zh-Hant.js. */
+/* English. Machine-drafted, 待母語者校對 (to be checked by a native speaker). The keys and the {parameters} are those of zh-Hant.js.
+   行尾的「// 待校對」＝第三版新加或改過的句子，還沒有母語者看過；看過就刪掉那個記號。 */
 i18n.add("en", {
   "app.name": "Personal Workspace",
   "app.sampleTitle": "Sample – {name}",
@@ -40,8 +41,6 @@ i18n.add("en", {
   "nav.add": "Add",
   "nav.fold": "Collapse sidebar",
   "nav.unfold": "Expand sidebar",
-  "nav.hint": "With the sidebar collapsed, the map fits in two columns.",
-  "nav.hintClose": "Close hint",
   "nav.mine": "My Tasks",
   "nav.issues": "Issues",
   "nav.cases": "Cases",
@@ -138,7 +137,7 @@ i18n.add("en", {
   "look.preview": "Preview · {theme} · {size} text",
   "look.systemNow": "This device is now {theme}",
   "look.deviceOnly": "Only affects this device",
-  "look.partly": "The timeline, topology and document library are still in Chinese.",
+  "look.partly": "The timeline, topology and document library are still in Chinese.", // 待校對
   "look.themeFailed": "The theme was not saved and stays as it was. Storage may be full. Free up space, then choose again.",
   "look.sizeFailed": "The text size was not saved and stays as it was. Storage may be full. Free up space, then choose again.",
   "look.languageFailed": "The language was not saved and stays as it was. Storage may be full. Free up space, then choose again.",
@@ -294,7 +293,7 @@ i18n.add("en", {
   "state.confirm": "To confirm",
   "state.supply": "Needs fixing",
   "state.waiting": "Waiting on others",
-  "state.waitFor": "Waiting on {names}",
+  "state.waitFor": "Waiting on {names}", // 待校對
   "state.waitForSaid": "Waiting for {names}",
   "state.waitTask": "Waiting for “{name}”",
   "state.other": "{n} more",
@@ -571,27 +570,27 @@ i18n.add("en", {
   "board.statusOf": "Status of {name}",
   "board.subs": "Subtasks {done}/{total}",
   "board.below": "Below {done}/{total}",
-  "board.moveTo": "Move to “{x}”",
-  "board.fStart": "Start",
-  "board.fReopen": "Reopen",
-  "board.fCheck": "Review hand-in",
-  "board.who": "Who does it",
-  "board.givenTo": "{who} is doing this. It moves only after you save.",
-  "board.savedMoves": "It moves only after you save.",
-  "board.keeps": "Logged progress and documents are kept.",
-  "board.moved": "“{name}” moved to “{x}”",
-  "board.needSubs": "{n} required {n|subtask|subtasks} open",
-  "board.needList": "{n} checklist {n|item|items} not ready",
-  "board.cant": "Can’t move yet",
-  "board.refused": "Can’t move to “{x}”: {why}",
-  "board.first": "Finish first, then move it",
-  "board.opens": "Drop to fill in this form",
-  "board.stay": "Drop here to cancel",
-  "board.drop": "Drag onto one of these and let go",
-  "board.list": "Checklist {done}/{total}",
-  "board.from": "From {name}",
-  "board.more": "Show {n} more",
-  "board.strands": "Each task you add becomes a strand that stops at its status.",
+  "board.moveTo": "Move to “{x}”", // 待校對
+  "board.fStart": "Start", // 待校對
+  "board.fReopen": "Reopen", // 待校對
+  "board.fCheck": "Review hand-in", // 待校對
+  "board.who": "Who does it", // 待校對
+  "board.givenTo": "{who} is doing this. It moves only after you save.", // 待校對
+  "board.savedMoves": "It moves only after you save.", // 待校對
+  "board.keeps": "Logged progress and documents are kept.", // 待校對
+  "board.moved": "“{name}” moved to “{x}”", // 待校對
+  "board.needSubs": "{n} required {n|subtask|subtasks} open", // 待校對
+  "board.needList": "{n} checklist {n|item|items} not ready", // 待校對
+  "board.cant": "Can’t move yet", // 待校對
+  "board.refused": "Can’t move to “{x}”: {why}", // 待校對
+  "board.first": "Finish first, then move it", // 待校對
+  "board.opens": "Drop to fill in this form", // 待校對
+  "board.stay": "Drop here to cancel", // 待校對
+  "board.drop": "Drag onto one of these and let go", // 待校對
+  "board.list": "Checklist {done}/{total}", // 待校對
+  "board.from": "From {name}", // 待校對
+  "board.more": "Show {n} more", // 待校對
+  "board.strands": "Each task you add becomes a strand that stops at its status.", // 待校對
   "rec.issue": "Issue",
   "rec.decision": "Decision",
   "rec.task": "Task",
@@ -760,6 +759,9 @@ i18n.add("en", {
   "stored.roundOk": "Accepted in this round",
   "stored.follow": "Followed up “{x}”",
   "stored.dueMoved": "Changed the due date",
+  "stored.replyMoved": "Changed the expected reply date of “{x}”", // 待校對
+  "stored.handInMoved": "Changed the hand-in date of “{x}”", // 待校對
+  "stored.nReplyDay": "Expected reply date", // 待校對
   "stored.rankMoved": "Changed the priority",
   "stored.taskEdit": "Edited the task",
   "stored.taskAdd": "Added task: {x}",
@@ -1682,286 +1684,308 @@ i18n.add("en", {
   "demo.w2": "Kobayashi", "demo.f2": "Obtain the certified copy", "demo.g2": "Permit Application · Expected in 2 days",
   "demo.l1": "Confirm the business address", "demo.l2": "Verify the representative’s name", "demo.l3": "List the shareholders", "demo.under": "Company Formation · Organize basic company information",
   // ---- 任務頁與任務板（v3a）
-  "task.spec": "Asked for: {text}",
-  "task.upStart": "Needed to start",
-  "task.upSubmit": "Needed before review",
-  "task.upDeliver": "Needed before delivery",
-  "task.toGo": "<b>{n}</b> to go",
-  "task.allIn": "All in",
-  "task.canFinish": "Ready to finish",
-  "task.needsFirst": "Conditions come first",
-  "task.finishThis": "Finish this",
-  "task.delivery": "Delivery",
-  "task.next": "Then",
-  "task.setDue": "Set a due date",
-  "task.writeStandard": "Say what counts as done",
-  "task.writeNow": "Write progress",
-  "task.contact": "Contact",
-  "task.handIn": "Hand-in",
-  "task.records": "Records",
-  "task.time": "This task over time",
-  "task.typeName": "Name, press Enter to keep adding",
-  "task.moreFields": "Add a date and owner",
-  "task.visit": "Open “{name}”",
-  "task.cancelledOn": "Cancelled {day}",
-  "task.whySub": "Break it into steps with their own dates",
-  "task.whyList": "Things to gather; paste several lines",
-  "task.whyAsk": "What you ask for, or send, and to whom",
-  "task.asked": "Asked {name}",
-  "task.sentTo": "Sent to {name}",
-  "task.cameFromWho": "Received from {name}",
-  "task.expectReply": "Reply expected",
-  "task.expectIn": "Expected",
-  "task.passes": "Assignment rounds",
-  "task.trail": "Where you are",
-  "task.toCase": "Back to the case overview",
-  "task.toCaseOf": "Back to the case overview: {name}",
-  "task.backToRow": "Back to “{item}” in the checklist of “{task}”",
-  "task.cameFrom": "From {path}",
-  "task.status": "Status",
-  "task.statusLabel": "Task status",
-  "task.who": "Who does it",
-  "task.me": "Myself",
-  "task.due": "Due",
-  "task.now": "Progress so far",
-  "task.result": "Result",
-  "task.finished": "Task done",
-  "task.before": "Progress before it was done",
-  "task.noProgress": "Nothing written yet",
-  "task.noStandard": "Not set yet",
-  "task.toEvent": "Make it an event",
-  "task.update": "Update progress",
-  "task.removeThis": "Remove this",
-  "task.restore": "Restore this",
-  "task.why": "Reason: {text}",
-  "task.cancelMeans": "It no longer counts toward progress or required items, and does not hold up the task above it. Its history and documents are kept.",
-  "task.parentToo": "The task above it, “{name}”, is cancelled too. Please restore that one first.",
-  "task.toReview": "Task to review",
-  "task.noHandIn": "No details of what was handed in",
-  "task.sendBack": "Send back",
-  "task.legacy": "Old small items (not merged yet)",
-  "task.open": "Not done",
-  "task.noSubs": "No subtasks yet. Split this into steps and finish them one by one.",
-  "task.subHint": "What they handed in was accepted, but {n} {n|subtask is|subtasks are} not finished. The task can be completed once all are done.",
-  "task.sub": "Subtask",
-  "task.list": "Checklist",
-  "task.noList": "No checklist yet. List what has to be gathered and check it item by item.",
-  "task.people": "With others",
-  "task.exchange": "Exchange",
-  "task.adjust": "Edit",
-  "task.anotherRound": "New round",
-  "task.receiveMore": "Log what was added",
-  "task.givenTo": "Assigned to {name}",
-  "task.sendBy": "Send by {day}",
-  "task.lastReply": "Latest reply: {text}",
-  "task.rounds": "Rounds {n}",
-  "task.round": "Round {n}",
-  "task.gotOn": "Received {day}",
-  "task.askedOn": "Asked {day}",
-  "task.sentOn": "Sent {day}",
-  "task.keptRecord": "Kept record",
-  "task.waitMore": "{who} to send the rest",
-  "task.xRevise": "Needs changes",
-  "task.xPreparing": "Preparing",
-  "task.xToAsk": "Not asked yet",
-  "task.xGotAll": "Everything received",
-  "task.xAccepted": "Confirmed",
-  "task.xEnded": "Ended",
-  "task.xOld": "Old record",
-  "task.conditions": "Conditions",
-  "task.setCondition": "Set condition",
-  "task.noConditions": "Which task has to be done before this one can start, be submitted or be delivered.",
-  "task.condBefore": "Needed before: {phase}",
-  "task.condFree": "No longer in the way; it can be removed",
-  "task.gone": "Removed",
-  "task.condOff": "Remove",
-  "task.condOffLabel": "Remove the condition: {name}",
-  "task.oldConditions": "Old dependencies · for reference only",
-  "task.oldConditionsText": "They were not turned into conditions. You can set them again here.",
-  "task.dates": "Dates and records",
-  "task.addDates": "Add a date or a record",
-  "task.keyDate": "Key date",
-  "task.wasOn": "Actual",
-  "task.agreed": "Agreed",
-  "task.planned": "Planned",
-  "task.event": "Event",
-  "task.otherEvent": "Add another event",
-  "task.unsolved": "Open",
-  "task.solved": "Solved",
-  "task.issuesBelow": "There are open issues in the subtasks; see them there.",
-  "task.noDates": "Key dates, events, issues and what happened are recorded here.",
-  "task.log": "Task history",
-  "task.reviews": "Reviews of the task {n}",
-  "task.noReply": "No reply yet",
-  "task.noDocs": "No documents yet. Choose “Add document”, or drop files here.",
-  "task.dropToo": "or drop it on this part",
-  "task.docShared": "shared by {n} tasks",
-  "task.downloadThat": "Download “{name}”",
-  "item.missing": "To prepare",
-  "item.checking": "To review",
-  "item.revise": "Needs fixing",
-  "item.ready": "Ready",
-  "item.doc": "Document",
-  "item.keptVersion": "kept version",
-  "item.sent": "sent",
-  "item.from": "from “{name}”",
-  "item.fromChecked": "from “{name}”, reviewed",
-  "item.confirmed": "confirmed",
-  "item.sentBack": "sent back",
-  "item.sending": "Sent, time {n}",
-  "item.logReply": "Log reply",
-  "item.replyOf": "Log the reply to time {n}",
-  "item.allSent": "sent, waiting for them to confirm",
-  "item.listNamed": "Checklist: {name}",
-  "item.append": "Add items",
-  "item.batch": "Add several documents",
-  "item.settings": "Checklist settings",
-  "item.unfiled": "Sort unfiled documents ({n})",
-  "item.unfiledTitle": "Sort unfiled documents",
-  "item.openDoc": "Open “{name}”",
-  "item.visit": "See the progress of “{name}”",
-  "item.remove": "Remove item",
-  "item.makeList": "Create checklist",
-  "item.needOne": "Please enter at least one item",
-  "item.own": "Prepare it myself",
-  "item.toOwn": "Change to preparing it myself",
-  "item.newAssigned": "Add a task and assign it…",
-  "item.history": "Item history {n}",
-  "item.docUse": "What the file is for",
-  "item.docAnother": "Add as another document",
-  "item.docUpdate": "Update {name}",
-  "item.stateNow": "Current state",
-  "item.note": "Note on the review or what is missing (optional)",
-  "item.source": "Comes from task (optional)",
-  "item.addDocs": "Add a document or a link",
-  "item.keptDocs": "Documents to keep",
-  "item.rename": "Rename the item",
-  "item.name": "Name",
-  "item.mySub": "My subtask · {name}",
-  "item.addSub": "Add a subtask for myself",
-  "item.save": "Save",
-  "item.add": "Add",
-  "item.pickTask": "Please choose the task again",
-  "item.needName": "Please enter the item name",
-  "item.needWhat": "Please say what is missing or needs changing",
-  "item.checkFirst": "Please review what “{name}” handed in first; once accepted, this item is ready",
-  "item.needHandIn": "Please log what was handed in on that task first, or choose “Prepare it myself”",
-  "item.needVersion": "Please choose the new version to add",
-  "item.noChange": "Nothing has changed",
-  "item.handedIn": "Handed in, not reviewed yet. Once accepted, this item is ready",
-  "item.result": "Handed-in result",
-  "item.waitResult": "Waiting for that task to hand in its result",
-  "item.willOwn": "After saving, you prepare it yourself",
-  "item.noOther": "This case has no other task to choose",
-  "item.receiveAgain": "Log another receipt",
-  "item.loggedOn": "Logged {day}",
-  "item.resultFor": "The checklist of “{name}” is waiting for the result of this task. Log it here when it arrives.",
-  "item.url": "Link",
-  "item.resultNote": "Note on the result",
-  "item.needResult": "Please choose a document, enter a link or write down the result",
-  "item.cantSend": "Nothing to send yet: no item is ready and unsent. Please review the items first.",
-  "item.sendingNow": "Items sent this time",
-  "item.needWhoWhen": "Please check who it went to and the actual date",
-  "item.resultMoved": "The result of the task has changed. Please review it again",
-  "item.needItems": "Please tick the items that were sent this time",
-  "item.files": "Files",
-  "item.orFolder": "or a whole folder",
-  "item.intoList": "Save to checklist",
-  "item.needFiles": "Please choose files or a folder",
-  "item.needKeep": "Please keep at least one file",
-  "item.later": "Sort later",
-  "item.skip": "Skip this document",
-  "item.removeTitle": "Remove “{name}”",
-  "item.removeKeeps": "What was sent, the documents and related tasks are kept.",
-  "item.removeGo": "Remove",
-  "item.keepLast": "This checklist has been sent before. Please keep its last item, or rename it",
-  "item.saveFiled": "Save",
-  "item.needPlace": "Please choose at least one item",
-  "item.needListName": "Please enter a name for the checklist",
-  "tl.actual": "Happened",
-  "tl.add": "Add date",
-  "tl.addKeyDate": "Add a key date",
-  "tl.after": "{n} {n|day|days} after delivery",
-  "tl.ago": "{n} {n|day|days} ago",
-  "tl.agreed": "Agreed {day}",
-  "tl.agreedDay": "Planned date",
-  "tl.alerts": "Needs attention",
-  "tl.asked": "Requested: {name}",
-  "tl.backOf": "Returned: {name}",
-  "tl.byAll": "Fit all",
-  "tl.byDay": "Day",
-  "tl.byMonth": "Month",
-  "tl.byWeek": "Week",
-  "tl.closed": "Closed without a reply",
-  "tl.decision": "Decision: {name}",
-  "tl.delivered": "Delivered to the client",
-  "tl.delivery": "Delivery to the client",
-  "tl.done": "Task finished",
-  "tl.due": "Task due date",
-  "tl.dueShort": "Due date",
-  "tl.early": "{n} {n|day|days} early",
-  "tl.editDate": "Edit date",
-  "tl.editEvent": "Edit appointment",
-  "tl.emptyDay": "Nothing on this day.",
-  "tl.endOf": "Ended: {name}",
-  "tl.event": "Appointment",
-  "tl.finOn": "Finished {day}",
-  "tl.follow": "Follow up: {name}",
-  "tl.goal": "Delivery",
-  "tl.got": "Received: {name}",
-  "tl.handBack": "Handover expected",
-  "tl.handIn": "Hand-in date",
-  "tl.in": "in {n} {n|day|days}",
-  "tl.keyDate": "Key date",
-  "tl.log": "Full record",
-  "tl.logNone": "No records yet.",
-  "tl.moveDelivery": "Change delivery date",
-  "tl.moveDue": "Change due date",
-  "tl.noActive": "No case is active. Add one, or restore one, first.",
-  "tl.docs": "{n} {n|document|documents}",
-  "tl.solved": "solved",
-  "tl.addedMany": "{n} tasks added",
-  "tl.none": "No dates yet",
-  "tl.noneCases": "Add a case and set its dates. They appear here.",
-  "tl.noneHow": "Give a task a due date, or set the delivery date, and it appears on this line.",
-  "tl.noneTasks": "Plan the tasks and give them due dates. The dates appear on this line.",
-  "tl.okOf": "Confirmed: {name}",
-  "tl.openCase": "Open case",
-  "tl.openIssue": "Open issue",
-  "tl.openRecord": "Open the record",
-  "tl.openRequest": "Open the exchange",
-  "tl.others": "{n} more",
-  "tl.planned": "Planned {day}",
-  "tl.replied": "Replied",
-  "tl.reply": "Reply expected",
-  "tl.result": "Result handed in",
-  "tl.returned": "Returned for changes",
-  "tl.returnedKind": "Return",
-  "tl.round": "Round {n}",
-  "tl.sendBy": "Send by",
-  "tl.sent": "Sent: {name}",
-  "tl.setDelivery": "Set the delivery date",
-  "tl.setDue": "Set due date",
-  "tl.tardy": "{n} {n|day|days} late",
-  "tl.toReview": "Sent for approval",
-  "tl.toToday": "Back to today",
-  "tl.undone": "Undone: ",
-  "tl.wasDue": "Was due {day}",
-  "tl.whole": "Whole period",
-  "tl.caseLane": "Whole case",
-  "tl.caseLaneText": "Appointments, records and deliveries that belong to no single task.",
-  "tl.nthDelivery": "Delivery {n}",
-  "tl.beforeNth": "Finished before delivery {n}",
-  "tl.dayOfDelivery": "Delivery date",
-  "tl.readyText": "All tasks are done. Record it here once it is handed over.",
-  "tl.belongs": "Belongs to",
-  "tl.sameDue": "The due date is the same. Pick another day.",
-  "tl.days": "Dates",
-  "tl.kidsLeft": "{n} {n|sub-task is|sub-tasks are} still open. Finish them all first.",
-  "tl.gap": "Due to delivery",
-  "tl.nDays": "{n} {n|day|days}",
-  "tl.onlyCase": "Only this case",
-  "tl.required": "Required",
-  "tl.tasks": "Tasks",
-  "stored.gotAll": "Everything received, as asked"
+  "task.spec": "Asked for: {text}", // 待校對
+  "task.upStart": "Needed to start", // 待校對
+  "task.upSubmit": "Needed before review", // 待校對
+  "task.upDeliver": "Needed before delivery", // 待校對
+  "task.toGo": "<b>{n}</b> to go", // 待校對
+  "task.allIn": "All in", // 待校對
+  "task.canFinish": "Ready to finish", // 待校對
+  "task.needsFirst": "Conditions come first", // 待校對
+  "task.finishThis": "Finish this", // 待校對
+  "task.delivery": "Delivery", // 待校對
+  "task.next": "Then", // 待校對
+  "task.setDue": "Set a due date", // 待校對
+  "task.writeStandard": "Say what counts as done", // 待校對
+  "task.writeNow": "Write progress", // 待校對
+  "task.contact": "Contact", // 待校對
+  "task.handIn": "Hand-in", // 待校對
+  "task.records": "Records", // 待校對
+  "task.time": "This task over time", // 待校對
+  "task.typeName": "Name, press Enter to keep adding", // 待校對
+  "task.moreFields": "Add a date and owner", // 待校對
+  "task.visit": "Open “{name}”", // 待校對
+  "task.cancelledOn": "Cancelled {day}", // 待校對
+  "task.whySub": "Break it into steps with their own dates", // 待校對
+  "task.whyList": "Things to gather; paste several lines", // 待校對
+  "task.whyAsk": "What you ask for, or send, and to whom", // 待校對
+  "task.asked": "Asked {name}", // 待校對
+  "task.sentTo": "Sent to {name}", // 待校對
+  "task.cameFromWho": "Received from {name}", // 待校對
+  "task.expectReply": "Reply expected", // 待校對
+  "task.expectIn": "Expected", // 待校對
+  "task.passes": "Assignment rounds", // 待校對
+  "task.trail": "Where you are", // 待校對
+  "task.toCase": "Back to the case overview", // 待校對
+  "task.toCaseOf": "Back to the case overview: {name}", // 待校對
+  "task.backToRow": "Back to “{item}” in the checklist of “{task}”", // 待校對
+  "task.cameFrom": "From {path}", // 待校對
+  "task.status": "Status", // 待校對
+  "task.statusLabel": "Task status", // 待校對
+  "task.who": "Who does it", // 待校對
+  "task.me": "Myself", // 待校對
+  "task.due": "Due", // 待校對
+  "task.now": "Progress so far", // 待校對
+  "task.result": "Result", // 待校對
+  "task.finished": "Task done", // 待校對
+  "task.before": "Progress before it was done", // 待校對
+  "task.noProgress": "Nothing written yet", // 待校對
+  "task.noStandard": "Not set yet", // 待校對
+  "task.toEvent": "Make it an event", // 待校對
+  "task.update": "Update progress", // 待校對
+  "task.removeThis": "Remove this", // 待校對
+  "task.restore": "Restore this", // 待校對
+  "task.why": "Reason: {text}", // 待校對
+  "task.cancelMeans": "It no longer counts toward progress or required items, and does not hold up the task above it. Its history and documents are kept.", // 待校對
+  "task.parentToo": "The task above it, “{name}”, is cancelled too. Please restore that one first.", // 待校對
+  "task.toReview": "Task to review", // 待校對
+  "task.noHandIn": "No details of what was handed in", // 待校對
+  "task.sendBack": "Send back", // 待校對
+  "task.legacy": "Old small items (not merged yet)", // 待校對
+  "task.open": "Not done", // 待校對
+  "task.noSubs": "No subtasks yet. Split this into steps and finish them one by one.", // 待校對
+  "task.subHint": "What they handed in was accepted, but {n} {n|subtask is|subtasks are} not finished. The task can be completed once all are done.", // 待校對
+  "task.sub": "Subtask", // 待校對
+  "task.list": "Checklist", // 待校對
+  "task.noList": "No checklist yet. List what has to be gathered and check it item by item.", // 待校對
+  "task.people": "With others", // 待校對
+  "task.exchange": "Exchange", // 待校對
+  "task.adjust": "Edit", // 待校對
+  "task.anotherRound": "New round", // 待校對
+  "task.receiveMore": "Log what was added", // 待校對
+  "task.givenTo": "Assigned to {name}", // 待校對
+  "task.sendBy": "Send by {day}", // 待校對
+  "task.lastReply": "Latest reply: {text}", // 待校對
+  "task.rounds": "Rounds {n}", // 待校對
+  "task.round": "Round {n}", // 待校對
+  "task.gotOn": "Received {day}", // 待校對
+  "task.askedOn": "Asked {day}", // 待校對
+  "task.sentOn": "Sent {day}", // 待校對
+  "task.keptRecord": "Kept record", // 待校對
+  "task.waitMore": "{who} to send the rest", // 待校對
+  "task.xRevise": "Needs changes", // 待校對
+  "task.xPreparing": "Preparing", // 待校對
+  "task.xToAsk": "Not asked yet", // 待校對
+  "task.xGotAll": "Everything received", // 待校對
+  "task.xAccepted": "Confirmed", // 待校對
+  "task.xEnded": "Ended", // 待校對
+  "task.xOld": "Old record", // 待校對
+  "task.conditions": "Conditions", // 待校對
+  "task.setCondition": "Set condition", // 待校對
+  "task.noConditions": "Which task has to be done before this one can start, be submitted or be delivered.", // 待校對
+  "task.condBefore": "Needed before: {phase}", // 待校對
+  "task.condFree": "No longer in the way; it can be removed", // 待校對
+  "task.gone": "Removed", // 待校對
+  "task.condOff": "Remove", // 待校對
+  "task.condOffLabel": "Remove the condition: {name}", // 待校對
+  "task.oldConditions": "Old dependencies · for reference only", // 待校對
+  "task.oldConditionsText": "They were not turned into conditions. You can set them again here.", // 待校對
+  "task.dates": "Dates and records", // 待校對
+  "task.addDates": "Add a date or a record", // 待校對
+  "task.keyDate": "Key date", // 待校對
+  "task.wasOn": "Actual", // 待校對
+  "task.agreed": "Agreed", // 待校對
+  "task.planned": "Planned", // 待校對
+  "task.event": "Event", // 待校對
+  "task.otherEvent": "Add another event", // 待校對
+  "task.unsolved": "Open", // 待校對
+  "task.solved": "Solved", // 待校對
+  "task.issuesBelow": "There are open issues in the subtasks; see them there.", // 待校對
+  "task.noDates": "Key dates, events, issues and what happened are recorded here.", // 待校對
+  "task.log": "Task history", // 待校對
+  "task.reviews": "Reviews of the task {n}", // 待校對
+  "task.noReply": "No reply yet", // 待校對
+  "task.noDocs": "No documents yet. Choose “Add document”, or drop files here.", // 待校對
+  "task.dropToo": "or drop it on this part", // 待校對
+  "task.docShared": "shared by {n} tasks", // 待校對
+  "task.downloadThat": "Download “{name}”", // 待校對
+  "item.missing": "To prepare", // 待校對
+  "item.checking": "To review", // 待校對
+  "item.revise": "Needs fixing", // 待校對
+  "item.ready": "Ready", // 待校對
+  "item.doc": "Document", // 待校對
+  "item.keptVersion": "kept version", // 待校對
+  "item.sent": "sent", // 待校對
+  "item.from": "from “{name}”", // 待校對
+  "item.fromChecked": "from “{name}”, reviewed", // 待校對
+  "item.confirmed": "confirmed", // 待校對
+  "item.sentBack": "sent back", // 待校對
+  "item.sending": "Sent, time {n}", // 待校對
+  "item.logReply": "Log reply", // 待校對
+  "item.replyOf": "Log the reply to time {n}", // 待校對
+  "item.allSent": "sent, waiting for them to confirm", // 待校對
+  "item.listNamed": "Checklist: {name}", // 待校對
+  "item.append": "Add items", // 待校對
+  "item.batch": "Add several documents", // 待校對
+  "item.settings": "Checklist settings", // 待校對
+  "item.unfiled": "Sort unfiled documents ({n})", // 待校對
+  "item.unfiledTitle": "Sort unfiled documents", // 待校對
+  "item.openDoc": "Open “{name}”", // 待校對
+  "item.visit": "See the progress of “{name}”", // 待校對
+  "item.remove": "Remove item", // 待校對
+  "item.makeList": "Create checklist", // 待校對
+  "item.needOne": "Please enter at least one item", // 待校對
+  "item.own": "Prepare it myself", // 待校對
+  "item.toOwn": "Change to preparing it myself", // 待校對
+  "item.newAssigned": "Add a task and assign it…", // 待校對
+  "item.history": "Item history {n}", // 待校對
+  "item.docUse": "What the file is for", // 待校對
+  "item.docAnother": "Add as another document", // 待校對
+  "item.docUpdate": "Update {name}", // 待校對
+  "item.stateNow": "Current state", // 待校對
+  "item.note": "Note on the review or what is missing (optional)", // 待校對
+  "item.source": "Comes from task (optional)", // 待校對
+  "item.addDocs": "Add a document or a link", // 待校對
+  "item.keptDocs": "Documents to keep", // 待校對
+  "item.rename": "Rename the item", // 待校對
+  "item.name": "Name", // 待校對
+  "item.mySub": "My subtask · {name}", // 待校對
+  "item.addSub": "Add a subtask for myself", // 待校對
+  "item.save": "Save", // 待校對
+  "item.add": "Add", // 待校對
+  "item.pickTask": "Please choose the task again", // 待校對
+  "item.needName": "Please enter the item name", // 待校對
+  "item.needWhat": "Please say what is missing or needs changing", // 待校對
+  "item.checkFirst": "Please review what “{name}” handed in first; once accepted, this item is ready", // 待校對
+  "item.needHandIn": "Please log what was handed in on that task first, or choose “Prepare it myself”", // 待校對
+  "item.needVersion": "Please choose the new version to add", // 待校對
+  "item.noChange": "Nothing has changed", // 待校對
+  "item.handedIn": "Handed in, not reviewed yet. Once accepted, this item is ready", // 待校對
+  "item.result": "Handed-in result", // 待校對
+  "item.waitResult": "Waiting for that task to hand in its result", // 待校對
+  "item.willOwn": "After saving, you prepare it yourself", // 待校對
+  "item.noOther": "This case has no other task to choose", // 待校對
+  "item.receiveAgain": "Log another receipt", // 待校對
+  "item.loggedOn": "Logged {day}", // 待校對
+  "item.resultFor": "The checklist of “{name}” is waiting for the result of this task. Log it here when it arrives.", // 待校對
+  "item.url": "Link", // 待校對
+  "item.resultNote": "Note on the result", // 待校對
+  "item.needResult": "Please choose a document, enter a link or write down the result", // 待校對
+  "item.cantSend": "Nothing to send yet: no item is ready and unsent. Please review the items first.", // 待校對
+  "item.sendingNow": "Items sent this time", // 待校對
+  "item.needWhoWhen": "Please check who it went to and the actual date", // 待校對
+  "item.resultMoved": "The result of the task has changed. Please review it again", // 待校對
+  "item.needItems": "Please tick the items that were sent this time", // 待校對
+  "item.files": "Files", // 待校對
+  "item.orFolder": "or a whole folder", // 待校對
+  "item.intoList": "Save to checklist", // 待校對
+  "item.needFiles": "Please choose files or a folder", // 待校對
+  "item.needKeep": "Please keep at least one file", // 待校對
+  "item.later": "Sort later", // 待校對
+  "item.skip": "Skip this document", // 待校對
+  "item.removeTitle": "Remove “{name}”", // 待校對
+  "item.removeKeeps": "What was sent, the documents and related tasks are kept.", // 待校對
+  "item.removeGo": "Remove", // 待校對
+  "item.keepLast": "This checklist has been sent before. Please keep its last item, or rename it", // 待校對
+  "item.saveFiled": "Save", // 待校對
+  "item.needPlace": "Please choose at least one item", // 待校對
+  "item.needListName": "Please enter a name for the checklist", // 待校對
+  "tl.actual": "Happened", // 待校對
+  "tl.add": "Add date", // 待校對
+  "tl.addKeyDate": "Add a key date", // 待校對
+  "tl.after": "{n} {n|day|days} after delivery", // 待校對
+  "tl.ago": "{n} {n|day|days} ago", // 待校對
+  "tl.agreed": "Agreed {day}", // 待校對
+  "tl.agreedDay": "Planned date", // 待校對
+  "tl.alerts": "Needs attention", // 待校對
+  "tl.asked": "Requested: {name}", // 待校對
+  "tl.backOf": "Returned: {name}", // 待校對
+  "tl.byAll": "Fit all", // 待校對
+  "tl.byDay": "Day", // 待校對
+  "tl.byMonth": "Month", // 待校對
+  "tl.byWeek": "Week", // 待校對
+  "tl.closed": "Closed without a reply", // 待校對
+  "tl.decision": "Decision: {name}", // 待校對
+  "tl.delivered": "Delivered to the client", // 待校對
+  "tl.delivery": "Delivery to the client", // 待校對
+  "tl.done": "Task finished", // 待校對
+  "tl.due": "Task due date", // 待校對
+  "tl.dueShort": "Due date", // 待校對
+  "tl.early": "{n} {n|day|days} early", // 待校對
+  "tl.editDate": "Edit date", // 待校對
+  "tl.editEvent": "Edit appointment", // 待校對
+  "tl.emptyDay": "Nothing on this day.", // 待校對
+  "tl.endOf": "Ended: {name}", // 待校對
+  "tl.event": "Appointment", // 待校對
+  "tl.finOn": "Finished {day}", // 待校對
+  "tl.follow": "Follow up: {name}", // 待校對
+  "tl.goal": "Delivery", // 待校對
+  "tl.got": "Received: {name}", // 待校對
+  "tl.handBack": "Handover expected", // 待校對
+  "tl.handIn": "Hand-in date", // 待校對
+  "tl.in": "in {n} {n|day|days}", // 待校對
+  "tl.keyDate": "Key date", // 待校對
+  "tl.log": "Full record", // 待校對
+  "tl.logNone": "No records yet.", // 待校對
+  "tl.moveDelivery": "Change delivery date", // 待校對
+  "tl.moveDue": "Change due date", // 待校對
+  "tl.alertsShort": "Attention", // 待校對
+  "tl.byAllShort": "All", // 待校對
+  "tl.moveReply": "Change expected reply date", // 待校對
+  "tl.moveHandIn": "Change hand-in date", // 待校對
+  "tl.needDay": "Please enter a date", // 待校對
+  "tl.sameDay": "The date is the same. Pick another day.", // 待校對
+  "tl.noActive": "No case is active. Add one, or restore one, first.", // 待校對
+  "tl.docs": "{n} {n|document|documents}", // 待校對
+  "tl.solved": "solved", // 待校對
+  "tl.addedMany": "{n} tasks added", // 待校對
+  "tl.none": "No dates yet", // 待校對
+  "tl.noneCases": "Add a case and set its dates. They appear here.", // 待校對
+  "tl.noneHow": "Give a task a due date, or set the delivery date, and it appears on this line.", // 待校對
+  "tl.noneTasks": "Plan the tasks and give them due dates. The dates appear on this line.", // 待校對
+  "tl.okOf": "Confirmed: {name}", // 待校對
+  "tl.openCase": "Open case", // 待校對
+  "tl.openIssue": "Open issue", // 待校對
+  "tl.openRecord": "Open the record", // 待校對
+  "tl.openRequest": "Open the exchange", // 待校對
+  "tl.others": "{n} more", // 待校對
+  "tl.planned": "Planned {day}", // 待校對
+  "tl.replied": "Replied", // 待校對
+  "tl.reply": "Reply expected", // 待校對
+  "tl.result": "Result handed in", // 待校對
+  "tl.returned": "Returned for changes", // 待校對
+  "tl.returnedKind": "Return", // 待校對
+  "tl.round": "Round {n}", // 待校對
+  "tl.sendBy": "Send by", // 待校對
+  "tl.sent": "Sent: {name}", // 待校對
+  "tl.setDelivery": "Set the delivery date", // 待校對
+  "tl.setDue": "Set due date", // 待校對
+  "tl.tardy": "{n} {n|day|days} late", // 待校對
+  "tl.toReview": "Sent for approval", // 待校對
+  "tl.toToday": "Back to today", // 待校對
+  "tl.undone": "Undone: ", // 待校對
+  "tl.wasDue": "Was due {day}", // 待校對
+  "tl.whole": "Whole period", // 待校對
+  "tl.caseLane": "Whole case", // 待校對
+  "tl.caseLaneText": "Appointments, records and deliveries that belong to no single task.", // 待校對
+  "tl.nthDelivery": "Delivery {n}", // 待校對
+  "tl.beforeNth": "Finished before delivery {n}", // 待校對
+  "tl.dayOfDelivery": "Delivery date", // 待校對
+  "tl.readyText": "All tasks are done. Record it here once it is handed over.", // 待校對
+  "tl.belongs": "Belongs to", // 待校對
+  "tl.sameDue": "The due date is the same. Pick another day.", // 待校對
+  "tl.days": "Dates", // 待校對
+  "tl.kidsLeft": "{n} {n|sub-task is|sub-tasks are} still open. Finish them all first.", // 待校對
+  "tl.gap": "Due to delivery", // 待校對
+  "tl.nDays": "{n} {n|day|days}", // 待校對
+  "tl.onlyCase": "Only this case", // 待校對
+  "tl.required": "Required", // 待校對
+  "tl.tasks": "Tasks", // 待校對
+  "stored.gotAll": "Everything received, as asked", // 待校對
+
+  // 拓樸圖
+  "map.goal": "Planned delivery", // 待校對
+  "map.names": "Show all names", // 待校對
+  "map.cancelled": "Show cancelled", // 待校對
+  "map.fit": "Fit all", // 待校對
+  "map.zoom": "Zoom", // 待校對
+  "map.smaller": "Zoom out", // 待校對
+  "map.larger": "Zoom in", // 待校對
+  "map.legend": "Legend", // 待校對
+  "map.noTasks": "No tasks yet", // 待校對
+  "map.below": "Sub-tasks: {what}", // 待校對
+  "map.leftOpen": "{n} open {n|issue|issues}", // 待校對
+  "map.helpCases": "Tap the name of a case or task to see its details below. Finish it, open it or add a sub-task there.", // 待校對
+  "map.helpMap": "The lines run from the case on the left, through each task, to the delivery on the right. Tap a number to unfold or fold. A red line stops at the task that is overdue; a dashed line is waiting on someone else.", // 待校對
+  "map.helpList": "The timeline shows each case by date." // 待校對
 });

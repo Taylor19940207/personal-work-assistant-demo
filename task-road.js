@@ -14,7 +14,8 @@ const taskRoad = (() => {
   function measure() {
     const zero = road.getBoundingClientRect(), scale = zero.width / road.offsetWidth || 1; // the size of the text (設定) may be a zoom of the whole
     const box = el => { const r = el.getBoundingClientRect(); return { l: (r.left - zero.left) / scale, r: (r.right - zero.left) / scale, t: (r.top - zero.top) / scale, b: (r.bottom - zero.top) / scale, y: ((r.top + r.bottom) / 2 - zero.top) / scale }; };
-    const textEnd = el => { range.selectNodeContents(el); return Math.min((range.getBoundingClientRect().right - zero.left) / scale, box(el).r); };
+    const textEnd = el => { range.selectNodeContents(el.querySelector(":scope > strong") || el); // the words themselves: a name that has a line of its own is as wide as the row
+      return Math.min((range.getBoundingClientRect().right - zero.left) / scale, box(el).r); };
     const textStart = el => { range.selectNodeContents(el); return (range.getBoundingClientRect().left - zero.left) / scale; };
     return { box, textEnd, textStart, w: road.offsetWidth, h: road.offsetHeight };
   }
@@ -60,7 +61,7 @@ const taskRoad = (() => {
         let from, to, tail;
         if (lead0) { from = pt.r + 1; to = under ? col.r : keys.l - 8; tail = under ? col.r - 1 : keys.r + 3; }
         else {
-          from = Math.max(...$$(row, ".nm, .st, .fx").filter(el => el.textContent && level0(el) && !el.classList.contains("no")).map(textEnd)) + 10;
+          from = Math.max(textEnd(row.querySelector(".nm")), ...$$(row, ".st, .fx").filter(el => el.textContent && level0(el) && !el.classList.contains("no")).map(textEnd)) + 10; // the name always: written on two lines its middle is lower than the point
           const stops = $$(row, ".act, .du, .ib, .d-done").filter(el => level0(el) && (!el.classList.contains("du") || el.textContent)); // where the line has to stop
           to = Math.min(box(row).r, ...stops.map(el => el.classList.contains("du") ? textStart(el) : box(el).l)) - 10; tail = box(row).r - 1;
         }

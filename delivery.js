@@ -6,12 +6,10 @@
   const now = () => new Date().toISOString();
   const statusName = value => ({ doing: "進行中", review: "待核對", done: "已完成", cancelled: "已取消" })[value] || "未開始"; // i18n-data: how a record keeps it; on the screen it is statusWord
   const phaseNames = ["start", "submit", "deliver"]; // the words: phaseWord
-  const expanded = new Set(); // map branches (collapsed by default)
   const collapsedRows = new Set(); // list rows are open by default; only the ones the user folds are remembered here, never saved
   const homeStepsOpen = new Set();
   // Sub-tasks ticked off on the page one is on: id -> { projectId, parentId, entryId, base, note, draft, files, open, timer }. See 剛完成的那一列.
   const justDone = new Map(), homeKept = new Map();
-  const visibleCounts = new Map();
 
   // One kind of sub-task: a work whose parentId points at its parent. The old per-task checklist
   // ("small items") is converted into those works. Idempotent: converted items are emptied, and a step
@@ -431,7 +429,6 @@
   // 自己 is stored as 我; on the screen it is the word of the language.
   const meShown = meName, meStored = name => i18n.isAny(name, "common.me") ? "我" : name; // i18n-data
   // A status nothing has to be said about (進行中, 未開始): the word alone. 已完成 has its mark.
-  function badge(task) { return `<span class="d-status v-tg is-calm" data-status="${e(task.status)}">${task.status === "done" ? ic("done", "sg") : ""}<span>${statusWord(task.status)}</span></span>`; }
   function workPeople(task) {
     const person = assignmentOf(task)?.person;
     return [person && t("row.owner", { name: person }), task.owner && t("row.contact", { name: task.owner })].filter(Boolean).join(" · ");
@@ -523,9 +520,6 @@
   // ---- 流向線. Lines say one thing: the way something goes. They are on the map, the time line and, on 我的任務, from the number to its reasons and from 逾期 to each late one
   // (DESIGN-SYSTEM-v2 第 2 節). Whose something is, is said by where it stands, never by a line.
   const flowCurve = (x1, y1, x2, y2, bend) => `M${x1} ${y1} C${x1 + bend} ${y1},${x2 - bend} ${y2},${x2} ${y2}`;
-  const lineTo = (d, urgent, name) => `<svg class="flow ${name}${urgent ? " is-late" : ""}" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path${urgent ? ' class="is-urgent"' : ""} d="${d}"/></svg>`; // the time line of a task, until it is drawn anew
-  const branchLine = urgent => lineTo("M0 0 C0 70,30 100,100 100", urgent, "d-branch");
-  const trunkLine = (urgent, name = "") => lineTo("M0 0 V100", urgent, "d-trunk" + name);
   // The state of one task, for every list: what mapStatusReader says first, else the task's own status. `rest`: whatever else is true of it.
   // Folded, a row speaks for what is below it too, as its node on the map does.
   function taskMark(reader, project, task, folded = false) {
@@ -533,26 +527,16 @@
     if (!reader || frozenCase(data) || isCancelled(task)) return null;
     const mark = mapNodeStatus(reader, project, task, folded);
     if (!mark.text) return null;
-    const others = mark.own.slice(mark.summed ? 0 : 1);
-    return { kind: mark.kind, tier: mark.tier, text: mark.text, summed: mark.summed, parts: mark.list, others, rest: others.map(item => item.text), late: mark.own[0]?.kind === "late" };
+    const others = mark.own.slice(1);
+    return { kind: mark.kind, tier: mark.tier, text: mark.text, first: mark.own[0]?.text || "", summed: mark.summed, below: mark.below, worst: mark.worst, others, rest: others.map(item => item.text), late: mark.own[0]?.kind === "late" };
   }
-  // The same in words after a name: the mark in front of the row has said the first, so only a second one brings its own. A sum of what is folded away names two, each in its own colour.
+  // The same in words after a name: the mark in front of the row has said the first, so only a second one brings its own. What is folded away below comes last, two kinds named, each in its own colour.
   function markWords(mark) {
     if (!mark) return "";
-    const parts = mark.summed && mark.parts.length > 1 ? `<span class="is-sum">${mark.text.split(" · ").map((part, index) => `<i class="${mark.parts[index] && index < 2 ? stateLook(mark.parts[index].kind) : "k-queue"}">${index ? " · " : ""}${e(part)}</i>`).join("")}</span>` : "";
-    const first = stateWord(mark.kind, e(mark.text), { name: "d-mark d-status", title: mark.text });
-    return (parts ? first.replace(/<span>[^]*<\/span><\/span>$/, parts + "</span>") : first) + (mark.summed ? "" : mark.others.map(item => stateWord(item.kind, e(item.text), { mark: true, name: "d-mark-more" })).join(""));
+    const more = mark.below.slice(2).reduce((sum, item) => sum + item.count, 0);
+    return (mark.first ? stateWord(mark.kind, e(mark.first), { name: "d-mark d-status", title: mark.first }) : "") + mark.others.map(item => stateWord(item.kind, e(item.text), { mark: true, name: "d-mark-more" })).join("") +
+      mark.below.slice(0, 2).map(item => stateWord(item.kind, e(item.text), { name: "d-mark-below", title: `${t("row.subs")} ${item.text}` })).join("") + (more ? stateWord("cancelled", e(t("state.other", { n: more })), { name: "d-mark-below" }) : "");
   }
-  const markTag = (mark, name = "") => mark ? stateTag(mark.kind, e(mark.text), `${name ? name + " " : ""}d-mark`, ` title="${e(mark.text)}"`) : "";
-  // What else is true besides that one state: of the task itself, and (`below`) of what is under it, counted as everywhere else.
-  function moreMarks(reader, project, task, mark, below = true) {
-    const data = workspaceData[project.id];
-    if (frozenCase(data) || isCancelled(task)) return "";
-    const under = below ? reader.total(project, liveBelow(data, task.id)) : [];
-    const parts = [mark?.others.length && caseMarksHTML(mark.others, false), summary(data, task).changed && stateTag("supply", t("row.changed")), under.length && `<span class="d-below-marks">${t("row.subs")} ${caseMarksHTML(under)}</span>`].filter(Boolean);
-    return parts.length ? `<span class="d-signals">${parts.join("")}</span>` : "";
-  }
-  const isUrgentBranch = (reader, project, task) => Boolean(reader) && !frozenCase(workspaceData[project.id]) && !isCancelled(task) && [task, ...liveBelow(workspaceData[project.id], task.id)].some(item => reader.of(project, item)[0]?.tier === "urgent"); // the time line's
   // One row of a task, the same in 案件列表, on the case page and on the task page: control, name, what else is known in the same line, state, 「⋯」.
   // Whose it is, is said by how far it stands in (--depth), without a line.
   const workRows = (project, tasks, reader, depth = 0) => tasks.map(task => workRow(project, task, depth, reader)).join("");
@@ -562,10 +546,10 @@
     const fold = kids.length ? `<button type="button" class="fd" data-delivery-action="expand" data-work="${id}" data-tree="row" aria-label="${tx(isOpen ? "row.fold" : "row.unfold", { name: task.title })}" aria-expanded="${isOpen}">${isOpen ? foldIcon : openIcon}</button>` : "";
     // A plain sub-task's mark is a box to tick, in the colour of its state; any other task has the mark itself. What the mark means beyond the word beside it, its status, is for who cannot see it.
     const dot = light && !kids.length ? `<label class="d-tree-check-hit pt"><input type="checkbox" class="d-tree-check" data-delivery-check="${id}" data-work="${e(task.parentId)}" aria-label="${tx("row.finish", { name: task.title })}" ${task.status === "done" ? "checked" : ""} ${frozenCase(data) ? "disabled" : ""}></label>` : stateDot(kind, { label: statusWord(task.status) });
-    const words = mark ? markWords(mark) : stateWord(kind, e(statusWord(task.status)), { name: "d-status", attrs: ` data-status="${e(task.status)}"` });
+    const words = (mark?.first ? "" : stateWord(kind, e(statusWord(task.status)), { name: "d-status", attrs: ` data-status="${e(task.status)}"` })) + markWords(mark);
     // Just ticked: its date is no longer of use, and the name needs the room.
-    const facts = isFresh(task) ? "" : [mark?.summed && mark.rest.length ? t("row.thisOne", { what: mark.rest.join(t("list.comma")) }) : "", belowText(data, task), listProgressText(data, task), rowFacts(task, data, mark), summary(data, task).changed && !frozenCase(data) ? t("row.changed") : ""].filter(Boolean).join(t("list.comma"));
-    const due = normalizeDateValue(task.due) || handInOnly(task, mark), date = !due || isFresh(task) || mark?.kind === "today" && !mark.summed && getDueMeta(due).days === 0 ? "" : calendarDate(due, task.dueTime);
+    const facts = isFresh(task) ? "" : [belowText(data, task), listProgressText(data, task), rowFacts(task, data, mark), summary(data, task).changed && !frozenCase(data) ? t("row.changed") : ""].filter(Boolean).join(t("list.comma"));
+    const due = normalizeDateValue(task.due) || handInOnly(task, mark), date = !due || isFresh(task) || mark?.kind === "today" && getDueMeta(due).days === 0 ? "" : calendarDate(due, task.dueTime);
     // Everything else that can be done to the row sits behind one 「⋯」; no 「⋯」 when there is nothing to do (read-only case, a task under a cancelled one).
     const more = rowActions(data, task).length ? action(moreIcon, "row-menu", task.id, `data-project="${e(project.id)}" aria-label="${tx("row.more", { name: task.title })}" title="${t("row.moreTip")}" aria-haspopup="menu" aria-expanded="false"`).replace('class="d-action"', 'class="d-row-more ib"') : "";
     const [heldClass, heldStyle] = heldRow(task.id);
@@ -612,200 +596,6 @@
     return oldInspector(nodeId);
   };
 
-  renderTopology = function() {
-    const paths = [], nodes = [];
-    const projectY = new Map();
-    const status = mapStatusReader();
-    let cursor = 65, projectX = 0, rightEdge = 0;
-    const projects = getPortfolioProjects();
-    const narrow = workspace.clientWidth < 720;
-    // Card sizes leave room for text that keeps its size on screen (--map-title / --map-note in delivery.css): two title lines, a mark and one detail line fit in a row.
-    // On the phone goal, tasks and delivery date together are as wide as the screen at the smallest zoom.
-    const nodeWidth = narrow ? 228 : 290, goalWidth = narrow ? 176 : 280, inset = narrow ? 16 : 40;
-    const step = goalWidth + (narrow ? 28 : 74), row = 120;
-    const mergeGap = narrow ? 36 : 74, tail = narrow ? 14 : 30;
-    const dateWidth = narrow ? 130 : 158, padding = narrow ? 12 : 44;
-    const columnWidth = inset + step + nodeWidth + mergeGap + tail + dateWidth + padding;
-    // How many cases stand side by side depends on the width: setView asks again when that changed (the side bar folds, the window grows).
-    window.mapColumns = (more = 0) => getPortfolioProjects().length > 1 && workspace.clientWidth + more >= columnWidth * 1.05 ? 2 : 1; // two at half size read as well as one at half size, and show twice as much
-    const columns = mapColumnsDrawn = mapColumns();
-    const bandGap = 72;
-    let bandStart = narrow ? 104 : 65, bandBottom = bandStart, nextColumnX = 0; // the phone's tabs lie over the top of the canvas
-    // `urgent`: the way from the case down to something late or with an open problem.
-    function connect(x1, y1, x2, y2, key, bend = Math.min(48, (x2 - x1) / 2), urgent = false) {
-      paths[urgent ? "push" : "unshift"](`<path data-motion-edge="${e(key)}" data-path-project="${e(key.split("/")[0])}"${urgent ? ' class="is-urgent"' : ""} d="${flowCurve(x1, y1, x2, y2, bend)}"/>`);
-    }
-    // Each visible subtree exposes one exit, on the same axis as its heading.
-    // Route from the middle outward so a returning curve clears the subtrees inside it.
-    function joinBranches(branches, y, prefix, gap) {
-      const right = branches.reduce((max, branch) => Math.max(max, branch.exitX), 0);
-      const spread = branches.at(-1).y - branches[0].y;
-      const extraRoom = Math.min(gap, Math.max(0, spread - 3 * row) * .12);
-      const joinX = right + gap + extraRoom;
-      const center = branches.find(branch => branch.top < y && y < branch.bottom);
-      function route(side) {
-        let clearance = center?.exitX || 0;
-        for (const branch of side) {
-          clearance = Math.max(clearance, branch.exitX);
-          if (branch.exitX < clearance) {
-            connect(branch.exitX, branch.y, clearance, branch.y, prefix + "lead/" + branch.key);
-          }
-          connect(clearance, branch.y, joinX, y, prefix + branch.key, (joinX - clearance) / 2);
-        }
-      }
-      route(branches.filter(branch => branch.y <= y).reverse());
-      route(branches.filter(branch => branch.y > y));
-      return joinX;
-    }
-    function visibleBranches(project, data, siblings, parentId) {
-      const limit = visibleCounts.get(parentId) || 4;
-      const urgentIn = tasks => tasks.some(task => [task, ...liveBelow(data, task.id)].some(item => status.of(project, item)[0]?.tier === "urgent"));
-      const branches = siblings.slice(0, limit).map(task => {
-        const kids = liveKids(data, task.id);
-        const shown = kids.length && expanded.has(task.id) ? visibleBranches(project, data, kids, task.id) : [];
-        const rows = shown.reduce((sum, branch) => sum + branch.rows, 0) || 1;
-        return {task, childCount:kids.length, shown, rows, urgent:urgentIn([task])};
-      });
-      if (siblings.length > limit) branches.push({parentId, remaining:siblings.length - limit, rows:1, hidden:siblings.slice(limit), urgent:urgentIn(siblings.slice(limit))});
-      return branches;
-    }
-    function layoutTask(project, branch, x, width, dated) {
-      if (branch.remaining) return moreNode(branch, x, width, project);
-      const {task, childCount, shown} = branch;
-      const data = workspaceData[project.id];
-      const top = cursor, nodeIndex = nodes.length;
-      let y, exitX = x + width;
-      if (shown.length) {
-        const childX = exitX + (narrow ? 28 : 62);
-        const childWidth = nodeWidth - (narrow ? 12 : 26);
-        const laid = shown.map(child => layoutTask(project, child, childX, childWidth, dated));
-        y = (laid[0].y + laid.at(-1).y) / 2;
-        laid.forEach(child => connect(exitX, y, child.x, child.y, `${project.id}/${task.id}/${child.key}`, undefined, child.urgent));
-        exitX = dated && laid.length > 1
-          ? joinBranches(laid, y, `${project.id}/join/${task.id}/`, narrow ? 36 : 60)
-          : laid.reduce((max, child) => Math.max(max, child.exitX), exitX);
-      } else {
-        y = cursor + row / 2;
-        cursor += row;
-      }
-      const mark = mapNodeStatus(status, project, task, childCount > 0 && !expanded.has(task.id));
-      const late = mark.own[0]?.kind === "late";
-      // The mark names one thing; whatever else is true of this task goes to the detail line.
-      const others = mark.own.slice(mark.summed ? 0 : 1).map(item => item.text);
-      const delivered = data.lifecycle === "completed" ? data.issues.filter(issue => issue.status === "open" && issue.taskId === task.id).length : 0;
-      const info = [mark.summed && others.length ? "這項：" + others.join("、") : others.join(" · "), delivered && delivered + " 個待解決問題", workMeta(task, data, {calendar:late && dueInfo(task).overdue})].filter(Boolean).join(" · ");
-      const word = statusWord(task.status);
-      const spoken = [task.title, mark.text && (mark.summed ? "含底下的任務：" : "") + mark.text, word, info].filter(Boolean).join("，");
-      // Before its sub-tasks, so Tab walks the map from a task down to what is under it.
-      nodes.splice(nodeIndex, 0, `<article data-motion-key="work/${e(task.id)}" class="d-map-node" data-tier="${mark.tier}" style="--work-node-width:${width}px;left:${x}px;top:${y}px" data-map-project="${e(project.id)}" data-has-issues="${mark.own.some(item => item.kind === "issue")}">
-        <button type="button" class="d-map-open" data-delivery-action="open" data-project="${e(project.id)}" data-work="${e(task.id)}" title="${e([task.title, mark.text].filter(Boolean).join("｜"))}" aria-label="${e(spoken)}">${mapMark(mark.tier, mark.text || word)}<strong>${e(task.title)}</strong>${info ? `<small>${e(info)}</small>` : ""}</button>
-        ${childCount ? action(`${ic(expanded.has(task.id) ? "minus" : "plus", "sm")} ${childCount}`, "expand", task.id, `aria-expanded="${expanded.has(task.id)}" aria-label="展開或收合 ${e(task.title)} 的子任務"`) : ""}
-      </article>`);
-      return {x, y, exitX, top, bottom:cursor, key:task.id, urgent:branch.urgent};
-    }
-    function moreNode({parentId:id, remaining:count, hidden, urgent}, x, width, project) {
-      const top = cursor, y = cursor + row / 2; cursor += row;
-      const data = workspaceData[project.id], list = status.total(project, hidden.flatMap(task => [task, ...liveBelow(data, task.id)]));
-      nodes.push(`<div data-motion-key="more/${e(id)}" class="d-map-more" data-map-project="${e(project.id)}" data-tier="${list[0]?.tier || "normal"}" style="--work-node-width:${width}px;left:${x}px;top:${y}px">${action(`<span>再顯示 ${Math.min(4, count)} 項 · 尚有 ${count} 項</span>${list.length ? mapMark(list[0].tier, mapSummary(list)) : ""}`, "more", id, `data-project="${e(project.id)}"`)}</div>`);
-      return {x, y, exitX:x + width, top, bottom:cursor, key:`more/${id}`, urgent};
-    }
-    for (const [projectIndex, project] of projects.entries()) {
-      projectX = projectIndex % columns === 0 ? 0 : nextColumnX;
-      const data = workspaceData[project.id]; normalize(data);
-      const goalIndex = nodes.length;
-      const roots = liveKids(data, "");
-      const branches = visibleBranches(project, data, roots, project.id);
-      // Let a branch grow around its current position using the space between rows first.
-      const extraRows = branches.reduce((sum, branch) => sum + branch.rows - 1, 0);
-      cursor = bandStart - Math.min(bandGap - 8, extraRows * row / 2);
-      const delivered = data.lifecycle === "completed";
-      const deliveryDate = delivered ? data.goal.acceptedAt?.slice(0,10) : data.deadlineDate;
-      const workX = projectX + inset + step;
-      const laid = branches.map(branch => layoutTask(project, branch, workX, nodeWidth, Boolean(deliveryDate)));
-      const label = delivered ? "已對外交付" : "預計交付";
-      const y = laid.length ? (laid[0].y + laid.at(-1).y) / 2 : cursor + row / 2;
-      if (!laid.length) cursor += row;
-      projectY.set(project.id, y);
-      const goalX = projectX + inset;
-      laid.forEach(child => connect(goalX + goalWidth, y, child.x, child.y, `${project.id}/goal/${child.key}`, undefined, child.urgent));
-      const goalMark = mapGoalStatus(status, project);
-      const s = summary(data);
-      let projectRight = laid.reduce((right, branch) => Math.max(right, branch.exitX), goalX + goalWidth);
-      if (deliveryDate) {
-        const edgeKey = project.id + "/delivery/";
-        const joinX = laid.length ? joinBranches(laid, y, edgeKey, mergeGap) : projectRight;
-        const dateX = joinX + tail + (laid.length ? 0 : mergeGap);
-        connect(joinX, y, dateX, y, edgeKey + "finish");
-        nodes.push(`<button type="button" class="d-delivery-end" data-tier="${delivered ? "normal" : goalMark.deadline}" style="left:${dateX}px;top:${y}px" data-motion-key="delivery/${e(project.id)}" data-map-project="${e(project.id)}" data-has-issues="${Boolean(s.issues.length)}" data-delivery-action="show-delivery" data-project="${e(project.id)}" data-delivery-date="${e(deliveryDate)}" aria-label="${e(project.name)}，${label} ${e(delivered ? dayLabel(deliveryDate) : dueLabel(deliveryDate, data.deadlineTime))}，開啟案件時間軸"><i class="chron-mark ${delivered ? "actual" : "plan"}" aria-hidden="true"></i><span>${label}<time datetime="${e(deliveryDate)}">${e(delivered ? dayLabel(deliveryDate) : dueLabel(deliveryDate, data.deadlineTime))}</time></span></button>`);
-        projectRight = dateX + dateWidth;
-      }
-      rightEdge = Math.max(rightEdge, projectRight);
-      const goal = data.goal.title || project.name;
-      const required = progress(data);
-      const state = getProjectSnapshot(project).state;
-      const facts = [goalMark.text ? "" : state, required.total ? required.label : ""].filter(Boolean).join(" · ") || state;
-      nodes.splice(goalIndex, 0, `<article data-motion-key="goal/${e(project.id)}" class="d-map-goal" data-tier="${goalMark.tier}" style="--work-node-width:${goalWidth}px;left:${goalX}px;top:${y}px" data-map-project="${e(project.id)}" data-has-issues="${Boolean(s.issues.length)}">
-        <button type="button" data-open-project="${e(project.id)}" title="${e([goal, goalMark.text].filter(Boolean).join("｜"))}" aria-label="${e([goal === project.name ? "交付目標" : project.name + "，交付目標", goal, goalMark.text, facts].filter(Boolean).join("，"))}"><span class="d-map-goal-text"><small>${goal === project.name ? "交付目標" : e(project.name)}</small><strong>${e(goal)}</strong>${goalMark.text ? mapMark(goalMark.tier, goalMark.text) : ""}<span class="d-map-facts">${e(facts)}</span></span>${laid.length || deliveryDate ? `<i class="d-map-leader${laid.some(child => child.urgent) ? " is-urgent" : ""}" aria-hidden="true"></i>` : ""}</button>
-      </article>`);
-      // A wide case only displaces its neighbor in this row.
-      nextColumnX = Math.max(columnWidth, projectRight + padding);
-      bandBottom = Math.max(bandBottom, cursor + bandGap);
-      if (projectIndex % columns === columns - 1) bandStart = bandBottom;
-    }
-    cursor = bandBottom;
-    topologyLayout = { width: rightEdge + padding, height: cursor, projectY };
-    mapStage.style.setProperty("--work-node-width", nodeWidth + "px");
-    mapStage.style.setProperty("--delivery-end-width", dateWidth + "px");
-    mapStage.style.width = `${topologyLayout.width}px`; mapStage.style.height = `${cursor}px`;
-    mapStage.innerHTML = `<svg class="topology-svg flow" viewBox="0 0 ${topologyLayout.width} ${cursor}" aria-hidden="true">${paths.join("")}</svg>${nodes.join("")}`;
-    updatePortfolioSummary(); updateFocusClasses(); applyTransform();
-  };
-  const oldFocusClasses = updateFocusClasses;
-  updateFocusClasses = function() {
-    oldFocusClasses();
-    mapStage.querySelectorAll("[data-map-project]").forEach(node => {
-      node.classList.toggle("is-muted", Boolean(uiState.focusProjectId && uiState.focusProjectId !== node.dataset.mapProject));
-    });
-    mapStage.querySelectorAll("[data-path-project]").forEach(path => path.classList.toggle("is-muted", Boolean(uiState.focusProjectId && uiState.focusProjectId !== path.dataset.pathProject)));
-  };
-  // 只看要注意的: the calm nodes step back further. Nothing is hidden and nothing moves.
-  document.addEventListener("click", event => {
-    const button = event.target.closest('[data-action="map-alerts"]');
-    if (!button) return;
-    const on = mapStage.classList.toggle("alerts-only");
-    document.querySelectorAll('[data-action="map-alerts"]').forEach(item => item.setAttribute("aria-pressed", String(on)));
-  });
-  // Tab can reach a node outside the canvas. The browser would scroll the clipped canvas to it, and the pointer would then be off by that much: pan there instead.
-  mapViewport.addEventListener("scroll", () => { mapViewport.scrollLeft = mapViewport.scrollTop = 0; });
-  let tabbing = false;
-  document.addEventListener("keydown", event => { tabbing = event.key === "Tab"; }, true);
-  document.addEventListener("pointerdown", () => { tabbing = false; }, true);
-  mapStage.addEventListener("focusin", event => {
-    if (!tabbing) return;
-    mapViewport.scrollLeft = mapViewport.scrollTop = 0;
-    const box = event.target.getBoundingClientRect(), view = mapViewport.getBoundingClientRect(), edge = 24, k = appLayoutScale();
-    const shift = (from, to, low, high) => from < low ? low - from : to > high ? Math.max(low - from, high - to) : 0;
-    const dx = shift(box.left, box.right, view.left + edge, view.right - edge), dy = shift(box.top, box.bottom, view.top + (phoneLayout.matches ? 64 : edge), view.bottom - edge);
-    if (!dx && !dy) return;
-    uiState.x += dx / k; uiState.y += dy / k; applyTransform();
-  });
-  const oldAim = aimMap;
-  aimMap = function() {
-    oldAim();
-    const projectId = uiState.focusProjectId;
-    if (!projectId || mapAimPending) return;
-    const goal = mapStage.querySelector(`.d-map-goal[data-map-project="${CSS.escape(projectId)}"]`);
-    if (goal) {
-      const end = mapStage.querySelector(`.d-delivery-end[data-map-project="${CSS.escape(projectId)}"]`);
-      const center = end ? (end.offsetLeft + end.offsetWidth - goal.offsetLeft) / 2 :
-        workspaceData[projectId].tasks.length ? 320 : goal.offsetWidth / 2;
-      // A case wider than the screen is brought in as a whole, as far as the smallest zoom goes.
-      const fits = Math.max(minMapScale(), (mapViewport.clientWidth - 24) / (center * 2));
-      if (uiState.scale > fits) { uiState.scale = fits; uiState.y = mapViewport.clientHeight / 2 - topologyLayout.projectY.get(projectId) * fits; }
-      uiState.x = mapViewport.clientWidth / 2 - (parseFloat(goal.style.left) + center) * uiState.scale;
-      applyTransform();
-    }
-  };
   const oldSetView = setView;
   setView = function(view, options) {
     caseOrder = null;
@@ -1077,13 +867,13 @@ const keys = data.lifecycle !== "active" ? "" : `<span class="tk-acts">${selecte
   // A sub-task as a strand: its state is the one every other page gives it.
   function taskStrand(project, data, work, reader) {
     const kids = children(data, work.id), open = rowOpen(work), light = isLight(data, work), mark = taskMark(reader, project, work, kids.length > 0 && !open), asg = assignmentOf(work), offers = rowActions(data, work);
-    const kind = mark?.kind || work.status, s = look(kind), first = mark && reader.of(project, work)[0], due = normalizeDateValue(work.due), others = mark?.summed ? [] : mark?.others || [], day = due || handInOnly(work, mark), fresh = isFresh(work);
+    const kind = mark?.kind || work.status, s = look(kind), first = mark && reader.of(project, work)[0], due = normalizeDateValue(work.due), others = mark?.others || [], day = due || handInOnly(work, mark), fresh = isFresh(work);
     const act = s === "done" || s === "cancel" || frozenCase(data) ? null : light ? strandAct(t("do.finish"), "home-step", work.parentId, `data-item="${e(work.id)}" data-project="${e(project.id)}"`)
       : reviewable(asg) ? strandAct(t("do.checkIn"), "home-check", work.id, `data-item="${e(asg.id)}" data-round="${e(asg.rounds.at(-1).id)}"`)
       : asg && ["waiting", "revise"].includes(asg.state) ? strandAct(t("do.receive"), "home-receive", work.id, `data-item="${e(asg.id)}"`)
       : mark?.kind === "confirm" ? strandAct(t("say.confirmDone"), "complete", work.id) : strandAct(t("do.open"), "open", work.id);
-    return { id: work.id, work, kind, s, light, words: mark ? markWords(mark) : said_(kind, isCancelled(work) || work.status === "review" ? statusWord(work.status) : ""), word: mark?.text || "", days: mark?.kind === "late" && !mark.summed ? first?.days || 0 : 0, others, title: work.title,
-      note: fresh ? "" : [mark?.summed && mark.rest.length ? t("row.thisOne", { what: mark.rest.join(t("list.comma")) }) : "", belowText(data, work), listProgressText(data, work), rowFacts(work, data, mark), summary(data, work).changed && !frozenCase(data) && t("row.changed")].filter(Boolean).join(" · "),
+    return { id: work.id, work, kind, s, light, words: (mark?.first ? "" : said_(kind, isCancelled(work) || work.status === "review" ? statusWord(work.status) : "")) + markWords(mark), word: mark?.first || "", below: markWords(mark && { ...mark, first: "", others: [] }), told: mark?.text || "", days: mark?.kind === "late" ? first?.days || 0 : 0, others, title: work.title,
+      note: fresh ? "" : [belowText(data, work), listProgressText(data, work), rowFacts(work, data, mark), summary(data, work).changed && !frozenCase(data) && t("row.changed")].filter(Boolean).join(" · "),
       about: workMeta(work, data, { calendar: true }), date: s === "done" || s === "cancel" || !day || s === "today" && getDueMeta(day).days === 0 ? "" : calendarDate(day, work.dueTime), act,
       name: `data-delivery-action="open" data-project="${e(project.id)}" data-work="${e(work.id)}"`, attrs: `data-work-row="${e(work.id)}"`, cls: `d-tree-row${light ? " is-light" : ""}`, required: work.required !== false,
       more: offers.length ? `<button type="button" class="ib" data-delivery-action="row-menu" data-work="${e(work.id)}" data-project="${e(project.id)}" aria-label="${tx("row.more", { name: work.title })}" title="${t("row.moreTip")}" aria-haspopup="menu" aria-expanded="false">${ic("more")}</button>` : "",
@@ -1117,19 +907,25 @@ const keys = data.lifecycle !== "active" ? "" : `<span class="tk-acts">${selecte
     if (request.criteria) lines.unshift({ day: "", kind: "", words: t("task.spec", { text: request.criteria }), refs: [] });
     return lines;
   }
-  const roundsHTML = (data, lines, lv = 0) => `<ol class="rd" style="--lv:${lv}">${lines.map(line => `<li><time>${line.day ? e(calendarDate(line.day)) : ""}</time><i class="${line.kind}"></i><span>${e(line.words)}${line.refs?.length ? " " + line.refs.map(ref => lists.refButton(data, ref)).join(" ") : ""}</span></li>`).join("")}</ol>`;
+  const roundsHTML = (data, lines, lv = 0) => `<ol class="rd" style="--lv:${lv}">${lines.map(line => `<li><time>${line.day ? e(calendarDate(line.day)) : ""}</time><i class="${line.kind}"></i><span>${e(line.words)}${line.refs?.length ? " " + line.refs.map(ref => sentDoc(data, ref)).join(" ") : ""}</span></li>`).join("")}</ol>`;
+  // A document as it was sent or came in that time: opened by its name, and that very version kept as a file.
+  function sentDoc(data, ref, context = "") {
+    const file = data.files.find(item => item.id === ref.fileId), version = file?.versions.find(item => item.id === ref.versionId);
+    return lists.refButton(data, ref, context) + (version?.blobId ? ` <button type="button" class="d-action" data-workspace-action="download-file" data-file="${e(file.documentId)}" data-version="${e(version.id)}" aria-label="${tx("task.downloadThat", { name: ref.name || version.name })}">${t("file.download")}</button>` : "");
+  }
 
   // What was handed in for the whole task, while it waits for my word and after. Before anything came in there is no strand: whom one waits for is said at the task itself.
   function resultStrand(data, task) {
     const asg = assignmentOf(task), round = asg?.rounds.at(-1), output = lists.workResult(task), waiting = task.reviewRounds.findLast(item => item.state === "waiting"), of = asg && `data-item="${e(asg.id)}" data-round="${e(round?.id || "")}"`, rounds = asg ? roundLines(data, { ...asg, followOn: "", due: "", expectedDate: "", reply: "", criteria: "" }) : [];
-    const base = { id: "result", name: rounds.length ? 'data-road="rounds" data-strand-of="result"' : `data-delivery-action="list-output" data-work="${e(task.id)}"`, rounds, docs: output?.refs?.map(ref => lists.refButton(data, ref, task.title + " / " + t("item.result"))).join(" ") || "" };
+    // Asked for while one is on the page it is a row like the others: its second answer is behind 「⋯」 then.
+    const open = taskOpen(task) && !frozenCase(data), base = { id: "result", more: open ? partMenu("result", task.id, t("row.more", { name: t("item.result") })) : "", name: rounds.length ? 'data-road="rounds" data-strand-of="result"' : `data-delivery-action="list-output" data-work="${e(task.id)}"`, rounds, docs: output?.refs?.map(ref => sentDoc(data, ref, task.title + " / " + t("item.result"))).join(" ") || "" };
     if (reviewable(asg)) return { ...base, kind: "check", s: "check", word: t("state.check"), title: [t("item.result"), versionInBrief(round.artifacts)].filter(Boolean).join(" · "), note: [t("row.handedIn", { name: round.person || asg.person, version: "" }).split(/[，,、]/)[0], round.receivedDate && t("row.received", { day: dayLabel(round.receivedDate) }), round.artifacts?.length && t("rec.docs", { n: round.artifacts.length }), i18n.constant(round.note || "")].filter(Boolean).join(" · "),
       act: strandAct(t("do.checkIn"), "home-check", task.id, of), second: strandAct(t("task.sendBack"), "home-check", task.id, of + ' data-result="revise"') };
     if (task.status === "review") return { ...base, kind: "check", s: "check", word: t("state.check"), title: waiting?.request || t("task.toReview"), note: waiting ? [waiting.person, waiting.expectedDate && t("row.expected", { day: dayLabel(waiting.expectedDate) })].filter(Boolean).join(" · ") : t("task.noHandIn"),
       act: strandAct(t("say.confirmDone"), "complete", task.id), second: strandAct(t("task.sendBack"), "return", task.id) };
     if (!output) return null;
     const came = output.receivedDate ? t("row.received", { day: dayLabel(output.receivedDate) }) : output.at ? t("item.loggedOn", { day: dayLabel(localISODate(new Date(output.at))) }) : "";
-    return { ...base, kind: "done", s: "done", word: "", title: t("item.result"), note: [came, i18n.constant(output.note || "")].filter(Boolean).join(" · "), more: taskOpen(task) && !frozenCase(data) ? partMenu("result", task.id, t("row.more", { name: t("item.result") })) : "" };
+    return { ...base, kind: "done", s: "done", word: "", title: t("item.result"), note: [came, i18n.constant(output.note || "")].filter(Boolean).join(" · "), more: taskOpen(task) && !frozenCase(data) ? base.more || partMenu("result", task.id, t("row.more", { name: t("item.result") })) : "" };
   }
   function strandGroups(project, data, task, reader) {
     const groups = [], result = resultStrand(data, task), kids = children(data, task.id), people = task.requests.filter(request => !request.items && !request.assignment), open = data.lifecycle === "active" && !isCancelled(task);
@@ -1154,12 +950,12 @@ const keys = data.lifecycle !== "active" ? "" : `<span class="tk-acts">${selecte
   const lineOut = (strand, off) => off || strand.s === "cancel" ? "x" : strandDone(strand) ? "d" : strand.s === "wait" ? "w" : "f";
   const strandPoint = (strand, off) => strand.light ? `<label class="d-tree-check-hit pt"><input type="checkbox" class="d-tree-check" data-delivery-check="${e(strand.id)}" data-work="${e(strand.work.parentId)}" aria-label="${tx("row.finish", { name: strand.title })}" ${strand.s === "done" ? "checked" : ""} ${off ? "disabled" : ""}></label>` : stateDot(strand.kind, { label: strandDone(strand) ? strand.doneWord || t("status.done") : strand.word || statusWord(strand.kind) });
   function strandRow(project, data, strand, off, lv = 0) {
-    const rounds = strand.rounds || [], kids = strand.kids || [], open = strand.fold ? strand.open : road.rounds.has(strand.id), tools = strand.work ? doneTools(project.id, strand.work) : "", lead = strand.id === road.lead, more = off ? "" : strand.more || "";
-    const below = (rounds.length && open ? roundsHTML(data, rounds, lv) : "") + (kids.length && open ? kids.map(kid => strandRow(project, data, kid, off, lv + 1)).join("") : ""), tip = [strand.title, [strand.word, strand.note, strand.about].filter(Boolean).join(" · ")].filter(Boolean).join("\n");
+    const rounds = strand.rounds || [], kids = strand.kids || [], open = strand.fold ? strand.open : road.rounds.has(strand.id), tools = strand.work ? doneTools(project.id, strand.work) : "", lead = strand.id === road.lead, more = road.frozen || lead && strand.second ? "" : strand.more || "";
+    const below = (rounds.length && open ? roundsHTML(data, rounds, lv) : strand.docs && !lead ? `<p class="rd docs" style="--lv:${lv}">${strand.docs}</p>` : "") + (kids.length && open ? kids.map(kid => strandRow(project, data, kid, off, lv + 1)).join("") : ""), tip = [strand.title, [strand.told || strand.word, strand.note, strand.about].filter(Boolean).join(" · ")].filter(Boolean).join("\n");
     const line = `data-strand="${e(strand.id)}" data-in="${lineIn(strand, off)}" data-out="${lineOut(strand, off)}" ${strand.attrs || ""}`, act = off ? null : strand.act;
     const fold = kids.length || rounds.length ? `<button type="button" class="fd" ${strand.fold || `data-road="rounds" data-strand-of="${e(strand.id)}"`} aria-expanded="${open}" aria-label="${tx(open ? "row.fold" : "row.unfold", { name: strand.title })}">${ic("down")}</button>` : "";
     if (lead) {
-      const second = strand.others?.length ? said_(strand.others[0].kind, strand.others[0].text, true) : "", top = strand.kind === "late" && strand.days ? t("date.overdueBig", { n: strand.days }) : `<span class="wd2">${e(strand.word || statusWord(strandDone(strand) ? "done" : strand.kind))}</span>`;
+      const second = strand.others?.length ? said_(strand.others[0].kind, strand.others[0].text, true) : strand.below || "", top = strand.kind === "late" && strand.days ? t("date.overdueBig", { n: strand.days }) : `<span class="wd2">${e(strand.word || statusWord(strandDone(strand) ? "done" : strand.kind))}</span>`;
       return `<div class="lead0 ${stateLook(strand.kind)}" ${line}${held?.lead ? ` style="min-height:${held.lead}px"` : ""}>${fold}${strandPoint(strand, off)}<div class="a"><span>${top}</span>${second}${strand.date ? `<small>${t("row.due", { day: e(strand.date) })}</small>` : ""}</div><div class="n"><button type="button" class="nm" title="${e(tip)}" ${strand.name}>${e(strand.title)}</button>${(strand.note ? `<small title="${e(tip)}">${e(strand.note)}</small>` : "")}${strand.docs ? `<small class="docs">${strand.docs}</small>` : ""}</div><div class="b">${tools}${keyOf(act, true)}${act ? keyOf(strand.second) : ""}${more}</div></div>${below}`;
     }
     const button = act && (strand.press || !strand.light && ["late", "issue", "today", "check", "fix"].includes(strand.s)) ? keyOf(act) : "", [heldClass, heldStyle] = strand.work ? heldRow(strand.id) : ["", ""];
@@ -1171,7 +967,7 @@ const keys = data.lifecycle !== "active" ? "" : `<span class="tk-acts">${selecte
     const sums = shut ? `<span class="sts">${[...counts].map(([kind, n]) => stateWord(kind, `${t("state." + kind)} <b>${n}</b>`, { mark: true })).join("")}</span>` : "";
     const strands = shut ? ` data-bits="${e(group.items.map(item => [lineIn(item, off), lineOut(item, off), item.s].join(",")).join(";"))}"` : "", plus = !off && group.plus ? `<button type="button" class="ib" ${group.plusAttrs || `data-road="add" data-group="${e(group.id)}"`} aria-label="${e(group.plus)}" title="${e(group.plus)}">${ic("plus")}</button>` : "";
     const cls = live.length && ready === live.length ? "d" : off ? "x" : group.items.some(item => lineIn(item) === "u") ? "u" : live.length && live.every(item => item.s === "wait" || strandDone(item)) ? "w" : "";
-    return `<section class="g${shut ? " shut" : ""}" data-group="${e(group.id)}" data-in="${cls}" data-out="${off ? "x" : cls === "d" ? "d" : "f"}"${strands} ${group.attrs || ""} aria-label="${e(group.name)}"><header><button type="button" class="fd" data-road="fold" data-group="${e(group.id)}" aria-expanded="${!shut}" aria-label="${tx(shut ? "row.unfold" : "row.fold", { name: group.name })}">${ic("down")}</button><h2>${e(group.name)}${live.length && group.kind !== "result" ? ` <i>${ready}/${live.length}</i>` : ""}</h2>${group.note ? `<small title="${e(group.note)}">${e(group.note)}</small>` : ""}${sums}${plus}${!off && group.button ? `${keyOf(group.button)}` : ""}${off ? "" : group.more || ""}</header>${shut ? "" : group.items.map(item => strandRow(project, data, item, off)).join("") + (group.rounds?.length && road.rounds.has(group.id) ? roundsHTML(data, group.rounds) : "")}${road.form === group.id && !shut ? `<div class="nf"><input type="text" class="fi" id="tk-new" maxlength="500" autocomplete="off" placeholder="${t("task.typeName")}" aria-label="${e(group.plus || group.name)}">${group.kind === "subs" ? `<button type="button" class="ad" data-road="more-fields">${t("task.moreFields")}</button>` : ""}</div>` : ""}</section>`;
+    return `<section class="g${shut ? " shut" : ""}" data-group="${e(group.id)}" data-in="${cls}" data-out="${off ? "x" : cls === "d" ? "d" : "f"}"${strands} ${group.attrs || ""} aria-label="${e(group.name)}"><header><button type="button" class="fd" data-road="fold" data-group="${e(group.id)}" aria-expanded="${!shut}" aria-label="${tx(shut ? "row.unfold" : "row.fold", { name: group.name })}">${ic("down")}</button><h2>${e(group.name)}${live.length && group.kind !== "result" ? ` <i>${ready}/${live.length}</i>` : ""}</h2>${group.note ? `<small title="${e(group.note)}">${e(group.note)}</small>` : ""}${sums}${plus}${!off && group.button ? `${keyOf(group.button)}` : ""}${road.frozen ? "" : group.more || ""}</header>${shut ? "" : group.items.map(item => strandRow(project, data, item, off)).join("") + (group.rounds?.length && road.rounds.has(group.id) ? roundsHTML(data, group.rounds) : "")}${road.form === group.id && !shut ? `<div class="nf"><input type="text" class="fi" id="tk-new" maxlength="500" autocomplete="off" placeholder="${t("task.typeName")}" aria-label="${e(group.plus || group.name)}">${group.kind === "subs" ? `<button type="button" class="ad" data-road="more-fields">${t("task.moreFields")}</button>` : ""}</div>` : ""}</section>`;
   }
   // Left: the task itself. What can be changed is pressed; what is not written yet is one line of keys.
   function roadSelf(project, data, task, mark, s, off, fixed) {
@@ -1217,9 +1013,10 @@ const keys = data.lifecycle !== "active" ? "" : `<span class="tk-acts">${selecte
       task.legacyDependencies?.length && fold("old", t("task.oldConditions"), "", `<p>${task.legacyDependencies.map(id => e(data.tasks.find(item => item.id === id)?.title || id)).join(t("list.comma"))}</p><p>${t("task.oldConditionsText")}</p>`)].filter(Boolean).join("");
     return rows.length || below || folds ? `<section class="sec d-dates"><header><h2>${t("task.records")}</h2>${off ? "" : `<span class="rt0">${partMenu("dates", task.id, "", "", { look: "ad", text: ic("plus") + t("task.addDates") })}</span>`}</header>${rows.join("")}${below}${folds}</section>` : "";
   }
+  // `off`: nothing here is under way any more (cancelled, delivered, archived). `frozen`: nothing may be written either; in a delivered case an exchange, a document or a note can still be added.
   function workDetail(project, data, task) {
     if (road?.id !== task.id) road = { id: task.id, shut: new Set(), rounds: new Set(), folds: new Set(), form: "" };
-    const reader = mapStatusReader(), s = summary(data, task), mark = taskMark(reader, project, task), cancelled = isCancelled(task), off = cancelled || data.lifecycle !== "active", fixed = off || task.status === "done", groups = strandGroups(project, data, task, reader);
+    const reader = mapStatusReader(), s = summary(data, task), mark = taskMark(reader, project, task), cancelled = isCancelled(task), off = cancelled || data.lifecycle !== "active", fixed = off || task.status === "done", frozen = road.frozen = cancelled || frozenCase(data), groups = strandGroups(project, data, task, reader);
     if (road.lead === undefined) {
       road.lead = off ? "" : leadOf(task, groups);
       if (assignmentOf(task)?.rounds.length > 1) road.rounds.add("result"); // sent back before: what was wrong the last time is what one checks against
@@ -1228,9 +1025,9 @@ const keys = data.lifecycle !== "active" ? "" : `<span class="tk-acts">${selecte
     const timed = workTimeline.hasDates ? workTimeline.hasDates(project, task) : Boolean(normalizeDateValue(task.due) || task.milestones.length || data.appointments.some(item => item.taskId === task.id)), time = timed ? workTimeline.strip ? workTimeline.strip(project, task) : workTimeline.render([project], project.id, task) : "";
     const missing = fixed ? [] : [!groups.some(group => group.kind === "subs") && ["do.addSub", "task.whySub", 'data-road="add" data-group="subs"'], !groups.some(group => group.kind === "list") && ["say.addList", "task.whyList", `data-delivery-action="list-new" data-work="${e(task.id)}"`], !groups.some(group => group.kind === "people") && ["say.addRequest", "task.whyAsk", `data-delivery-action="request" data-work="${e(task.id)}"`]].filter(Boolean);
     const strands = groups.length ? groups.map(group => strandGroup(project, data, task, group, off)).join("") + (missing.length ? `<div class="adds">${missing.map(([label, , attrs]) => addKey(t(label), attrs)).join("")}</div>` : "") : missing.map(([label, why, attrs]) => `<div class="ent"><button type="button" ${attrs}>${ic("plus")}<b>${t(label)}</b><small>${t(why)}</small></button></div>`).join("");
-    const hub = look(cancelled ? "cancelled" : s.changed && !frozenCase(data) ? "supply" : task.status === "done" ? "done" : mark?.kind || task.status), files = window.workspaceManager?.taskFiles(project, data, task, off) || "", records = roadRecords(project, data, task, s, off), every = groups.flatMap(group => group.items.flatMap(strandsIn)).length;
-    const adds = off ? "" : [!files && partMenu("docs", task.id, "", "", { look: "ad", text: ic("plus") + t("rec.addDoc") }), !records && partMenu("dates", task.id, "", "", { look: "ad", text: ic("plus") + t("task.addDates") })].filter(Boolean).join("");
-    return `<article class="project-surface d-work-detail v2 tk${cancelled ? " d-frozen is-cancelled" : ""}${off ? "" : " evidence-drop"}" data-record-target="${e(task.id)}"${off ? "" : ` data-evidence-kind="task" data-evidence-id="${e(task.id)}"`}>
+    const hub = look(cancelled ? "cancelled" : s.changed && !frozenCase(data) ? "supply" : task.status === "done" ? "done" : mark?.kind || task.status), files = window.workspaceManager?.taskFiles(project, data, task, frozen) || "", records = roadRecords(project, data, task, s, frozen), every = groups.flatMap(group => group.items.flatMap(strandsIn)).length;
+    const adds = frozen ? "" : [!files && partMenu("docs", task.id, "", "", { look: "ad", text: ic("plus") + t("rec.addDoc") }), !records && partMenu("dates", task.id, "", "", { look: "ad", text: ic("plus") + t("task.addDates") })].filter(Boolean).join("");
+    return `<article class="project-surface d-work-detail v2 tk${cancelled ? " d-frozen is-cancelled" : ""}${frozen ? "" : " evidence-drop"}" data-record-target="${e(task.id)}"${frozen ? "" : ` data-evidence-kind="task" data-evidence-id="${e(task.id)}"`}>
       <section class="road${every <= 6 ? " roomy short" : ""}${cancelled ? " is-off" : ""}" data-hub="${hub}" data-icon="${{ queue: "doing", cancel: "minus" }[hub] || hub}" data-whole="${off ? "x" : hub === "done" ? "d" : ""}" aria-labelledby="tk-title"><svg class="flow" aria-hidden="true"><g></g><g></g><g></g></svg>${roadSelf(project, data, task, mark, s, off, fixed)}<div class="gs">${strands}</div>${roadEnd(project, data, task, groups, s, off, fixed, timed)}</section>
       <div class="low">${time ? `<section class="tk-time" aria-label="${t("task.time")}">${time}</section>` : ""}${files || records ? `<div class="cols">${files}${records}</div>` : ""}${adds ? `<div class="adds">${adds}</div>` : ""}</div>
     </article>`;
@@ -1291,13 +1088,18 @@ const keys = data.lifecycle !== "active" ? "" : `<span class="tk-acts">${selecte
         !done && due && go(t("say.dueToEventTitle"), "deadline-to-appointment"), !done && go(t("task.setCondition"), "condition"), go(t("say.addList"), "list-new"), go(t("say.addRequest"), "request"),
         !done && (isRemovable(data, task) ? { label: t("task.removeThis"), hint: t("do.undoable"), last: true, attrs: `data-delivery-action="remove-step" data-work="${e(task.parentId)}" data-item="${e(task.id)}" ${project}` } : go(t("do.cancelWork"), "cancel-work", project, { last: true }))].filter(Boolean);
     }
-    if (part === "result") return [go(t("item.receiveAgain"), "list-output")];
+    if (part === "result") {
+      const asg = assignmentOf(task), back = `data-item="${e(asg?.id || "")}" data-round="${e(asg?.rounds.at(-1)?.id || "")}" data-result="revise"`;
+      return reviewable(asg) ? [go(t("do.checkIn"), "home-check", back.replace(/ data-result.*/, "")), go(t("task.sendBack"), "home-check", back)] : task.status === "review" ? [go(t("say.confirmDone"), "complete"), go(t("task.sendBack"), "return")] : [go(t("item.receiveAgain"), "list-output")];
+    }
     if (part === "dates") return [go(t("say.addMilestone"), "milestone"), go(t(normalizeDateValue(task.due) || workAppointment(data, task) ? "task.otherEvent" : "over.addEvent"), "appointment"), go(t("rec.addIssue"), "issue"), go(t("rec.addNote"), "note")];
     if (part === "docs") return [{ label: t("file.choose"), hint: t("task.dropToo"), attrs: `data-workspace-action="upload-task" data-work="${e(task.id)}" data-evidence-kind="task" data-evidence-id="${e(task.id)}"` }, { label: t("file.fromLibrary"), attrs: `data-doc-action="choose" data-work="${e(task.id)}"` }, { label: t("say.addLink"), attrs: `data-workspace-action="link-task" data-work="${e(task.id)}"` }];
     if (part === "file") { const file = data.files.find(entry => entry.id === item); return file ? [{ label: t("file.trail"), attrs: `data-doc-action="select" data-document="${e(file.documentId)}"` }, { label: t("file.update"), attrs: `data-workspace-action="file-version" data-file="${e(file.id)}"` }, { label: t("file.provide"), attrs: `data-doc-action="provide" data-document="${e(file.documentId)}"` }, go(t("say.takeOff"), "unlink", of, { last: true })] : []; }
     if (part === "request") {
       const request = task.requests.find(entry => entry.id === item), closed = closedRequest(request), rounds = request.rounds?.length;
-      return [closed && go(t(request.direction === "inbound" ? "do.asked" : "task.anotherRound"), "send", of), !closed && ["waiting", "revise"].includes(request.state) && go(t("do.moveFollow"), "home-follow", of), go(t("task.adjust"), "edit-request", of), rounds && { label: t("task.rounds", { n: rounds }), attrs: `data-road="rounds" data-strand-of="${e(request.id)}"` }, !closed && go(t("say.endGo"), "cancel-request", of, { last: true })].filter(Boolean);
+      // The one next step of an exchange is always here too: only a pressing one has it as a button on its row.
+      const inbound = request.direction === "inbound", replies = inbound ? request.state !== "preparing" : request.state === "waiting";
+      return [!closed && (replies ? go(t(!inbound ? "do.reply" : request.state === "revise" ? "task.receiveMore" : "do.receive"), "reply", of) : go(t(inbound ? "do.asked" : "do.sent"), "send", of)), closed && go(t(inbound ? "do.asked" : "task.anotherRound"), "send", of), !closed && ["waiting", "revise"].includes(request.state) && go(t("do.moveFollow"), "home-follow", of), go(t("task.adjust"), "edit-request", of), rounds && { label: t("task.rounds", { n: rounds }), attrs: `data-road="rounds" data-strand-of="${e(request.id)}"` }, !closed && go(t("say.endGo"), "cancel-request", of, { last: true })].filter(Boolean);
     }
     return lists.menu(part, data, task, item, row);
   }
@@ -1362,42 +1164,6 @@ const keys = data.lifecycle !== "active" ? "" : `<span class="tk-acts">${selecte
     rowMenuWatch.observe(workspace, { childList: true, subtree: true });
     host.querySelector('[role="menuitem"]').focus({ preventScroll: true });
   }
-  // ---- Phone: a tap on a map node opens this sheet first, so the map is not lost. Same sheet as 「⋯」; its second button turns it into that very menu.
-  const factRow = (name, value) => value ? `<div><dt>${name}</dt><dd>${e(value)}</dd></div>` : "";
-  function openMapSheet(trigger, projectId, task) {
-    const project = getProject(projectId), data = workspaceData[projectId];
-    if (!project || !data) return;
-    closeRowMenu(false);
-    const reader = mapStatusReader(), name = task ? task.title : data.goal.title || project.name;
-    let marks, facts, buttons;
-    if (task) {
-      const mark = mapNodeStatus(reader, project, task, true), due = normalizeDateValue(task.due), person = assignmentOf(task);
-      marks = mark.own.map(item => mapMark(item.tier, item.text)).join("") + (mark.below.length ? mapMark(mark.below[0].tier, "底下：" + mark.below.map(item => item.text).join(" · ")) : "");
-      facts = factRow("案件", project.name) + factRow("狀態", statusWord(task.status)) + factRow("期限", due ? getDueMeta(due, task.dueTime, task.status === "done").both : "未排定") +
-        factRow("負責人", person && person.state !== "cancelled" && person.person || "我") + factRow("聯絡窗口", task.owner);
-      buttons = `<button type="button" class="primary-action" data-delivery-action="open" data-project="${e(projectId)}" data-work="${e(task.id)}">開啟任務</button>` +
-        (rowActions(data, task).length ? `<button type="button" class="d-action" data-sheet-more aria-haspopup="menu">${moreIcon} 更多操作</button>` : "");
-    } else {
-      const mark = mapGoalStatus(reader, project), focused = uiState.focusProjectId === projectId;
-      marks = mark.text ? mapMark(mark.tier, mark.full) : "";
-      facts = (name === project.name ? "" : factRow("案件", project.name)) + factRow("狀態", getProjectSnapshot(project).state) + factRow("預計交付", getProjectSnapshot(project).deadline.both) + factRow("進度", progress(data).total ? progress(data).label : "");
-      buttons = `<button type="button" class="primary-action" data-open-project="${e(projectId)}">開啟案件</button><button type="button" class="d-action" ${focused ? 'data-action="clear-focus"' : `data-focus-project="${e(projectId)}"`}>${focused ? "顯示全部案件" : "只看這個案件"}</button>`;
-    }
-    rowMenu = { trigger, id: task?.id || "", parentId: task?.parentId, host: rowSheet, projectId };
-    rowPop.innerHTML = "";
-    rowSheet.innerHTML = `<header><h2 id="d-row-sheet-title" tabindex="-1">${e(name)}</h2><button type="button" data-row-close>關閉</button></header><div class="d-map-sheet">${marks ? `<div class="d-map-sheet-marks">${marks}</div>` : ""}<dl>${facts}</dl><div class="d-map-sheet-actions">${buttons}</div></div>`;
-    rowSheet.showModal();
-    rowMenuWatch.observe(workspace, { childList: true, subtree: true });
-    rowSheet.querySelector("h2").focus({ preventScroll: true });
-  }
-  // On the map itself, so a tap that was really a drag or a pinch has already been stopped by the canvas.
-  mapStage.addEventListener("click", event => {
-    const node = phoneLayout.matches && event.target.closest(".d-map-open, .d-map-goal [data-open-project]");
-    if (!node || !node.getClientRects().length) return; // only while the map is what is on the screen
-    event.stopPropagation();
-    const projectId = node.dataset.project || node.dataset.openProject;
-    openMapSheet(node, projectId, node.dataset.work ? workspaceData[projectId]?.tasks.find(task => task.id === node.dataset.work) : null);
-  });
   // Every list that opens beside something is this one element: ⋯, ＋, the workspace, and what a select offers. In a window (dialog) it is put into that window, above it.
   function openPop(html) {
     const dialog = rowMenu.trigger.closest("dialog");
@@ -1448,12 +1214,6 @@ const keys = data.lifecycle !== "active" ? "" : `<span class="tk-acts">${selecte
   for (const host of [rowPop, rowSheet]) {
     host.addEventListener("click", event => {
       if (event.target === rowSheet || event.target.closest("[data-row-close]")) return closeRowMenu();
-      if (rowMenu && event.target.closest("[data-sheet-more]")) {
-        const { projectId, id } = rowMenu, task = workspaceData[projectId].tasks.find(item => item.id === id);
-        rowSheet.querySelector(".d-map-sheet").outerHTML = rowMenuHTML(projectId, task, rowActions(workspaceData[projectId], task));
-        return rowSheet.querySelector('[role="menuitem"]').focus({ preventScroll: true });
-      }
-      if (event.target.closest(".d-map-sheet-actions button")) return closeRowMenu(false);
       if (!event.target.closest('[role="menuitem"]') || !rowMenu) return;
       const { id, parentId, menuKey } = rowMenu;
       closeRowMenu(); // first, so a form that opens now hands the focus back to 「⋯」
@@ -1657,6 +1417,18 @@ const keys = data.lifecycle !== "active" ? "" : `<span class="tk-acts">${selecte
       if (!moved) throw i18n.error("tl.sameDue");
       task.due = due; record(data, task, said("stored.dueMoved"), [moved.piece], allChanges(moved));
     });
+  }
+  // 調整預計回覆日 (時間軸): only the day the other side is to answer. `id`: a request, an assignment (then it is the day it is handed in), or a round sent out to be confirmed.
+  function replyDateForm(data, task, id) {
+    const request = task.requests.find(item => item.id === id), round = request ? null : task.reviewRounds.find(item => item.id === id), at = request || round; if (!at) return;
+    const inbound = request && (request.assignment || request.direction === "inbound"), before = (inbound ? request.due : at.expectedDate) || "";
+    form(t(inbound ? "tl.moveHandIn" : "tl.moveReply"), e([at.person, request?.title || task.title].filter(Boolean).join(" · ")), field(t(inbound ? "say.handIn" : "say.replyDay"), "expectedDate", before, "date", true), t("say.saveDate"), values => {
+      const day = requiredValue(values, "expectedDate", "tl.needDay"), undo = request && track(data, task, request), moved = dueChange(inbound ? "交件日" : "預計回覆日", dueText(before), dueText(day)); // i18n-data
+      if (!moved) throw i18n.error("tl.sameDay");
+      at.expectedDate = day; if (inbound) request.due = day; if (round && task.review) task.review.expectedDate = day;
+      record(data, task, said(inbound ? "stored.handInMoved" : "stored.replyMoved", { x: request?.title || task.title }), [at.person, moved.piece], { ...undo?.(), ...allChanges(moved) });
+    });
+    requireFormChange();
   }
   const requireFormChange = () => needsChange(dialog.querySelector("form"));
   // A value made only of invisible characters (zero-width spaces and the like) is empty; they are left alone inside real text (emoji joiners).
@@ -2088,7 +1860,8 @@ const keys = data.lifecycle !== "active" ? "" : `<span class="tk-acts">${selecte
           const tag = tagHTML(info.label, twice, Boolean(opts.waitsFor)), lineTag = Boolean(info.label.kind), step = route === "home-step" && !opts.names && (extra.match(/data-item="([^"]*)"/) || [])[1];
           // In front the mark of its state (for a plain sub-task the box that finishes it); after the name the state in words; a date that is no state begins the line below.
           const mark = step ? `<label class="d-home-mark pt ${stateLook(info.label.kind)}"><input type="checkbox" class="d-home-tick d-tree-check" data-delivery-check="${step}" data-work="${e(task.id)}" aria-label="${tx("row.finish", { name: title })}"></label>` : `<span class="d-home-mark pt ${stateLook(info.label.kind)}" aria-hidden="true">${ic(dotIcon(info.label.kind))}</span>`;
-          const text = `<span class="d-home-text">${mark}<span class="d-home-line"><strong>${e(title)}</strong>${lineTag ? tag : ""}</span><small title="${e([whole?.whom, whole ? whole.note : panelNote].filter(Boolean).join(" · "))}">${lineTag ? "" : tag + " "}${line ? waitingNoteHTML(line) : e(lineTag ? context : context.split(" · ").filter(part => part === project.name || !part.endsWith(label)).join(" · "))}</small></span>`, does = `${e(words)}${opts.names ? `<span class="d-home-cut">${e(opts.names)}</span>` : ""}`;
+          const dueFirst = part => Boolean(task.due) && part.includes(dayLabel(normalizeDateValue(task.due))); // the due date right after the case: what comes later is what gets cut
+          const text = `<span class="d-home-text">${mark}<span class="d-home-line"><strong>${e(title)}</strong>${lineTag ? tag : ""}</span><small title="${e([whole?.whom, whole ? whole.note : panelNote].filter(Boolean).join(" · "))}">${lineTag ? "" : tag + " "}${line ? waitingNoteHTML(line) : e([project.name, ...[detail, opts.lead].filter(Boolean).join(" · ").split(" · ").filter(part => part && (lineTag || !part.endsWith(label))).sort((a, b) => dueFirst(b) - dueFirst(a)), where(title)].filter(Boolean).join(" · "))}</small></span>`, does = `${e(words)}${opts.names ? `<span class="d-home-cut">${e(opts.names)}</span>` : ""}`;
           const followButton = opts.fold || (secondary ? `<button type="button" class="d-home-follow" data-delivery-action="home-follow" ${target}>${t(secondary)}</button>` : "");
           // What a row does (finish, check, receive, send, reply …) is only ever done by its own button; the rest of the row opens the task (PROJECT.md 首頁的列).
           const row = route !== "open"
@@ -2427,17 +2200,19 @@ const keys = data.lifecycle !== "active" ? "" : `<span class="tk-acts">${selecte
     }
     // Added up: each thing once, under its most important status; problems by their own number, so a case adds up to its 問題 N.
     // Asked only about what is below a task (its own row is right there, with its own state), the sub-tasks are counted one by one.
-    function total(project, tasks, looseIssues = 0) {
+    // `above`: that task has already said its own state; what is the same thing below it, in the same state, is not said again.
+    function total(project, tasks, looseIssues = 0, above = null) {
       const counts = new Map(), add = (kind, n) => n && counts.set(kind, (counts.get(kind) || 0) + n);
-      const ids = new Set(tasks.map(task => task.id)), order = mapKinds, things = new Map();
+      const ids = new Set(tasks.map(task => task.id)), order = mapKinds, things = new Map(), told = above && of(project, above).find(item => item.kind !== "issue")?.kind;
       for (const task of tasks) {
         const list = of(project, task);
         add("issue", list.find(item => item.kind === "issue")?.count);
-        let one = task.id; for (let next = saidBy.get(project.id + "/" + one); next && ids.has(next); next = saidBy.get(project.id + "/" + one)) one = next;
+        let one = task.id; for (let next = saidBy.get(project.id + "/" + one); next && (ids.has(next) || next === above?.id); next = saidBy.get(project.id + "/" + one)) one = next;
         const first = list.find(item => item.kind !== "issue" && (one === task.id || item.kind !== "waiting")), shared = oneThing.get(project.id + "/" + task.id);
         const key = shared && ids.has(shared.task) ? shared.key : one, known = things.get(key);
         if (first && (!known || order.indexOf(first.kind) < order.indexOf(known))) things.set(key, first.kind);
       }
+      if (told && things.get(above.id) === told) things.delete(above.id);
       for (const kind of things.values()) add(kind, 1);
       add("issue", looseIssues);
       return mapKinds.filter(kind => counts.has(kind)).map(kind => counted(kind, counts.get(kind)));
@@ -2450,12 +2225,11 @@ const keys = data.lifecycle !== "active" ? "" : `<span class="tk-acts">${selecte
     const rest = list.slice(2).reduce((sum, item) => sum + item.count, 0);
     return [...list.slice(0, 2).map(item => item.text), rest && t("state.other", { n: rest })].filter(Boolean).join(" · ");
   }
-  // What one node says. Folded, it speaks for what is below it as well; unfolded, only for itself.
+  // What one task says, on every page: first its own state, always; folded, what wants attention below it comes after that, counted. `worst` is the most urgent of all of it, for the order and for a red line.
   function mapNodeStatus(reader, project, task, folded) {
-    const data = workspaceData[project.id], own = reader.of(project, task);
-    const below = folded ? reader.total(project, liveBelow(data, task.id)) : [];
-    const list = below.length ? reader.total(project, [task, ...liveBelow(data, task.id)]) : own;
-    return { own, below, list, kind: list[0]?.kind || "", tier: list[0]?.tier || "normal", text: below.length ? mapSummary(list) : own[0]?.text || "", summed: below.length > 0 };
+    const data = workspaceData[project.id], own = reader.of(project, task), below = folded ? reader.total(project, liveBelow(data, task.id), 0, task) : [];
+    const worst = [...own, ...below].sort((a, b) => mapKinds.indexOf(a.kind) - mapKinds.indexOf(b.kind))[0];
+    return { own, below, kind: own[0]?.kind || "", tier: own[0]?.tier || "normal", worst: worst?.kind || "", text: [own[0]?.text, mapSummary(below)].filter(Boolean).join(" · "), summed: below.length > 0 };
   }
   function mapGoalStatus(reader, project) {
     const data = workspaceData[project.id], tasks = liveBelow(data, ""), ids = new Set(tasks.map(task => task.id));
@@ -2465,9 +2239,6 @@ const keys = data.lifecycle !== "active" ? "" : `<span class="tk-acts">${selecte
     return { tier: list[0]?.tier || "normal", text: mapSummary(list), full: list.map(item => item.text).join(" · "), deadline: deadline.state === "overdue" ? "urgent" : deadline.state === "today" ? "attention" : "normal" };
   }
   const liveBelow = (data, id) => liveKids(data, id).flatMap(task => [task, ...liveBelow(data, task.id)]);
-  // Text, colour and shape together: ▲ urgent, ● for me to handle, ○ waiting on someone, a small dot when all is well.
-  const mapMark = (tier, text) => `<span class="d-map-mark" data-tier="${tier}"><i class="map-glyph" aria-hidden="true"></i><span>${text.includes(" · ") ? text.split(" · ").map((part, index, parts) => `<span>${e(part)}${index < parts.length - 1 ? " ·" : ""}</span>`).join(" ") : e(text)}</span></span>`;
-
   // The case an extension came from: its id is stored, and the name shown is kept in step when that case is renamed.
   const originName = data => data.origin?.name || getProject(data.origin?.projectId)?.name || "";
   // The red line of 我的任務 goes from 逾期 to the late ones after the first (the first stands beside the word). It ends at the middle of each row; how high that is depends on
@@ -2966,6 +2737,11 @@ const keys = data.lifecycle !== "active" ? "" : `<span class="tk-acts">${selecte
       return confirmationForm(data, task, nextStatus === "done" ? "complete" : "review");
     }
     if (task.status === "review") { renderProjectRoom(); return confirmationForm(data, task, "return", nextStatus); }
+    // In someone else's hands and not begun: the same form as on the board, so whoever does it and by when is seen before it counts as under way.
+    if (task.status === "queue" && nextStatus === "doing" && assignmentOf(task) && !closedRequest(assignmentOf(task))) {
+      const plan = movePlan(data, task, nextStatus); renderProjectRoom();
+      return plan.open ? plan.open() : showToast(plan.why);
+    }
     begin();
     try { transition(data, task, nextStatus, "", false, { undo: {} }); const entry = data.activity[0]; if (commit()) showToast(t("say.movedTo", { x: statusWord(nextStatus) }), undoable(data, entry.id) ? { label: t("common.undo"), run: () => takeBack(projectOf(data), entry.id) } : null); }
     catch (error) { renderProjectRoom(); showToast(userMessage(error, { ...unchangedStatus(), what: t("say.cantMove", { x: statusWord(nextStatus) }) })); }
@@ -3166,17 +2942,6 @@ const keys = data.lifecycle !== "active" ? "" : `<span class="tk-acts">${selecte
     const item = data.tasks.find(work => work.id === start);
     return [...children(data, start).filter(child => child.required).map(child => child.id), ...(item?.conditions || []).map(condition => condition.workId)].some(id => hasPath(data, id, target, seen));
   }
-  function redrawMapAt(anchor) {
-    const before = anchor?.getBoundingClientRect();
-    renderTopology();
-    if (!before) return;
-    const sameNode = mapStage.querySelector(`[data-motion-key="${CSS.escape(anchor.dataset.motionKey)}"]`);
-    if (!sameNode) return;
-    const after = sameNode.getBoundingClientRect();
-    uiState.x += (before.left - after.left) / appLayoutScale();
-    uiState.y += (before.top - after.top) / appLayoutScale();
-    applyTransform();
-  }
   // A sub-task with everything it can have. The road adds a plain one by its name alone.
   function subForm(data, task) {
     return form(t("do.addSub"), tx("say.belongsTo", { name: task.title }),
@@ -3272,37 +3037,18 @@ const keys = data.lifecycle !== "active" ? "" : `<span class="tk-acts">${selecte
       heading?.scrollIntoView({block:"start",behavior:"instant"});
       return;
     }
-    if (name === "expand") {
-      const motion = window.interfaceMotion?.captureMap();
-      const treeSurface = uiState.surface === "project" ? projectRoomContent : mobileOverview;
-      const rows = window.interfaceMotion?.captureRows(treeSurface);
-      const anchor = button.closest(".d-map-node");
-      const rowToggle = button.dataset.tree === "row";
-      const cancelledRow = rowToggle && Object.values(workspaceData).some(item => item.tasks.some(work => work.id === id && isCancelled(work)));
-      const folded = rowToggle ? cancelledRow ? cancelledOpen : collapsedRows : expanded;
+    if (name === "expand") { // a row of a list; the map folds by itself (map.js)
+      const treeSurface = uiState.surface === "project" ? projectRoomContent : mobileOverview, rows = window.interfaceMotion?.captureRows(treeSurface);
+      const cancelledRow = Object.values(workspaceData).some(item => item.tasks.some(work => work.id === id && isCancelled(work))), folded = cancelledRow ? cancelledOpen : collapsedRows;
       folded.has(id) ? folded.delete(id) : folded.add(id);
-      redrawMapAt(anchor); renderMobileOverview();
+      renderMobileOverview();
       // The desktop case list draws the same rows in its own container: redraw it too, or the fold only shows up at the next save.
       const onCaseList = uiState.surface !== "project" && uiState.view === "cases";
       if (onCaseList) renderList();
       if (uiState.surface === "project") renderProjectRoom();
-      window.interfaceMotion?.settleMap(motion);
       window.interfaceMotion?.settleRows(treeSurface, rows);
-      const surface = uiState.surface === "project" ? projectRoomContent : onCaseList && listView.offsetParent ? listView : mapView.hidden ? mobileOverview : mapStage;
-      surface.querySelector(`[data-delivery-action="expand"]${rowToggle ? '[data-tree="row"]' : ":not([data-tree])"}[data-work="${CSS.escape(id)}"]`)?.focus({ preventScroll: true });
-      return;
-    }
-    if (name === "more") {
-      const motion = window.interfaceMotion?.captureMap();
-      const previousKeys = new Set([...mapStage.querySelectorAll('[data-motion-key]')].map(node => node.dataset.motionKey));
-      const key = (id === projectId ? "goal/" : "work/") + id;
-      const anchor = mapStage.querySelector(`[data-motion-key="${CSS.escape(key)}"]`);
-      visibleCounts.set(id, (visibleCounts.get(id) || 4) + 4);
-      redrawMapAt(anchor);
-      window.interfaceMotion?.settleMap(motion);
-      const nextControl = mapStage.querySelector(`[data-delivery-action="more"][data-work="${CSS.escape(id)}"]`)
-        || [...mapStage.querySelectorAll('[data-motion-key]')].find(node => !previousKeys.has(node.dataset.motionKey))?.querySelector('button');
-      nextControl?.focus({ preventScroll: true });
+      const surface = uiState.surface === "project" ? projectRoomContent : onCaseList && listView.offsetParent ? listView : mobileOverview;
+      surface.querySelector(`[data-delivery-action="expand"][data-work="${CSS.escape(id)}"]`)?.focus({ preventScroll: true });
       return;
     }
     if (name === "open") return openProjectRoom(projectId, "board", true, id, null, workTimeline.origin(button));
@@ -3315,7 +3061,10 @@ const keys = data.lifecycle !== "active" ? "" : `<span class="tk-acts">${selecte
         if (uiState.projectId !== projectId || uiState.focusRecordId !== id) return;
         if (road?.shut.delete(itemId)) renderProjectRoom(); // a list that was put together to a strand opens for what one came for
         if (button.dataset.row) return lists.focusRow(itemId, button.dataset.row);
-        const target = projectRoomContent.querySelector(selector);
+        // A key date with a day stands on the time line of the task: it opens there, with what can be done to it.
+        const line = projectRoomContent.querySelector("time-strip"), point = name === "open-milestone" && line?.points?.find(item => item.item === itemId);
+        if (point) { line.view.ev = point.key; line.draw(); }
+        const target = point ? line.querySelector(".ts-open li.on .tt") : projectRoomContent.querySelector(selector);
         target?.scrollIntoView({ block: "center", behavior: "instant" });
         const control = target?.matches("button") ? target : target?.querySelector(".nm") || target?.querySelector("button");
         control?.focus({ preventScroll: true });
@@ -3456,6 +3205,7 @@ const keys = data.lifecycle !== "active" ? "" : `<span class="tk-acts">${selecte
       milestoneForm(data, task, task.milestones.find(item => item.id === itemId));
       return;
     }
+    if (name === "reply-date") return replyDateForm(data, task, itemId);
     if (name === "remove-step") {
       const item = data.tasks.find(step => step.id === itemId && step.parentId === task.id);
       if (!item || !isRemovable(data, item)) return showToast(hasContentMessage());
@@ -3579,5 +3329,5 @@ const keys = data.lifecycle !== "active" ? "" : `<span class="tk-acts">${selecte
     const s = summary(data);
     return !s.incomplete.length && !s.changed;
   }
-  window.deliveryModel = { openMenu: openBarMenu, byline, holdAbove, taskOf, dueText, dueChange, takeBack, undoable, markUndone, recordUndo, needsProof, undoDone, place, titleOf, whenOf, recordFacts, addMenuItems, caseMarksHTML, caseState, requiredTag, deliveryOf, mapStatusReader, taskMark, isUrgentBranch, branchLine, trunkLine, caseMarks, homeRows: () => { const { mine } = todayRows(uiState.focusProjectId), parts = homeParts(mine); return { mine, later: parts.later.length, other: parts.other.length }; }, todayCount, beyondToday, openIssues, openIssueCount, deliveredIssues, subtaskHoldKey, heldProjects, mergeHeldProject, progress, deriveStatus, dueInfo, isCancelled, isRemovable, cancelImpact, cancelWork, restoreWork, removeLightStep, readyToDeliver, normalize, migrateChecklists, isLight, lightChildren, openLight, toggleLight, backupBeforeSubtaskMigration, beforeSubtaskMigration, restoreBeforeSubtaskMigration, subtaskBackupKey, children, descendants, summary, blockers, transition, hasPath, record };
+  window.deliveryModel = { casesInOrder, canDo: (data, task) => rowActions(data, task).length > 0, openMenu: openBarMenu, byline, holdAbove, taskOf, dueText, dueChange, takeBack, undoable, markUndone, recordUndo, needsProof, undoDone, place, titleOf, whenOf, recordFacts, addMenuItems, caseMarksHTML, caseState, requiredTag, deliveryOf, mapStatusReader, taskMark, caseMarks, homeRows: () => { const { mine } = todayRows(uiState.focusProjectId), parts = homeParts(mine); return { mine, later: parts.later.length, other: parts.other.length }; }, todayCount, beyondToday, openIssues, openIssueCount, deliveredIssues, subtaskHoldKey, heldProjects, mergeHeldProject, progress, deriveStatus, dueInfo, isCancelled, isRemovable, cancelImpact, cancelWork, restoreWork, removeLightStep, readyToDeliver, normalize, migrateChecklists, isLight, lightChildren, openLight, toggleLight, backupBeforeSubtaskMigration, beforeSubtaskMigration, restoreBeforeSubtaskMigration, subtaskBackupKey, children, descendants, summary, blockers, transition, hasPath, record };
 })();
