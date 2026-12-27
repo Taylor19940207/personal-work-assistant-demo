@@ -1968,7 +1968,7 @@ const keys = data.lifecycle !== "active" ? "" : `<span class="tk-acts">${selecte
   // 勾完的那一列剛好那麼高，名稱、說明欄、復原在裡面排；別的列與頁首只是不會變矮。視窗寬度一變就不再照舊高度。
   let held = null;
   // 在這些列上面、會因為少一項而變矮的：頁首、任務摘要，手機上還有「要處理與跟進」。
-  const aboveRows = () => uiState.surface !== "project" ? [] : [["head", projectRoomHeader.querySelector(".project-heading-status")], ...[".d-attention"].map(name => [name, projectRoomContent.querySelector(name)])].filter(([, el]) => el);
+  const aboveRows = () => uiState.surface !== "project" ? [] : [["head", projectRoomHeader.querySelector(".project-heading-status")], ...[".d-attention", ".road .sf"].map(name => [name, projectRoomContent.querySelector(name)])].filter(([, el]) => el);
   function holdHeights() {
     const rows = new Map(); let first = Infinity;
     for (const row of document.querySelectorAll(".d-tree-row[data-work-row]")) {

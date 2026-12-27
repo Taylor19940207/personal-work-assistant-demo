@@ -64,6 +64,7 @@
 
 /* 中間那一欄窄的時候（側欄展開的 1280），剛完成的說明欄讓一點，不頂出列；主要按鈕移到名稱下面 */
 @container task (max-width: 1200px) { .gs .tr.has-tools > .d-done.is-open { flex: 0 1 236px; min-width: 0; } .gs .tr.has-tools > .nm.nm { flex: 1 1 0; min-width: 3.4em; }
+  /* 寫說明的時候那一欄要夠寬：復原先讓開，收起說明就回來（側欄的訊息裡也有復原） */ .gs .tr.has-tools > .d-done.is-open > [data-delivery-action="undo-done"] { display: none; }
   /* 最要緊的那一股：按鈕移到說明下面，名稱與期限才寫得完 */
   .lead0 { grid-template: "m a" 40px "m n" auto "m b" auto / 38px minmax(0, 1fr); } .lead0 > .b { flex-wrap: wrap; height: auto; margin: 8px 0 0 10px; } .lead0 > .n { padding-right: 0; } .lead0 > .b > .d-done, .lead0 > .b > .d-done.is-open { position: static; flex: 1 1 0; width: auto; max-width: none; justify-content: flex-start; } .lead0 > .a > .st { display: none; }
 }
@@ -78,7 +79,7 @@
 }
 /* 一欄：同一張圖直著走。左幹線帶進來，右幹線帶到完成與交付。手機，和側欄展開時很窄的視窗 */
 @container task (max-width: 760px) {
-  .road { display: block; min-height: 0; padding: 16px 16px 8px; } .stick { position: static; } .tk .self h1 { max-width: none; font-size: 24px; } .sf { display: flex; flex-wrap: wrap; gap: 0 8px; margin-top: 6px; } .wd0 { grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 0 8px; margin-top: 0; } .wd0 > button { justify-self: stretch; margin: 0; } .wd0 p { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .ups { margin-bottom: 14px; } 
+  .road { display: block; min-height: 0; padding: 16px 16px 8px; } .stick { position: static; } .tk .self h1 { max-width: none; font-size: 24px; } .sf { display: flex; flex-wrap: wrap; align-content: flex-start; gap: 0 8px; margin-top: 6px; } .wd0 { grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 0 8px; margin-top: 0; } .wd0 > button { justify-self: stretch; margin: 0; } .wd0 p { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .ups { margin-bottom: 14px; } 
   .gs { display: block; margin-top: 10px; padding: 0 22px; } .g { margin-bottom: 10px; } .g > header { height: 44px; } .g > header > h2 { flex-shrink: 1; font-size: 14px; } .g > header > small { display: none; }
   .gs .tr, .roomy .tr { align-content: start; min-height: 46px; margin-left: calc(var(--lv, 0) * 20px); padding: 11px 40px 9px 38px; } .gs .tr > .fd.fd { left: -12px; top: 0; width: 24px; min-width: 24px; bottom: auto; margin: 0; } .gs .tr > .pt { left: 8px; top: 3px; width: 24px; min-width: 0; bottom: auto; margin: 0; } .gs .tr > .nm.nm { padding: 0; line-height: 22px; } .gs .tr > .fx { display: block; flex: 0 1 auto; margin: 0; } .gs .tr > .fx:empty { display: none; } /* 有按鈕的列：次要字先讓，按鈕固定跟在狀況後面同一行 */ .gs .tr:has(> .act) > .fx { flex: 1 1 0; } .gs .tr:has(> .act) > .fx:empty { display: block; } .gs .tr > .ib.ib { right: -4px; top: 0; bottom: auto; margin: 0; background: linear-gradient(var(--page, var(--f-page)), var(--page, var(--f-page))) center / 26px 20px no-repeat; } .gs .tr > .v-btn.v-btn { order: 9; margin: 2px 0 4px; }
   .g.shut > header { height: 48px; padding-left: 74px; } .g.shut > header > .fd.fd { left: -4px; height: 44px; } .g.shut .sts .st > span { font-size: inherit; }

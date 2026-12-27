@@ -1965,7 +1965,7 @@ i18n.add("en", {
   "tl.belongs": "Belongs to", // 待校對
   "tl.sameDue": "The due date is the same. Pick another day.", // 待校對
   "tl.days": "Dates", // 待校對
-  "tl.kidsLeft": "{n} {n|sub-task is|sub-tasks are} still open. Finish them all first.", // 待校對
+  "tl.kidsLeft": "{n} {n|subtask is|subtasks are} still open. Finish them all first.", // 待校對
   "tl.gap": "Due to delivery", // 待校對
   "tl.nDays": "{n} {n|day|days}", // 待校對
   "tl.onlyCase": "Only this case", // 待校對
@@ -1983,9 +1983,9 @@ i18n.add("en", {
   "map.larger": "Zoom in", // 待校對
   "map.legend": "Legend", // 待校對
   "map.noTasks": "No tasks yet", // 待校對
-  "map.below": "Sub-tasks: {what}", // 待校對
+  "map.below": "Subtasks: {what}", // 待校對
   "map.leftOpen": "{n} open {n|issue|issues}", // 待校對
-  "map.helpCases": "Tap the name of a case or task to see its details below. Finish it, open it or add a sub-task there.", // 待校對
+  "map.helpCases": "Tap the name of a case or task to see its details below. Finish it, open it or add a subtask there.", // 待校對
   "map.helpMap": "The lines run from the case on the left, through each task, to the delivery on the right. Tap a number to unfold or fold. A red line stops at the task that is overdue; a dashed line is waiting on someone else.", // 待校對
   "map.helpList": "The timeline shows each case by date." // 待校對
 });
