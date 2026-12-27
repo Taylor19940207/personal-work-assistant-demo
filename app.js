@@ -2079,7 +2079,9 @@ function put(piece, own) { // own: in Chinese, for the record; else on the scree
   if (typeof piece !== "object") return piece;
   if (piece.day) return own ? piece.day : i18n.stored(piece.day);
   if (piece.change) return own ? changeText(piece.change) : changeSaid(piece.change);
-  if (Array.isArray(piece.list)) return piece.list.map(item => put(item, own)).filter(item => item !== "").join(between(piece.by));
+  if (Array.isArray(piece.list)) { // what is said beside, in brackets, follows without a dot
+    return piece.list.map(item => [put(item, own), !own && item?.key === "log.aside"]).filter(([words]) => words !== "").reduce((all, [words, aside], i) => all + (!i ? "" : aside ? t("list.beforeAside") : between(piece.by)) + words, "");
+  }
   if (typeof piece.key !== "string" || !i18n.has(piece.key)) throw new Error("Not a sentence of ours: " + piece.key);
   return t(piece.key, Object.fromEntries(Object.entries(piece.params || {}).map(([name, value]) => [name, put(value, own)])));
 }
@@ -2123,7 +2125,7 @@ function recordWords(item, field) {
       const start = found.index + found[1].length; parts.splice(i, 1, parts[i].slice(0, start), changeSaid(change), parts[i].slice(found.index + found[0].length)); break;
     }
   }
-  return parts.map((part, index) => index % 2 ? part : i18n.stored(part)).join("");
+  return parts.map((part, index) => index % 2 ? part : i18n.stored(part).replace(/ · ([（(])$/, (all, open) => index < parts.length - 1 ? t("list.beforeAside") + open : all)).join("");
 }
 function escapeHTML(value = "") {
   return String(value).replace(/[&<>'"]/g, character => ({
@@ -2388,8 +2390,9 @@ function renderRecordRow(item, { source = "activity", deletable = false, nested 
   const resolution = item.resolution ? `<div class="record-resolution"><span>${t("rec.result")}</span><p>${escapeHTML(item.resolution)}</p></div>` : "";
   const context = item.context ? `<span class="record-context">${escapeHTML(item.context)}</span>${item.taskId ? act(t("rec.openTask"), `data-open-project-tab="board" data-project-id="${escapeHTML(uiState.projectId)}" data-record-id="${escapeHTML(item.taskId)}"`) : ""}` : "";
   const nextTask = item.nextTaskTitle ? `<div class="record-next-task"><span>${t("rec.nextMade")}</span><p>${escapeHTML(item.nextTaskTitle)}</p></div>` : "";
+  const of = source === "activity" ? deliveryModel.taskOf(item) : null;
   const recordId = source === "record" ? ` id="record-${escapeHTML(item.id)}" data-record-target="${escapeHTML(item.id)}"` : "";
-  return `<article class="record-row ${nested ? "is-nested" : ""}" data-kind="${escapeHTML(item.kind)}"${recordId}><time datetime="${escapeHTML(normalizeDateValue(item.date, seedYear))}">${escapeHTML(source === "activity" && item.at ? deliveryModel.whenOf(item) : displayDateValue(item.date))}</time><span class="record-kind">${kindLabel(item.kind)}</span><div class="record-copy"><strong>${escapeHTML(source === "record" ? item.title : deliveryModel.titleOf(item))}</strong>${context}<p>${escapeHTML(source === "record" ? i18n.constant(item.detail) : recordWords(item, "detail"))}${item.next ? " " + tx("rec.next", { what: i18n.constant(item.next) }) : ""}</p>${source === "activity" ? deliveryModel.recordFacts(item) : ""}${nextTask}${resolution}${actions}</div></article>`;
+  return `<article class="record-row ${nested ? "is-nested" : ""}" data-kind="${escapeHTML(item.kind)}"${of ? ` data-task="${escapeHTML(of.id)}"` : ""}${recordId}><time datetime="${escapeHTML(normalizeDateValue(item.date, seedYear))}">${escapeHTML(source === "activity" && item.at ? deliveryModel.whenOf(item) : displayDateValue(item.date))}</time><span class="record-kind">${kindLabel(item.kind)}</span><div class="record-copy"><strong>${escapeHTML(source === "record" ? item.title : deliveryModel.titleOf(item))}</strong>${of && !of.told ? `<span class="record-task">${escapeHTML(of.title)}</span>` : ""}${context}<p>${escapeHTML(source === "record" ? i18n.constant(item.detail) : recordWords(item, "detail"))}${item.next ? " " + tx("rec.next", { what: i18n.constant(item.next) }) : ""}</p>${source === "activity" ? deliveryModel.recordFacts(item) : ""}${nextTask}${resolution}${actions}</div></article>`;
 }
 // i18n:end
 
@@ -2421,6 +2424,7 @@ function refreshProjectDataSurface() {
   renderList();
   renderMobileOverview();
   if (uiState.surface === "project") renderProjectRoom();
+  deliveryModel.holdAbove();
   window.settingsWindow?.render();
 }
 

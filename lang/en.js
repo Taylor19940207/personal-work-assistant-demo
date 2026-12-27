@@ -1625,6 +1625,7 @@ i18n.add("en", {
   "stored.hitsCase": "Affects the whole case",
   "stored.hitsTask": "Affects this task only",
   "log.colon": "{a}: {b}",
+  "list.beforeAside": " ",
   "log.aside": "({x})",
   "say.added": "Added: {x}",
   "say.caseDueSaved": "Case date updated",

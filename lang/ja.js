@@ -1625,6 +1625,7 @@ i18n.add("ja", {
   "stored.hitsCase": "案件全体に影響",
   "stored.hitsTask": "一部に影響",
   "log.colon": "{a}：{b}",
+  "list.beforeAside": "",
   "log.aside": "（{x}）",
   "say.added": "{x}を追加しました",
   "say.caseDueSaved": "案件の期限を更新しました",

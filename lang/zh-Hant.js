@@ -1633,6 +1633,7 @@ i18n.add("zh-Hant", {
   "stored.hitsCase": "影響整體案件",
   "stored.hitsTask": "局部影響",
   "log.colon": "{a}：{b}",
+  "list.beforeAside": "",
   "log.aside": "（{x}）",
   "say.added": "已新增{x}",
   "say.caseDueSaved": "案件期限已更新",

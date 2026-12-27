@@ -368,15 +368,21 @@
     if (!below.length && !own.length) return task.history;
     return [...task.history, ...own, ...below].sort((a, b) => String(b.at || b.date).localeCompare(String(a.at || a.date)));
   }
+  // Which task an entry is about, and whether its own words already say so (`told`).
+  function taskOf(item, data = workspaceData[uiState.projectId]) {
+    const task = item.taskId && data?.tasks.find(work => work.id === item.taskId); if (!task) return null;
+    const names = []; const walk = piece => { if (typeof piece === "string") names.push(piece); else if (piece && typeof piece === "object") Object.values(piece).forEach(walk); };
+    if (item.said) walk(item.said); else names.push(...[item.title, ...String(item.detail || "").split(" · ")].flatMap(text => [text, String(text).split("：").slice(1).join("：")]));
+    return { id: task.id, title: task.title, told: names.includes(task.title) };
+  }
   // How a log line reads in lists: its title, plus the sub-task / short note it is about when the title alone could be any of several.
   function activityLabel(data, item) {
     const note = recordWords(item, "detail").replace(/\s+/g, " ").trim();
-    const task = item.taskId && data.tasks.find(work => work.id === item.taskId);
-    const named = (text) => text && (item.title.includes(text) || note.includes(text));
+    const task = taskOf(item, data);
     // A long note is left out whole rather than cut mid-sentence; the full text is in 完整紀錄.
     const parts = [titleOf(item)];
     if (note && note.length <= 28 && !item.title.includes(note)) parts.push(note);
-    const tail = task && !named(task.title) ? t("rec.ofTask", { name: task.title }) : "";
+    const tail = task && !task.told ? t("rec.ofTask", { name: task.title }) : "";
     return parts.join(" · ") + tail;
   }
   function record(data, task, title, detail = "", more = {}) {
@@ -548,7 +554,7 @@
     // Everything else that can be done to the row sits behind one 「⋯」; no 「⋯」 when there is nothing to do (read-only case, a task under a cancelled one).
     const more = rowActions(data, task).length ? action(moreIcon, "row-menu", task.id, `data-project="${e(project.id)}" aria-label="${tx("row.more", { name: task.title })}" title="${t("row.moreTip")}" aria-haspopup="menu" aria-expanded="false"`).replace('class="d-action"', 'class="d-action d-row-more"') : "";
     return `<div class="d-tree-item" style="--depth:${Math.min(depth, 8)}">
-      <div class="d-tree-row${light ? " is-light" : ""}${cancelled ? " is-cancelled" : ""}" data-work-row="${e(task.id)}">${lead}
+      <div class="d-tree-row${light ? " is-light" : ""}${cancelled ? " is-cancelled" : ""}${heldRow(task.id)[0]}" data-work-row="${e(task.id)}"${heldRow(task.id)[1]}>${lead}
         <button class="d-work-link" type="button" data-delivery-action="open" data-project="${e(project.id)}" data-work="${e(task.id)}"><strong>${e(task.title)}</strong> <small title="${e(facts)}">${status && facts !== status ? `<span class="d-less">${e(status)} · </span>${e(facts.slice(status.length + 3))}` : e(facts)}</small></button>
         ${tag}${doneTools(project.id, task)}
         ${more}
@@ -2010,8 +2016,36 @@
     if (page === donePage) return;
     donePage = page;
     for (const [id, state] of justDone) { clearTimeout(state.timer); saveNote(id); } // half a sentence is not lost by going back
-    justDone.clear(); homeKept.clear();
+    justDone.clear(); homeKept.clear(); letGo();
   }
+  // 勾完一項，頁面上沒有一列移動：勾之前量下每一列（和它們上面的頁首、任務摘要）多高，離開這一頁之前照那個高度畫。
+  // 勾完的那一列剛好那麼高，名稱、說明欄、復原在裡面排；別的列與頁首只是不會變矮。視窗寬度一變就不再照舊高度。
+  let held = null;
+  // 在這些列上面、會因為少一項而變矮的：頁首、任務摘要，手機上還有「要處理與跟進」。
+  const aboveRows = () => uiState.surface !== "project" ? [] : [["head", projectRoomHeader.querySelector(".project-heading-status")], ...[".d-brief", ".d-attention"].map(name => [name, projectRoomContent.querySelector(name)])].filter(([, el]) => el);
+  function holdHeights() {
+    const rows = new Map(); let first = Infinity;
+    for (const row of document.querySelectorAll(".d-tree-row[data-work-row]")) {
+      const { height, top } = row.getBoundingClientRect(); if (!height) continue;
+      first = Math.min(first, top);
+      rows.set(row.dataset.workRow, { height, facts: phoneLayout.matches ? Math.max(1, Math.round(row.querySelector(".d-work-link small").getBoundingClientRect().height / (parseFloat(getComputedStyle(row.querySelector(".d-work-link small")).fontSize) * 1.4))) : 9, lines: Math.max(1, Math.floor((height - (phoneLayout.matches ? 9 : 13)) / parseFloat(getComputedStyle(row.querySelector(".d-work-link strong")).lineHeight))) });
+    }
+    const home = new Map(homeRows().map(([id, el]) => [id, el.getBoundingClientRect().height]));
+    held = { width: innerWidth, rows, home, above: new Map(aboveRows().map(([name, el]) => [name, el.getBoundingClientRect()]).filter(([, box]) => box.bottom <= first + 1).map(([name, box]) => [name, box.height])) };
+  }
+  const homeRows = () => { const seen = new Set(); return [...document.querySelectorAll(".d-home-stop .d-home-row[data-work]:not(.d-home-sub)")].filter(el => el.checkVisibility() && !seen.has(el.dataset.work) && seen.add(el.dataset.work)).map(el => [el.dataset.work, el]); };
+  function holdAbove() {
+    if (!held) return;
+    for (const [id, el] of homeRows()) if (held.home.has(id)) el.style.minHeight = held.home.get(id) + "px";
+    for (const [name, el] of aboveRows()) if (held.above.has(name)) { el.style.minHeight = held.above.get(name) + "px"; if (name === "head" && !phoneLayout.matches) el.style.height = el.style.minHeight; } // a new mark takes a second line: there is room for it in the padding
+  }
+  function letGo() {
+    if (!held) return;
+    held = null; for (const [, el] of [...aboveRows(), ...homeRows()]) el.style.minHeight = el.style.height = "";
+    document.querySelectorAll(".d-tree-row.is-held").forEach(row => { row.classList.remove("is-held"); row.removeAttribute("style"); });
+  }
+  const heldRow = id => { const row = held?.rows.get(id); return row ? [" is-held", ` style="--held:${row.height}px;--lines:${row.lines};--facts:${row.facts};--fewer:${Math.max(1, row.lines - 1)}"`] : ["", ""]; };
+  window.addEventListener("resize", () => { if (held && held.width !== innerWidth) letGo(); });
   const isFresh = step => step.status === "done" && justDone.has(step.id);
   const freshTasks = () => new Map([...justDone.values()].map(state => [state.parentId, state.projectId]));
   // The plain sub-tasks of a task by date, one without a date held to its task's; the same order before and after ticking.
@@ -2105,9 +2139,12 @@
     for (const [id, state] of justDone) { clearTimeout(state.timer); if (id !== step.id) state.open = false; }
     if (done) justDone.set(step.id, { projectId, parentId: step.parentId, entryId: entry.id, base: entry.detail, note: "", draft: "", files: 0, open: true }); else justDone.delete(step.id);
     if (spot) homeKept.set(spot.taskId, spot);
+    holdHeights();
     if (!commit()) { if (kept) justDone.set(step.id, kept); else justDone.delete(step.id); if (spot) homeKept.delete(spot.taskId); return false; }
     if (done) restNote(step.id);
-    if (focused) (uiState.surface === "project" ? projectRoomContent : listView.hidden ? mobileOverview : listView).querySelector(`input[data-delivery-check="${CSS.escape(step.id)}"]`)?.focus({ preventScroll: true });
+    // The button that names the next thing keeps the focus, as it keeps its place under the pointer; a box keeps its own.
+    const check = `input[data-delivery-check="${CSS.escape(step.id)}"]`, named = control.dataset.deliveryAction;
+    if (focused) { const at = uiState.surface === "project" ? projectRoomContent : listView.hidden ? mobileOverview : listView; (named && at.querySelector(`button[data-delivery-action="${named}"][data-work="${CSS.escape(step.parentId)}"]`) || at.querySelector(check))?.focus({ preventScroll: true }); }
     showToast(t(done ? "done.said" : "done.reopened", { name: step.title }), { label: t("common.undo"), run: () => takeBack(projectId, entry.id) });
     return true;
   }
@@ -3092,8 +3129,6 @@
     if (name === "home-step" && task) {
       const step = data.tasks.find(item => item.id === itemId && item.parentId === task.id);
       if (!step || step.status === "done") return;
-      // Pressed twice, the second press lands on the button of the next sub-task: it is not meant for that one.
-      if (event.detail > 1) return;
       if (!isLight(data, step)) return confirmationForm(data, step, "complete"); // it has got a standard, an assignment … since the page was drawn
       tick(projectId, step, true, button);
       return;
@@ -3305,12 +3340,6 @@
     if (done && !isLight(data, step)) { input.checked = false; return confirmationForm(data, step, "complete"); }
     if (!tick(projectOf(data), step, done, input)) document.querySelectorAll(`input[data-delivery-check="${CSS.escape(step.id)}"]`).forEach(box => { box.checked = step.status === "done"; });
   });
-  // A double press on a box would tick it and untick it again: the second one is dropped.
-  document.addEventListener("click", event => {
-    const label = event.target.closest?.("label"), box = event.target.matches?.("[data-delivery-check]") ? event.target : label?.control;
-    if (event.detail > 1 && box?.matches("[data-delivery-check]")) event.preventDefault();
-  }, true);
-
   // Re-normalize imports and old capture actions before projecting their data.
   const oldRefresh = refreshProjectDataSurface;
   refreshProjectDataSurface = function(...args) { Object.values(workspaceData).forEach(normalize); return oldRefresh(...args); };
@@ -3354,5 +3383,5 @@
     const s = summary(data);
     return !s.incomplete.length && !s.changed;
   }
-  window.deliveryModel = { dueText, dueChange, takeBack, undoable, markUndone, recordUndo, needsProof, undoDone, place, titleOf, whenOf, recordFacts, addMenuItems, caseMarksHTML, caseState, requiredTag, deliveryOf, mapStatusReader, taskMark, isUrgentBranch, branchLine, trunkLine, caseMarks, homeRows: () => { const { mine } = todayRows(uiState.focusProjectId), parts = homeParts(mine); return { mine, later: parts.later.length, other: parts.other.length }; }, todayCount, beyondToday, openIssues, openIssueCount, deliveredIssues, subtaskHoldKey, heldProjects, mergeHeldProject, progress, deriveStatus, dueInfo, isCancelled, isRemovable, cancelImpact, cancelWork, restoreWork, removeLightStep, readyToDeliver, normalize, migrateChecklists, isLight, lightChildren, openLight, toggleLight, backupBeforeSubtaskMigration, beforeSubtaskMigration, restoreBeforeSubtaskMigration, subtaskBackupKey, children, descendants, summary, blockers, transition, hasPath, record };
+  window.deliveryModel = { holdAbove, taskOf, dueText, dueChange, takeBack, undoable, markUndone, recordUndo, needsProof, undoDone, place, titleOf, whenOf, recordFacts, addMenuItems, caseMarksHTML, caseState, requiredTag, deliveryOf, mapStatusReader, taskMark, isUrgentBranch, branchLine, trunkLine, caseMarks, homeRows: () => { const { mine } = todayRows(uiState.focusProjectId), parts = homeParts(mine); return { mine, later: parts.later.length, other: parts.other.length }; }, todayCount, beyondToday, openIssues, openIssueCount, deliveredIssues, subtaskHoldKey, heldProjects, mergeHeldProject, progress, deriveStatus, dueInfo, isCancelled, isRemovable, cancelImpact, cancelWork, restoreWork, removeLightStep, readyToDeliver, normalize, migrateChecklists, isLight, lightChildren, openLight, toggleLight, backupBeforeSubtaskMigration, beforeSubtaskMigration, restoreBeforeSubtaskMigration, subtaskBackupKey, children, descendants, summary, blockers, transition, hasPath, record };
 })();
