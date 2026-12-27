@@ -1,0 +1,257 @@
+/* 個人工作助手 設計 token（方向 A「指揮中心」）。唯一可以寫死顏色、字級、間距的檔案；其他 CSS 只引用。
+   載入順序：最先。顏色以 "R G B" 三元組為準，淡色一律 rgb(var(--x-rgb) / a)，換主題只改三元組。
+   主題：<html data-theme="dark|light">；「跟隨系統」由 JS 換算後寫入同一個屬性。沒有屬性時是深色。
+   文字大小：<html data-text="large">；標準不寫屬性。
+   主題也可以只套在一小塊上（設定裡的預覽）：在那個元素寫 data-theme。
+   線與框的規則、每一級字的用途見 DESIGN-SYSTEM.md；第二版（檔尾）見 design/v2/DESIGN-SYSTEM-v2.md。 */
+
+/* ---------- 字體：Barlow（SIL OFL 1.1，授權檔 fonts/Barlow-OFL.txt 必須一起發布）。只含拉丁與數字，中文走系統字。 */
+@font-face { font-family: "Barlow"; font-style: normal; font-weight: 200; font-display: swap; src: url("./fonts/barlow-200.woff2") format("woff2"); }
+@font-face { font-family: "Barlow"; font-style: normal; font-weight: 300; font-display: swap; src: url("./fonts/barlow-300.woff2") format("woff2"); }
+@font-face { font-family: "Barlow"; font-style: normal; font-weight: 400; font-display: swap; src: url("./fonts/barlow-400.woff2") format("woff2"); }
+@font-face { font-family: "Barlow"; font-style: normal; font-weight: 500; font-display: swap; src: url("./fonts/barlow-500.woff2") format("woff2"); }
+/* 載入前（或載不到時）的替身：系統的 Arial 類字縮到和 Barlow 同寬同高，字型換上時不會多折一行、不會跳動。數值是量出來的平均。 */
+@font-face { font-family: "Barlow Fallback"; src: local("Arial"), local("Roboto"), local("Helvetica"), local("Liberation Sans"); size-adjust: 93%; ascent-override: 107.5%; descent-override: 21.5%; line-gap-override: 0%; }
+
+:root, [data-theme="dark"] {
+  color-scheme: dark;
+
+  /* ---------- 顏色：深色 */
+  /* 面。三階明度：頁面、案件標題帶、浮層與可以拿起來的卡 */
+  --bg-rgb: 7 9 13;            /* #07090D */
+  --object-rgb: 17 22 30;      /* #11161E */
+  --float-rgb: 25 32 43;       /* #19202B */
+  /* 字三階。text-3 只給說明與已退後的東西，不給要讀完才能動作的字 */
+  --text-1-rgb: 238 242 247;   /* #EEF2F7 */
+  --text-2-rgb: 169 180 194;   /* #A9B4C2 */
+  --text-3-rgb: 133 147 163;   /* #8593A3 */
+  /* 強調：只給「可以按的字」、主要按鈕、焦點、目前所在的分頁點 */
+  --accent-rgb: 156 196 255;   /* #9CC4FF */
+  --on-accent-rgb: 7 9 13;
+  /* 狀況。永遠和形狀、文字一起出現 */
+  --urgent-rgb: 255 107 92;    /* #FF6B5C ▲ 逾期、問題 */
+  --on-urgent-rgb: 7 9 13;
+  --attention-rgb: 242 185 92; /* #F2B95C ● 今天、核對、確認完成、補件 */
+  --attention-tint-rgb: 242 185 92; --attention-tint-a: .12;
+  --waiting-rgb: 143 166 192;  /* #8FA6C0 ○ 等對方、跟進 */
+  --done-rgb: 111 203 154;     /* #6FCB9A 已完成、已儲存 */
+  /* 線、暗幕的底色 */
+  --line-rgb: 176 198 226;
+  --scrim-rgb: 3 5 7;
+  --object-edge: transparent;           /* 案件那一塊的邊：深色靠明度，淺色白底近白要一條線 */
+  --button: rgb(var(--line-rgb) / .06); /* 次要按鈕的底：深色略亮，淺色是白 */
+  --control-line-a: .5;        /* 欄位、勾選框的邊框：對頁面與浮層都 ≥3:1 */
+  --scrim-a: .72;
+
+  /* ---------- 字 */
+  --font: "Barlow", "Barlow Fallback", "Noto Sans TC", "Noto Sans CJK TC", "PingFang TC", "Microsoft JhengHei", sans-serif;
+  --fs-hero: 5rem;             /* 80 主數字：首頁的「今日 N」，每頁最多一個。張力靠線，不靠再放大 */
+  --fs-figure: 3.5rem;         /* 56 一頁裡最急的那個數字：案件頁首的逾期、案件列表的倒數、首頁最近一件交付 */
+  --fs-number: 2.75rem;        /* 44 次要數字：逾期頭條的天數、案件頁首的倒數 */
+  --fs-page: 2.375rem;         /* 38 頁面標題 */
+  --fs-title: 1.75rem;         /* 28 案件標題、對話框標題 */
+  --fs-lead: 1.5rem;           /* 24 最近一件交付的案名 */
+  --fs-section: 1.25rem;       /* 20 區塊標題、頭條的天數、清單裡的數字 */
+  --fs-row: 1rem;              /* 16 列標題、內文、欄位 */
+  --fs-label: .875rem;         /* 14 狀況、動作、分頁、欄位名稱 */
+  --fs-note: .8125rem;         /* 13 說明、日期、單位 */
+  --fs-min: .75rem;            /* 12 只給快捷鍵提示與圖上的字，也是任何字的下限 */
+  --text-scale: 1;             /* 拓樸圖的字級公式用 */
+  /* 字重只有四種。200／300 只給數字；中文一律 400 或 500 */
+  --fw-hero: 200;
+  --fw-number: 300;
+  --fw-text: 400;
+  --fw-strong: 500;
+  --lh-number: .84;
+  --lh-title: 1.25;
+  --lh-row: 1.45;
+  --lh-text: 1.7;
+
+  /* ---------- 間距：八級 */
+  --s-1: 4px;  --s-2: 8px;  --s-3: 12px; --s-4: 16px;
+  --s-5: 24px; --s-6: 32px; --s-7: 48px; --s-8: 72px;
+
+  /* ---------- 版面 */
+  --gutter: 40px;              /* 全站同一條左緣 */
+  --col-gap: var(--s-8);       /* 兩欄之間；正中一條 --rule */
+  --bar-h: 56px;
+  --control-h: 36px;           /* 按鈕、欄位的最小高度 */
+  --touch: 32px;               /* 文字動作的最小可點高度 */
+  --row-h: 56px;
+  --lead-h: 68px;
+  --state-w: 116px;            /* 清單列的狀況欄 */
+  --tag-w: 100px;              /* 狀況標籤的最小寬：上下列對齊 */
+  --measure: 40rem;            /* 長文的最大行寬，約 40 個中文字 */
+
+  /* ---------- 線、圓角。沒有陰影：浮層用邊框分開，深淺兩色都看得出 */
+  --w-line: 1px;               /* 分隔線、元件與欄位邊框、時間軸的「今天」 */
+  --w-path: 1.5px;             /* 流向線：拓樸圖、案件樹、首頁、時間軸同一個粗細 */
+  --w-late: 3px;               /* 通往逾期的那一段 */
+  --radius: 4px;               /* 只有這一級：按鈕、欄位、標籤、卡、浮層。圓點直接寫 50% */
+
+  /* ---------- 動態 */
+  --t-fast: 130ms;             /* 顏色、底色 */
+  --t-enter: 200ms;            /* 浮層出現、展開 */
+  --t-exit: 120ms;             /* 浮層離開 */
+  --t-move: 240ms;             /* 拓樸圖節點與鏡頭移位 */
+  --ease: cubic-bezier(.22, .7, .24, 1);
+}
+
+/* ---------- 顏色：淺色 */
+:root[data-theme="light"], [data-theme="light"] {
+  color-scheme: light;
+  --bg-rgb: 246 248 250;       /* #F6F8FA */
+  --object-rgb: 255 255 255;
+  --float-rgb: 255 255 255;
+  --text-1-rgb: 11 16 22;      /* #0B1016 */
+  --text-2-rgb: 63 74 87;      /* #3F4A57 */
+  --text-3-rgb: 90 101 114;    /* #5A6572 */
+  --accent-rgb: 11 87 194;     /* #0B57C2 */
+  --on-accent-rgb: 255 255 255;
+  --urgent-rgb: 190 40 26;     /* #BE281A */
+  --on-urgent-rgb: 255 255 255;
+  --attention-rgb: 138 82 0;   /* #8A5200 */
+  --attention-tint-rgb: 255 168 0; --attention-tint-a: .2; /* 淺色：字要深才讀得到，黃靠底色說 */
+  --waiting-rgb: 75 96 120;    /* #4B6078 */
+  --done-rgb: 27 113 69;       /* #1B7145 */
+  --line-rgb: 22 40 66;
+  --scrim-rgb: 11 16 22;
+  --object-edge: rgb(var(--line-rgb) / .2);
+  --button: rgb(var(--float-rgb));
+  --control-line-a: .52;
+  --scrim-a: .4;
+}
+
+/* ---------- 由三元組組成的顏色；元件只用這一組 */
+:root, [data-theme] {
+  --bg: rgb(var(--bg-rgb));
+  --object: rgb(var(--object-rgb));
+  --float: rgb(var(--float-rgb));
+  --text-1: rgb(var(--text-1-rgb));
+  --text-2: rgb(var(--text-2-rgb));
+  --text-3: rgb(var(--text-3-rgb));
+  --text-off: rgb(var(--text-3-rgb) / .62);       /* 停用 */
+  --accent: rgb(var(--accent-rgb));
+  --on-accent: rgb(var(--on-accent-rgb));
+  --urgent: rgb(var(--urgent-rgb));
+  --on-urgent: rgb(var(--on-urgent-rgb));
+  --attention: rgb(var(--attention-rgb));
+  --waiting: rgb(var(--waiting-rgb));
+  --done: rgb(var(--done-rgb));
+  /* 線有三級，越重越接近「可以操作」 */
+  --rule: rgb(var(--line-rgb) / .2);              /* 一、分隔線：列與列、區與區、欄與欄 */
+  --edge: rgb(var(--line-rgb) / .38);             /* 二、元件邊框：次要按鈕、浮層、任務樹的連接線 */
+  --line-control: rgb(var(--line-rgb) / var(--control-line-a)); /* 三、可以填、可以勾的框。強調（焦點、所在分頁）是 2px --accent */
+  --well: rgb(var(--line-rgb) / .05);             /* 任務板的欄 */
+  --surface: var(--object);                       /* 案件標題帶：一個案件從這裡開始 */
+  --path: color-mix(in srgb, rgb(var(--line-rgb)) 50%, var(--bg)); /* 流向線。不透明：兩段線接在一起時，接點不會變亮 */
+  --hover: rgb(var(--line-rgb) / .06);
+  --press: rgb(var(--line-rgb) / .1);
+  --selected: rgb(var(--accent-rgb) / .12);
+  --attention-tint: rgb(var(--attention-tint-rgb) / var(--attention-tint-a)); /* 「要處理」標籤的底 */
+  --focus: var(--accent);
+  --scrim: rgb(var(--scrim-rgb) / var(--scrim-a));
+}
+
+/* ---------- 文字大小：大。只放大要讀的字；主數字、次要數字、頁面標題本來就夠大，不動 */
+:root[data-text="large"] {
+  --fs-title: 1.875rem;        /* 30 */
+  --fs-lead: 1.6875rem;        /* 27 */
+  --fs-section: 1.375rem;      /* 22 */
+  --fs-row: 1.125rem;          /* 18 */
+  --fs-label: 1rem;            /* 16 */
+  --fs-note: .9375rem;         /* 15 */
+  --fs-min: .875rem;           /* 14 */
+  --text-scale: 1.125;
+  --row-h: 62px;
+  --lead-h: 76px;
+  --state-w: 132px;
+  --tag-w: 114px;
+}
+
+/* ---------- 中寬（900–1100 為主）：只收左右與欄距 */
+@media (max-width: 1100px) {
+  :root { --gutter: 24px; --col-gap: var(--s-7); }
+}
+
+/* ---------- 手機版面。條件必須和 mobile.css、mobile.js 的 compact 完全相同 */
+@media (max-width: 719px), (pointer: coarse) and (max-width: 1100px) {
+  :root {
+    --fs-hero: 3.5rem;         /* 56 */
+    --fs-figure: 2.5rem;       /* 40 */
+    --fs-number: 2.125rem;     /* 34 */
+    --fs-page: 1.625rem;       /* 26 */
+    --fs-title: 1.375rem;      /* 22 */
+    --fs-lead: 1.375rem;       /* 22 */
+    --fs-section: 1.125rem;    /* 18 */
+    --gutter: 16px;
+    --col-gap: var(--s-6);
+    --bar-h: 52px;
+    --control-h: 48px;
+    --touch: 44px;
+  }
+  :root[data-text="large"] {
+    --fs-title: 1.5rem;        /* 24 */
+    --fs-lead: 1.5rem;
+    --fs-section: 1.25rem;     /* 20 */
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root { --t-fast: 0ms; --t-enter: 0ms; --t-exit: 0ms; --t-move: 0ms; }
+}
+
+/* ==================== 第二版（design/v2/DESIGN-SYSTEM-v2.md）。只有 v2.css 用：外殼、設定、之後改版的頁面。各頁都改完後，上面沒有人用的名字再刪。 */
+:root, [data-text] {
+  /* 字：介面 13、次要 12、任務 14、頁面標題 19、視窗標題 16；數字 68／40／32／26 */
+  --t-ui: .8125rem; --t-sub: .75rem; --t-task: .875rem; --t-sec: .875rem; --t-dlg: 1rem; --t-h: 1.1875rem; --t-lead: 1.375rem;
+  --t-hero: 4.25rem; --t-near: 2.5rem; --t-due: 2rem; --t-fig: 1.625rem; --t-near2: 1.125rem;
+  --t-key: .6875rem;           /* 11，低於 12 的下限：只給鍵帽與收合時的件數 */
+  /* 高：導覽項 32、設定列 44、按鈕 28、欄位 30、頁首 48 */
+  --h-item: 32px; --h-row: 44px; --h-btn: 28px; --h-in: 30px; --h-head: 48px;
+  --r1: 5px; --r2: 8px; --r3: 12px;   /* 控制項／組／工作區與視窗 */
+  --side: 224px; --rail: 52px; --pad: 28px; --frame: 8px; --g1: 8px; --g2: 20px;
+  --v-tag: 88px;               /* 狀況標籤的最小寬，每種語言一個值 */
+}
+[data-text="large"] {
+  --t-ui: .9375rem; --t-sub: .84375rem; --t-task: 1rem; --t-sec: 1rem; --t-dlg: 1.125rem; --t-h: 1.3125rem; --t-lead: 1.5625rem;
+  --h-item: 36px; --h-row: 50px; --h-btn: 32px; --h-in: 34px; --side: 248px; --v-tag: 98px;
+}
+:root:is([lang="en"], [lang="ja"]) { --v-tag: 118px; }
+:root:is([lang="en"], [lang="ja"])[data-text="large"] { --v-tag: 134px; }
+/* 面：底與側欄 → 工作區 → 視窗 → 組 → 控制項 */
+:root, [data-theme="dark"] {
+  --f-side: rgb(6 8 12); --f-page: rgb(12 15 21); --f-dlg: rgb(17 21 30); --f-dnav: rgb(10 13 19); --f-group: rgb(25 31 43); --f-ctl: rgb(255 255 255 / .055); --f-ctl2: rgb(255 255 255 / .1);
+  --hair: rgb(176 198 226 / .11); --hair2: rgb(176 198 226 / .17);
+  --lit: inset 0 1px 0 rgb(255 255 255 / .06); --sh-ctl: 0 1px 2px rgb(0 0 0 / .4); --sh-page: var(--lit), 0 8px 32px rgb(0 0 0 / .3); --sh-pic: 0 0 0 1px var(--hair2), 0 16px 40px rgb(0 0 0 / .42);
+  --sh-dlg: 0 0 0 1px rgb(0 0 0 / .6), 0 24px 64px rgb(0 0 0 / .6), 0 4px 16px rgb(0 0 0 / .4); --veil: rgb(2 4 7 / .56);
+  --ac: rgb(156 196 255); --ac-d: rgb(92 146 232); --ur: rgb(255 107 92); --glow: rgb(86 134 214 / .15); --pri-lit: rgb(255 255 255 / .35); --late-glow: drop-shadow(0 0 5px color-mix(in srgb, var(--ur) 45%, transparent));
+  /* 下拉、日期、時間、清除：瀏覽器的零件只吃圖檔，所以同一套線條（icons.svg 的 16 格、1.5）在這裡另寫一份 */
+  --pic-down: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='rgb(169 180 194)' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3.5 6 8 10.5 12.5 6'/%3E%3C/svg%3E"); --pic-close: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='rgb(169 180 194)' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 4 12 12M12 4 4 12'/%3E%3C/svg%3E"); --pic-day: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='rgb(169 180 194)' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 3.5H12A1.5 1.5 0 0 1 13.5 5V12A1.5 1.5 0 0 1 12 13.5H4A1.5 1.5 0 0 1 2.5 12V5A1.5 1.5 0 0 1 4 3.5ZM2.5 6.75H13.5M5.5 2V4.5M10.5 2V4.5'/%3E%3C/svg%3E"); --pic-time: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='rgb(169 180 194)' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M8 2.25A5.75 5.75 0 1 1 8 13.75A5.75 5.75 0 1 1 8 2.25ZM8 5V8L10.25 9.5'/%3E%3C/svg%3E");
+}
+:root[data-theme="light"], [data-theme="light"] {
+  --f-side: rgb(229 234 241); --f-page: rgb(252 253 254); --f-dlg: rgb(248 250 252); --f-dnav: rgb(231 236 243); --f-group: rgb(255 255 255); --f-ctl: rgb(255 255 255); --f-ctl2: rgb(22 40 66 / .07);
+  --hair: rgb(22 40 66 / .12); --hair2: rgb(22 40 66 / .2);
+  --lit: inset 0 1px 0 rgb(255 255 255 / .9); --sh-ctl: 0 1px 2px rgb(22 40 66 / .1); --sh-page: 0 1px 3px rgb(22 40 66 / .1); --sh-pic: 0 0 0 1px var(--hair2), 0 14px 32px rgb(22 40 66 / .2);
+  --sh-dlg: 0 0 0 1px rgb(22 40 66 / .14), 0 24px 64px rgb(22 40 66 / .26), 0 4px 16px rgb(22 40 66 / .12); --veil: rgb(22 32 48 / .3);
+  --ac: rgb(11 87 194); --ac-d: rgb(11 87 194); --ur: rgb(190 40 26); --glow: rgb(60 120 220 / .09); --late-glow: none;
+  /* 下拉、日期、時間、清除：瀏覽器的零件只吃圖檔，所以同一套線條（icons.svg 的 16 格、1.5）在這裡另寫一份 */
+  --pic-down: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='rgb(63 74 87)' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3.5 6 8 10.5 12.5 6'/%3E%3C/svg%3E"); --pic-close: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='rgb(63 74 87)' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 4 12 12M12 4 4 12'/%3E%3C/svg%3E"); --pic-day: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='rgb(63 74 87)' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 3.5H12A1.5 1.5 0 0 1 13.5 5V12A1.5 1.5 0 0 1 12 13.5H4A1.5 1.5 0 0 1 2.5 12V5A1.5 1.5 0 0 1 4 3.5ZM2.5 6.75H13.5M5.5 2V4.5M10.5 2V4.5'/%3E%3C/svg%3E"); --pic-time: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='rgb(63 74 87)' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M8 2.25A5.75 5.75 0 1 1 8 13.75A5.75 5.75 0 1 1 8 2.25ZM8 5V8L10.25 9.5'/%3E%3C/svg%3E");
+}
+/* 選中：全產品同一種，由左往右變淡 */
+:root, [data-theme] { --sel: linear-gradient(90deg, color-mix(in srgb, var(--ac) 24%, transparent), color-mix(in srgb, var(--ac) 9%, transparent)); --sel-flat: color-mix(in srgb, var(--ac) 20%, transparent); --ico-on: var(--on-accent);
+  /* 設定裡三個主題的小色塊，顏色固定，不跟主題換 */
+  --sw-dark: linear-gradient(90deg, #05070a 32%, #141a25 32%); --sw-light: linear-gradient(90deg, #dde4ed 32%, #fff 32%); --sw-system: linear-gradient(115deg, #0c0f15 50%, #fbfcfd 50%); }
+:root[lang="ja"] { --font: "Barlow", "Barlow Fallback", "Hiragino Sans", "Yu Gothic UI", "Noto Sans JP", "Noto Sans CJK JP", sans-serif; }
+/* 還沒抽出文字的區塊仍是中文，用中文字型 */
+:root:not([lang="zh-Hant"]) [lang="zh-Hant"] { --font: "Barlow", "Barlow Fallback", "Noto Sans TC", "Noto Sans CJK TC", "PingFang TC", "Microsoft JhengHei", sans-serif; }
+
+/* 桌機外殼（mobile.css 的 compact 以外）：還沒改版的頁面放在工作區裡，底色與左緣跟著工作區，其餘照舊 */
+@media (min-width: 720px) and (pointer: fine), (min-width: 720px) and (pointer: none), (min-width: 1101px) {
+  :root { --bg-rgb: 12 15 21; --bar-h: 0px; --gutter: 28px; --col-gap: 56px; }
+  :root[data-theme="light"] { --bg-rgb: 252 253 254; }
+}
+@media (max-width: 719px), (pointer: coarse) and (max-width: 1100px) {
+  :root, [data-text] { --t-ui: .9375rem; --t-sub: .8125rem; --t-task: .9375rem; --t-sec: 1rem; --t-dlg: 1.0625rem; --t-hero: 3.75rem; --t-due: 1.875rem; --h-item: 52px; --h-row: 52px; --h-btn: 44px; --h-in: 44px; --pad: 16px; --g2: 24px; }
+  [data-text="large"] { --t-ui: 1.0625rem; --t-sub: .9375rem; --t-task: 1.0625rem; }
+}

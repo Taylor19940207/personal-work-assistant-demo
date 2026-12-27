@@ -1,0 +1,64 @@
+/* 視覺語言（design/v3/LANGUAGE.md、DESIGN-SYSTEM-v2-amendment.md）：每一頁共用的一份。最後載入的共用檔，各頁自己的 css 在它後面。
+   名字和原型 design/v3/base.css 一樣。產生這些 HTML 的函式在 parts.js（stateWord、stateDot、taskRow、countHTML、sectionHTML、addKey…），用法寫在那裡。
+   狀況的顏色只有 --k 一個來源。這個檔裡沒有任何一種狀況有底色，之後也不要加。 */
+
+/* ---------- 1 狀況＝點＋有顏色的字。k-* 放在列、點、字、線任何一層都可以 */
+.k-late, .k-issue { --k: var(--ur); } .k-today, .k-check, .k-fix { --k: var(--attention); } .k-wait { --k: var(--waiting); } .k-done { --k: var(--done); } .k-doing { --k: var(--text-2); } .k-queue, .k-cancel { --k: var(--text-3); }
+.pt { position: relative; display: grid; place-items: center; flex: none; width: 20px; height: 28px; color: var(--k, var(--text-2)); } .pt > .ico { width: 14px; height: 14px; } .pt.lg > .ico { width: 18px; height: 18px; }
+label.pt { cursor: pointer; } label.pt:has(:disabled) { cursor: default; }
+/* 勾選框：簡單子任務的「點」。框的顏色就是狀況 */
+input:is(.d-tree-check, .d-home-tick).d-tree-check { border-color: var(--k, var(--text-3)); } .k-queue > .pt, .k-doing > label.pt { --k: var(--text-2); } input.d-tree-check:not(:disabled):hover, label.pt:hover > input.d-tree-check:not(:disabled) { border-color: var(--ac); } input:is(.d-tree-check, .d-home-tick).d-tree-check:checked { border-color: var(--done); background: var(--done); }
+.st { display: inline-flex; align-items: baseline; flex: none; min-width: 0; color: var(--k, var(--text-2)); font-size: var(--t-sub); font-weight: 500; line-height: 1.4; white-space: nowrap; } .st > span { overflow: hidden; max-width: 168px; text-overflow: ellipsis; } .st b { color: inherit; font-weight: 500; font-variant-numeric: tabular-nums; } .st > .ico { align-self: center; flex: none; width: 12px; height: 12px; margin-right: 5px; }
+/* 統計：記號＋字＋件數，件數是白的 */
+.sts { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 2px 14px; } .sts:empty { display: none; } .sts .st b, .d-case-marks .st b { margin-left: 3px; color: var(--text-1); font-size: var(--t-task); font-weight: 400; }
+
+/* ---------- 2 任務列：[開合 18][點或勾選 20] 名稱　狀況　次要字……… [一顆動作] 日期 [更多]。高 36，縮排 24。整列都可以按，按到的是名稱那顆鈕 */
+.tl0 .tr { border-top: 1px solid var(--hair); } .tl0 > .tr:first-child, .tl0 > :first-child > .tr:first-child { border-top: 0; }
+.tr { position: relative; display: flex; align-items: center; gap: 0; box-sizing: border-box; min-height: 36px; padding: 0 4px 0 calc(var(--lv, 0) * 24px); } .tr.sel { background: var(--sel); }
+@media (hover: hover) { .tr:hover { background: rgb(var(--line-rgb) / .05); } .tr.sel:hover { background: var(--sel); } }
+.fd.fd { position: relative; display: grid; place-items: center; flex: none; width: 18px; min-width: 18px; height: 28px; min-height: 28px; margin: 0; padding: 0; border: 0; border-radius: var(--r1); background: none; box-shadow: none; color: var(--text-3); } button.fd.fd { cursor: pointer; } button.fd.fd:hover { background: var(--f-ctl2); color: var(--text-1); } .fd.fd > .ico { width: 13px; height: 13px; }
+.nm.nm { flex: 0 1 auto; min-width: 0; min-height: 0; margin: 0 12px 0 8px; padding: 0; overflow: hidden; border: 0; background: none; color: var(--text-1); font: 500 var(--t-task)/34px var(--font); text-align: left; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
+.tr > button.nm::after { content: ""; position: absolute; inset: -1px 0 0; } .tr > button.nm:hover { text-decoration: underline 1px; text-underline-offset: 3px; } .nm > strong { display: block; overflow: hidden; font: inherit; text-overflow: ellipsis; } .tr > .nm:focus-visible { outline: 2px solid var(--ac); outline-offset: -2px; border-radius: var(--r1); }
+.tr > :is(button:not(.nm), label, a, input, .d-done) { z-index: 1; } .tr > .d-action { position: relative; } .tr > :is(.st, .fx, .du) { pointer-events: none; }
+.tr:is(.k-queue, .k-doing) > .nm { color: var(--text-2); font-weight: 400; } .tr:is(.k-done, .k-cancel) > .nm { color: var(--text-3); font-weight: 400; } .tr.k-cancel > .nm { text-decoration: line-through 1px; }
+.tr .st + .st { margin-left: 12px; } .fx { flex: 1 1 0; min-width: 0; margin: 0 14px 0 12px; overflow: hidden; color: var(--text-3); font-size: var(--t-sub); line-height: 1.4; text-overflow: ellipsis; white-space: nowrap; }
+.du { flex: none; min-width: 52px; color: var(--text-3); font-size: var(--t-sub); text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.ib.ib { position: relative; display: grid; place-items: center; flex: none; width: 26px; min-width: 26px; height: 26px; min-height: 26px; margin: 0 0 0 6px; padding: 0; border: 0; border-radius: var(--r1); background: none; box-shadow: none; color: var(--text-3); cursor: pointer; } .ib.ib:is(:hover, [aria-expanded="true"]) { background: var(--f-ctl2); color: var(--text-1); } .ib.ib > .ico { width: 16px; height: 16px; } .tr:is(:hover, :focus-within) > .ib { color: var(--text-1); } .ib-0 { flex: none; width: 26px; margin-left: 6px; }
+.tr > .act { flex: none; margin-left: 12px; }
+.tr.is-new { animation: d-new-row 1.2s ease-out forwards; }
+/* 剛完成的那一列：說明、附檔、復原接在名稱後面，高度不變 */
+.tr > .d-done { position: relative; flex: 1 0 auto; justify-content: flex-end; height: 34px; } .tr > .d-done.is-open { flex-basis: 260px; } .tr:has(> .d-done) > .nm { min-width: 4em; } .tr:has(> .d-done) > :is(.st, .fx, .du) { display: none; } .tr > .d-done.is-open > .d-done-text { flex: 1 1 90px; max-width: 300px; }
+
+/* ---------- 3 人：名字就是字。在別人手上＝空心圓＋「等○○」（kind 是 waiting） */
+.wh { color: var(--text-2); font-size: var(--t-sub); white-space: nowrap; }
+
+/* ---------- 4 倒數：26 細體數字＋單位，日期在下。逾期同一種，紅。.xl 只給一頁最要緊的那一個 */
+.cd0 { display: inline-grid; justify-items: start; color: var(--text-2); font-size: var(--t-sub); line-height: 1.3; white-space: nowrap; } .cd0 > span { display: inline-flex; align-items: baseline; gap: 4px; } .cd0 b { color: var(--text-1); font-size: var(--t-fig); font-weight: 300; line-height: 1; font-variant-numeric: tabular-nums; } .cd0 b.is-words { font-size: var(--t-dlg); font-weight: 400; line-height: 26px; } .cd0 small { margin-top: 2px; color: var(--text-3); font-size: var(--t-sub); } .cd0:is(.u, .u b, .u > span) { color: var(--ur); } .cd0.u b { color: var(--ur); } .cd0.a, .cd0.a b { color: var(--attention); } .cd0.xl b { font-size: 2.5rem; font-weight: 200; }
+
+/* ---------- 5 分段：標題＋件數＋右側動作，底下一條細線。不是框。沒有內容的段不要出現，改用 6 */
+.sec { min-width: 0; } .sec > header { display: flex; align-items: center; gap: 8px; min-height: 36px; border-bottom: 1px solid var(--hair2); } .sec > header :is(h2, h3) { flex: none; max-width: 100%; margin: 0; color: var(--text-1); font-size: var(--t-sec); font-weight: 500; line-height: 1.45; white-space: nowrap; } .sec > header > :is(h2, h3) > i { margin-left: 4px; } .sec > header > i { flex: none; } .sec > header i { font-size: var(--t-sec); color: var(--text-3); font-style: normal; font-weight: 400; } .sec > header .rt0 { display: flex; align-items: center; flex: none; gap: 8px; margin-left: auto; } .sec > header > small { min-width: 0; overflow: hidden; color: var(--text-3); font-size: var(--t-sub); text-overflow: ellipsis; white-space: nowrap; }
+/* 兩行的一件：點｜名稱 狀況，下面一行說明。案件總覽的「要處理與跟進」、行程 */
+.fw { position: relative; display: grid; grid-template-columns: 20px minmax(0, 1fr); column-gap: 8px; align-items: start; width: 100%; margin: 0; padding: 7px 0; border: 0; border-radius: 0; background: none; color: var(--text-1); font: 400 var(--t-ui)/1.45 var(--font); text-align: left; cursor: pointer; } .fw.d-context-link { min-height: 0; margin: 0; padding: 7px 0; } .fw + .fw { border-top: 1px solid var(--hair); } .fw > .pt.pt { display: grid; height: 20px; } .fw > .a.a { display: flex; align-items: baseline; gap: 12px; min-width: 0; } .fw > .a > strong { min-width: 0; overflow: hidden; font-size: var(--t-task); font-weight: 500; text-overflow: ellipsis; white-space: nowrap; } .fw:hover > .a > strong { text-decoration: underline 1px; text-underline-offset: 3px; } .fw > small { grid-column: 2; color: var(--text-3); font-size: var(--t-sub); line-height: 1.45; overflow-wrap: anywhere; } .fw:focus-visible { outline: 2px solid var(--ac); outline-offset: -1px; border-radius: var(--r1); }
+
+/* ---------- 6 空的東西是入口：一排文字鍵 */
+.adds { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 4px; } .adds > span { margin-right: 6px; color: var(--text-3); font-size: var(--t-sub); }
+.ad.ad { display: inline-flex; align-items: center; justify-content: flex-start; gap: 5px; height: 28px; min-height: 28px; margin: 0; padding: 0 9px 0 7px; border: 0; border-radius: var(--r1); background: none; box-shadow: none; color: var(--text-2); font: 400 var(--t-sub)/1.4 var(--font); white-space: nowrap; cursor: pointer; } .ad.ad > .ico { width: 13px; height: 13px; color: var(--text-3); } .ad.ad:hover { background: var(--f-ctl2); color: var(--text-1); } .ad.ad:hover > .ico { color: var(--ac); }
+
+/* ---------- 7 線：u 通往逾期、d 走完、w 在別人手上、f 還沒走到、x 取消、to 沒有內容；thin 很多股、hot 你在的那條 */
+.flow path:is(.u, .d, .w, .f, .x, .to, .p) { fill: none; stroke: var(--path); stroke-width: 1.5; stroke-linecap: round; vector-effect: none; }
+.flow path.f { stroke: color-mix(in srgb, var(--path) 58%, var(--f-page)); } .flow path.d { stroke: color-mix(in srgb, var(--done) 72%, var(--f-page)); stroke-width: 1.75; } .flow path.w { stroke: var(--waiting); stroke-dasharray: 3 4; } .flow path.w.many { stroke-dasharray: none; } .flow path.x { stroke-dasharray: 1 5; } .flow path.to { stroke-dasharray: 2 5; } .flow path.u { stroke: var(--ur); stroke-width: 2.5; filter: var(--late-glow); } .flow path.thin { stroke-width: 1.15; } .flow path.thin.u { stroke-width: 1.6; } .flow path.hot:not(.u) { stroke: color-mix(in srgb, var(--text-1) 78%, var(--f-page)); stroke-width: 2; } .flow path.hot.u { stroke-width: 3; }
+.flow .dt { fill: var(--k); stroke: none; filter: none; } .flow .dt.o { fill: var(--f-page); stroke: var(--k); stroke-width: 1.3; } .flow .src { fill: var(--text-2); stroke: none; }
+
+/* ---------- 手機：列兩行，第二行是狀況＋次要字＋日期；按得到的都 44 */
+@media (max-width: 719px), (pointer: coarse) and (max-width: 1100px) {
+  .tr { flex-wrap: wrap; align-content: center; column-gap: 10px; min-height: 44px; padding: 8px 40px 8px calc(var(--lv, 0) * 18px + 40px); }
+  .tr > .fd.fd { position: absolute; left: calc(var(--lv, 0) * 18px - 16px); top: 0; bottom: 0; width: 44px; height: 44px; margin: auto 0; }
+  .tr > .pt { position: absolute; left: calc(var(--lv, 0) * 18px + 14px); top: 0; width: 24px; height: 40px; } .tr > label.pt { left: calc(var(--lv, 0) * 18px + 4px); width: 44px; height: 44px; padding-bottom: 4px; } .pt > input.d-tree-check.d-tree-check { width: 16px; height: 16px; border-radius: 4px; } .pt > input.d-tree-check:checked::after { width: 8px; height: 4px; }
+  .tr > .nm.nm { flex: 1 0 100%; margin: 0; line-height: 24px; white-space: normal; overflow-wrap: anywhere; } .nm > strong { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; } .tr > .fx { flex: 0 1 auto; margin: 0; } .tr .st + .st { margin-left: 0; } .tr > .du { min-width: 0; text-align: left; } .tr > :is(.fx, .du):empty { display: none; }
+  .tr > .ib.ib { position: absolute; right: -8px; top: 0; bottom: 0; width: 44px; height: 44px; margin: auto 0; } .ib-0 { display: none; } .tr > .act { min-height: 44px; margin: 6px 0 2px; }
+  .sec > header { min-height: 44px; } .ad.ad { height: 44px; min-height: 44px; } .fw { min-height: 52px; }
+}
+@media (prefers-reduced-motion: reduce) { .tr.is-new { animation: none; } }
+
+/* 手機的完成訊息疊在頁首上：清單與勾選框不被蓋住；名稱一行截斷，復原留著。沒有動作的訊息要讀得完，可以多行（按得穿） */
+.toast.is-top { left: 0; right: 0; width: auto; max-width: none; min-height: calc(52px + env(safe-area-inset-top)); padding: env(safe-area-inset-top) 16px 0; gap: 14px; border: solid var(--hair2); border-width: 0 0 1px; border-radius: 0; background: var(--f-dlg); box-shadow: var(--sh-dlg); font-size: var(--t-ui); line-height: 1.4; transform: none; } .toast.is-top > :first-child { flex: 1; min-width: 0; padding: 6px 0; } .toast.is-top:has(> .toast-action) > :first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

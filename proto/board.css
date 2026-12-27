@@ -1,0 +1,62 @@
+/* 任務板（規格 design/v3/spec-board.md，程式 board.js）。主角：一束線（一股＝一件任務）走過四個狀態，停在哪裡就從哪裡彎下來。
+   欄沒有底、沒有框；有框的只有卡（要注意、拿得起來的一件）。其餘是一行的列，滑過才浮出卡的邊。 */
+.project-room .project-surface.bd-page { display: flex; flex-direction: column; min-height: 100%; padding: 0; }
+.bd { position: relative; display: grid; flex: 1 0 auto; align-items: stretch; padding: 0 28px 24px 44px; }
+.bd > .rv { position: absolute; left: 0; top: 0; z-index: 1; overflow: visible; pointer-events: none; }
+.bd .lane { position: relative; min-width: 0; padding-left: 22px; container-type: inline-size; }
+.bd .lh { display: flex; align-items: flex-end; height: calc(var(--hy) + 62px); margin-left: -12px; padding: 0 0 14px var(--rw, 0px); }
+.bd .lh h3 { display: flex; align-items: baseline; gap: 8px; min-width: 0; margin: 0; font-size: var(--t-sec); font-weight: 500; line-height: 1.25; } .bd .lh h3 b { font-size: var(--t-due); font-weight: 300; line-height: .9; font-variant-numeric: tabular-nums; }
+.bd .lane.nil .lh h3 { color: var(--text-3); font-weight: 400; } .bd .lane.nil .lh h3 b { color: var(--text-3); font-weight: 200; }
+.bd .stk { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; align-content: start; } .bd .lane.wide .stk { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 12px; align-items: start; } .bd .stk > div { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+
+/* ---------- 卡 */
+.kd { position: relative; display: grid; grid-template-columns: 20px minmax(0, 1fr) auto; column-gap: 7px; align-items: start; padding: 9px 6px 10px 10px; border: 1px solid var(--hair2); border-radius: var(--r1); background: color-mix(in srgb, var(--f-group) 66%, var(--f-page)); box-shadow: var(--lit), var(--sh-ctl); color: var(--text-1); cursor: grab; touch-action: pan-y; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.kd:hover { border-color: rgb(var(--line-rgb) / .42); background: var(--f-group); } .kd:focus { outline: none; } .kd.is-targeted { border-color: var(--ac); }
+.kd :is(.t, .ks) { padding: 0; border: 0; background: none; color: inherit; font-family: inherit; cursor: pointer; } .kd button:focus-visible { outline: 2px solid var(--ac); outline-offset: 2px; border-radius: 3px; }
+.kd > .pt { height: 20px; } .kd .bx { min-width: 0; }
+.kd .t { display: -webkit-box; width: 100%; overflow: hidden; font-size: var(--t-task); font-weight: 500; line-height: 20px; text-align: left; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow-wrap: anywhere; text-wrap: pretty; } :lang(ja) .kd .t { word-break: auto-phrase; } .kd button.t:hover { text-decoration: underline 1px; text-underline-offset: 3px; }
+.kd .l > .st { flex: 0 1 auto; max-width: 100%; }
+.kd .l { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 10px; margin-top: 3px; color: var(--text-3); font-size: var(--t-sub); line-height: 1.45; } .kd .l small { font-size: inherit; overflow-wrap: anywhere; }
+.kd > .ib.ib { width: 24px; min-width: 24px; height: 20px; min-height: 20px; margin: 0; } .kd:is(:hover, :focus-within) > .ib { color: var(--text-1); }
+/* 最久逾期的那一張，全板只有一張 */
+.kd.lead { padding: 12px 6px 12px 10px; } .kd.lead .t { font-size: 1.0625rem; line-height: 22px; } .kd.lead > .pt { height: 22px; } .kd.lead > .pt > .ico { width: 16px; height: 16px; } .kd.lead .l { margin-top: 5px; } .kd.lead .l .st.k-late:first-child { font-size: var(--t-ui); } .kd.lead .l .st.k-late:first-child b { font-size: var(--t-fig); font-weight: 300; line-height: 1; }
+/* 沒有要注意的事：一行的列 */
+.kd.thin { grid-template-columns: 20px minmax(0, 1fr) auto auto; padding: 7px 4px 7px 10px; border-color: transparent; background: none; box-shadow: none; } .kd.thin:not(:hover)::after { content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 1px; background: var(--hair); } .kd.thin + .kd.thin { margin-top: -7px; } .kd.thin:hover { border-color: var(--hair2); background: color-mix(in srgb, var(--f-group) 88%, var(--f-page)); box-shadow: var(--lit), var(--sh-ctl); }
+.kd.thin .t { color: var(--text-2); font-size: var(--t-ui); font-weight: 400; } .kd.thin:hover .t { color: var(--text-1); } .kd.thin .l { margin-top: 0; } .kd.thin > .du { min-width: 0; line-height: 20px; }
+.kd.k-done { padding-block: 6px; } .kd.k-done .t { color: var(--text-3); } @media (hover: hover) { .kd.thin:not(:hover, :focus-within) .ib { opacity: .4; } }
+/* 子任務：收起時一小束，一股一件；展開是任務列 */
+.kd .ks { display: inline-flex; align-items: center; gap: 7px; height: 22px; margin: 5px 0 -3px -4px; padding: 0 6px 0 4px; border-radius: var(--r1); color: var(--text-2); font-size: var(--t-sub); white-space: nowrap; } .kd .ks:hover { background: var(--f-ctl2); color: var(--text-1); } .ks .flow { width: 46px; height: 18px; } .ks .lots path { stroke-width: .8; } .ks > .ico { width: 11px; height: 11px; color: var(--text-3); } .ks[aria-expanded="false"] > .ico { transform: rotate(-90deg); }
+.kl { margin: 5px -28px -2px -27px; } .kl .tr.tr { flex-wrap: nowrap; align-items: flex-start; min-height: 30px; padding: 0; } .kl .tr > :is(.fd, .ib-0, .fx:empty) { display: none; } .kl .tr > .pt.pt { position: relative; left: auto; height: 30px; } .kl .tr > .nm.nm { display: block; flex: 0 1 auto; margin: 0 8px 0 7px; padding: 6px 0; overflow: visible; font-size: var(--t-ui); line-height: 18px; text-align: left; white-space: normal; overflow-wrap: anywhere; } .kl .tr :is(.st, .du, .fx) { padding-right: 2px; line-height: 30px; } .kl .tr .fx { flex: none; margin: 0 8px; } .kl .tr .du { min-width: 0; margin-left: auto; } .kl .tr .du:empty { display: none; }
+@container (max-width: 190px) { .kd.thin { grid-template-columns: 20px minmax(0, 1fr) auto; } .kd.thin > .du { grid-column: 2; grid-row: 2; text-align: left; } .kd.thin > .du:empty { display: none; } .kd.lead .t { font-size: var(--t-task); line-height: 20px; } }
+.bd .mr { grid-column: 1 / -1; justify-self: start; }
+
+/* ---------- 線 */
+.rv path { vector-effect: none; stroke-width: 1.5; } .rv path.g { stroke: color-mix(in srgb, var(--path) 72%, var(--f-page)); } .rv path.goal { stroke: var(--text-1); stroke-width: 1.75; } .rv path.goal.u { stroke: var(--ur); filter: none; } .rv path.bar { stroke: var(--hair2); stroke-width: 1; } .rv path.pv { stroke: var(--text-1); stroke-width: 2; stroke-dasharray: 5 5; } [data-theme="dark"] .rv .u.thin { filter: drop-shadow(0 0 3px color-mix(in srgb, var(--ur) 35%, transparent)); }
+.rv text { fill: var(--text-2); font: 400 var(--t-sub) var(--font); font-variant-numeric: tabular-nums; } .rv text.dim { fill: var(--text-3); }
+
+/* ---------- 拖曳：原位留空位；每一欄說放下會怎樣；放得下的有虛線框，放不下的只有字 */
+.kd.gone { border-style: dashed; border-color: var(--hair2); background: none; box-shadow: none; } .kd.gone > * { opacity: .28; }
+.kd.bd-fly { position: fixed; z-index: 90; margin: 0; border-color: rgb(var(--line-rgb) / .5); background: var(--f-dlg); box-shadow: var(--sh-dlg); font: 400 var(--t-ui)/1.45 var(--font); cursor: grabbing; pointer-events: none; }
+.is-lifting, .is-lifting * { cursor: grabbing !important; } .bd.drag .lane:not(.from) .stk, .bd.drag .mr { opacity: .17; } .bd.drag .lane.from .kd:not(.gone) { opacity: .55; }
+.bd .dz { position: absolute; z-index: 2; left: 22px; right: 0; top: calc(var(--hy) + 62px + var(--down, 0px)); min-height: 66px; padding: 11px 12px; border: 1px dashed rgb(var(--line-rgb) / .5); border-radius: var(--r1); background: var(--f-page); color: var(--text-2); font-size: var(--t-sub); line-height: 1.45; overflow-wrap: anywhere; } .bd .dz b { display: block; color: var(--text-1); font-size: var(--t-ui); font-weight: 500; } .bd .dz.no { padding-left: 0; border-color: transparent; color: var(--text-3); } .bd .dz.no b { color: var(--text-2); } .bd .lane.on .dz:not(.no) { border: 1px solid var(--ac); background: color-mix(in srgb, var(--ac) 13%, var(--f-page)); }
+/* 表單開在要去的那一欄；要放的位置先用虛線占著 */
+.kd.put { border: 1px dashed color-mix(in srgb, var(--ac) 70%, transparent); background: none; box-shadow: none; cursor: default; } .kd.put :is(.t, .l) { color: var(--text-2); }
+.d-dialog.is-lane { width: 344px; margin: 0; right: auto; bottom: auto; } .d-dialog.is-lane::backdrop { background: color-mix(in srgb, var(--veil) 45%, transparent); } dialog.d-dialog.is-lane > form { padding: 14px 20px 16px; } .d-dialog .bd-of { margin: 0 0 -10px; color: var(--text-1); font-size: var(--t-sub); font-weight: 500; overflow-wrap: anywhere; }
+
+/* ---------- 空的板、已取消 */
+.bd.is-none { display: block; } .project-room:has(.bd.is-none) .tac { display: none; } .n0b { position: relative; height: 270px; } .n0b > div { position: absolute; left: 0; right: 0; top: 122px; display: grid; justify-items: center; gap: 8px; text-align: center; } .n0b h3 { margin: 0; font-size: var(--t-task); } .n0b p { margin: 0 0 4px; color: var(--text-2); font-size: var(--t-ui); }
+.bd-gone { padding: 0 28px 24px; } .bd-gone > summary { display: inline-flex; align-items: center; gap: 5px; height: 28px; margin-left: 8px; padding: 0 9px 0 7px; border-radius: var(--r1); color: var(--text-2); font-size: var(--t-sub); list-style: none; cursor: pointer; } .bd-gone > summary::-webkit-details-marker { display: none; } .bd-gone > summary:hover { background: var(--f-ctl2); color: var(--text-1); } .bd-gone > summary > .ico { width: 13px; height: 13px; color: var(--text-3); } .bd-gone[open] > summary > .ico { transform: rotate(90deg); }
+
+/* ---------- 手機：同一束線直著走，往右彎進每一段；拿起來時下方出現四格 */
+.bd-tray { position: fixed; z-index: 88; inset: auto 0 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; padding: 12px 12px calc(16px + env(safe-area-inset-bottom)); border-top: 1px solid var(--hair2); background: var(--f-dlg); box-shadow: var(--sh-dlg); font: 400 12px/1.4 var(--font); } .bd-tray p { grid-column: 1 / -1; margin: 0; color: var(--text-2); font-size: 13px; }
+.bd-tray div { min-height: 68px; padding: 9px 11px; border: 1px dashed rgb(var(--line-rgb) / .5); border-radius: var(--r1); color: var(--text-2); } .bd-tray b { display: block; color: var(--text-1); font-size: 14px; font-weight: 500; } .bd-tray span { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; } .bd-tray div.no { padding-left: 2px; border-color: transparent; color: var(--text-3); } .bd-tray .no b { color: var(--text-2); } .bd-tray div.on:not(.no) { border: 1px solid var(--ac); background: color-mix(in srgb, var(--ac) 16%, transparent); }
+@media (max-width: 719px), (pointer: coarse) and (max-width: 1100px) {
+  .bd { display: block; padding: 6px 16px 24px; } .bd .lane { padding: 0 0 20px 26px; } .bd .lane.nil { padding-bottom: 0; } .bd .lh { align-items: center; height: 46px; margin: 0; padding: 0 0 6px 18px; }
+  .kd .t { font-size: 15px; line-height: 22px; } .kd > .pt { height: 22px; } .kd .l { font-size: 13px; } .kd.thin { padding-block: 10px; } .kd.thin .t { font-size: 14px; line-height: 22px; } .kd.thin > .du { line-height: 22px; } .kd.k-done { padding-block: 7px; }
+  .kd > .ib.ib { width: 32px; height: 22px; } .kd > .ib::before { content: ""; position: absolute; inset: -11px -6px; } .kd .ks { position: relative; height: 32px; font-size: 13px; } .kd .ks::before { content: ""; position: absolute; inset: -6px 0; } .bd .mr { height: 44px; }
+  .dend { display: flex; align-items: center; gap: 6px; height: 40px; padding-left: 44px; color: var(--text-2); } .bd > .addm { display: flex; justify-content: center; width: 100%; height: 44px; margin-top: 10px; }
+  .kl { margin: 4px -36px -2px -28px; } .kl .tr.tr { min-height: 44px; padding-left: 1px; column-gap: 0; } .kl .tr > .pt.pt { width: 24px; height: 44px; padding: 0; } .kl .tr :is(.st, .du, .fx) { line-height: 44px; } .kl .tr > .nm.nm { margin: 0 8px 0 6px; padding: 12px 0; font-size: 14px; line-height: 20px; }
+  .bd.drag .lane .stk.stk { opacity: .4; } .kd.bd-fly { grid-template-columns: 20px minmax(0, 1fr); padding: 9px 12px 9px 10px; } .bd-fly :is(.ib, .ks, .kl, .l, .du) { display: none; } .bd-fly .t { -webkit-line-clamp: 1; } .bd-gone { padding: 0 16px 24px; } .bd-gone > summary { height: 44px; margin-left: 0; font-size: 14px; } .n0b p { padding: 0 24px; }
+}
+@media (prefers-reduced-motion: no-preference) { .kd { transition: border-color 140ms, background-color 140ms; } }
+

@@ -1,0 +1,168 @@
+/* Delivery workspace follows the existing color system and fills the viewport. */
+
+.d-actions { display: flex; align-items: center; flex-wrap: wrap; gap: var(--s-1) var(--s-5); }
+.d-help { color: var(--text-2); font-size: var(--fs-label); line-height: var(--lh-text); }
+
+.d-eyebrow { margin: 0; color: var(--text-2); font-size: var(--fs-label); }
+/* The task status is the same tag as every other state (styles.css): 待核對 is mine to handle and tinted, the rest just says where it stands. */
+
+.d-overview h2, .d-work-detail h2 { overflow-wrap: anywhere; font-size: var(--fs-title); line-height: var(--lh-title); margin: var(--s-1) 0 var(--s-2); }
+.d-overview h3, .d-work-detail h3 { margin: 0 0 var(--s-2); font-size: var(--fs-section); line-height: var(--lh-title); }
+.d-overview p, .d-work-detail p { line-height: 1.7; overflow-wrap: anywhere; }
+
+ .d-case-link { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
+/* 兩欄: one line down the middle of the gap, on every page the same. No box round the side column: its title already sits on a line. */
+  .records-layout > .project-context-rail { position: relative; }
+@media (min-width: 740px) { :is( .records-layout > .project-context-rail)::before { content: ""; position: absolute; inset: 0 auto 0 calc(var(--col-gap) / -2); border-left: 1px solid var(--rule); } }
+.d-section-title { display: flex; justify-content: space-between; align-items: center; gap: var(--s-4); margin-bottom: var(--s-2); }
+.d-section-title h3, .d-section-title h4 { margin: 0; }
+.d-section-title p { margin: 2px 0 0; color: var(--text-2); font-size: var(--fs-note); line-height: var(--lh-row); }
+.d-section-title > .d-action { flex: 0 0 auto; }
+.d-section-title .d-actions { justify-content: flex-end; }
+/* Quiet until the row is pointed at or focused; always shown where there is no hover (touch). */
+.d-work-link { min-width: 0; flex: 1; display: block; border: 0; padding: 0; background: transparent; text-align: left; cursor: pointer; color: var(--paper); }
+.d-work-link strong { font-size: var(--fs-row); line-height: var(--lh-row); overflow-wrap: anywhere; }
+.d-work-link:hover :is(strong, h3) { text-decoration: underline 1px; text-underline-offset: 5px; }
+.d-work-link small { display: block; color: var(--text-3); font-size: var(--fs-note); line-height: var(--lh-row); }
+/* 「逾期 N 天」 inside a sentence: the same tag, as small as the sentence. */
+
+.d-context-link .state { margin-right: var(--s-2); font-size: var(--fs-note); }
+
+.d-side { min-width: 0; }
+.d-side section + section { margin-top: var(--s-7); }
+.d-side p { color: var(--text-2); font-size: var(--fs-label); }
+.d-side small { color: var(--text-2); }
+
+.d-state-control { display: flex; align-items: center; gap: var(--s-3); font-size: var(--fs-label); color: var(--text-2); }
+.d-state-control select { width: auto; min-width: 0; min-height: var(--touch); font-size: var(--fs-label); }
+
+.d-work-detail details { color: var(--text-2); font-size: var(--fs-label); line-height: var(--lh-text); }
+.d-work-detail summary { cursor: pointer; min-height: var(--touch); padding: var(--s-1) 0; color: var(--text-2); }
+
+.d-context-link { display: block; width: calc(100% + var(--s-3) * 2); min-height: 44px; margin: 0 calc(var(--s-3) * -1); border: 0; padding: 10px var(--s-3); color: var(--text-1); text-align: left; cursor: pointer; }
+.d-context-link strong, .d-context-link > span { display: block; font-size: var(--fs-row); line-height: var(--lh-row); }
+.d-context-link > span { font-size: var(--fs-note); }
+.d-context-link:hover strong { text-decoration: underline 1px; text-underline-offset: 5px; }
+.d-evidence { margin: 0 calc(var(--s-3) * -1); padding: var(--s-3); }
+.d-evidence .w-file-actions { margin-top: var(--s-2); }
+.d-evidence strong { display: block; overflow-wrap: anywhere; font-size: var(--fs-row); line-height: var(--lh-row); }
+.d-evidence small { display: block; font-size: var(--fs-note); line-height: var(--lh-row); }
+.d-evidence a { display: inline-flex; align-items: center; min-height: var(--touch); font-size: var(--fs-label); }
+.d-history { display: grid; grid-template-columns: 90px minmax(0, 1fr) auto; gap: var(--s-3); padding: var(--s-3) 0; border-top: 1px solid var(--rule); }
+.d-history time { font-size: var(--fs-note); line-height: 1.7; color: var(--text-3); }
+.d-history strong { font-size: var(--fs-label); }
+/* 誰 · 從哪裡 under each record, and what was attached. One that was taken back is dimmed, not gone. */
+.d-record-by { display: block; color: var(--text-3); font-size: var(--fs-note); line-height: var(--lh-row); }
+.d-record-files { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--s-4); color: var(--text-2); font-size: var(--fs-note); line-height: var(--lh-row); }
+.d-record-file { min-height: 24px; padding: 0; border: 0; background: none; color: var(--accent); font: inherit; text-align: left; overflow-wrap: anywhere; cursor: pointer; }
+.d-record-file:hover { text-decoration: underline 1px; text-underline-offset: 5px; }
+.d-history.is-undone :is(strong, p) { color: var(--text-3); }
+.d-history p { color: var(--text-2); font-size: var(--fs-label); margin: 0; white-space: pre-wrap; }
+.d-form-fields { display: grid; gap: var(--s-5); }
+.d-form-fields > p { margin: 0; }
+dialog form > .d-help { margin: 0; max-width: var(--measure); }
+dialog form > .d-help:empty, .d-form-fields:empty { display: none; }
+.d-form-fields label { display: grid; gap: var(--s-1); min-width: 0; }
+.d-form-fields .d-check { display: flex; align-items: flex-start; gap: var(--s-3); min-height: var(--touch); padding: 5px 0; color: var(--text-1); font-size: var(--fs-row); }
+.d-check span { min-width: 0; overflow-wrap: anywhere; }
+.d-check > input { margin-top: 3px; }
+.d-form-fields fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
+.d-form-fields legend { margin-bottom: var(--s-1); padding: 0; color: var(--text-1); font-size: var(--fs-label); }
+.d-form-columns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-5); }
+.d-form-error { margin: 0; color: var(--urgent); font-size: var(--fs-label); line-height: var(--lh-row); }
+.d-form-error:empty { display: none; }
+.form-leave { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--s-5); color: var(--attention); font-size: var(--fs-label); }
+@media (max-width: 990px), (pointer: coarse) and (max-width: 1100px) { .d-side { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-7); } .d-side section + section { margin-top: 0; } }
+@media (max-width: 719px) {
+  .d-work-detail section { scroll-margin-top: 120px; }
+
+  .d-side { display: block; }
+  .d-side section + section { margin-top: var(--s-7); }
+
+  .d-section-title { gap: 10px; flex-wrap: wrap; }
+  .d-section-title > div:first-child { flex: 1 1 160px; }
+  .d-history { grid-template-columns: minmax(0, 1fr) auto; gap: 4px; } .d-history time { grid-column: 1 / -1; }
+  .d-state-control { flex-wrap: wrap; }
+}
+
+/* 我的任務. One focus: 今日 N. Left: the number, why, and the list. Right: which case is due next, and what others are doing. */
+/* The number falls apart into its reasons along the map's lines. */ /* one reason: no lines between */
+/* 最近的交付: the nearest is as large as the list's headline, the others are lines. */
+/* The button already says what to do: the same word is not shown beside it, and the title takes its place. */ /* the look is styles.css 動作, framed */
+/* 逾期 as the headline: the size says it, not another box. The first one carries the page's one filled button. */ /* 等〈對象〉: a long name is cut in its own column, whole in the title and on the task page */ /* 等「○○」交件: which task is the point of it, so it may take a second line */
+
+/* The list is parted by the same reasons, each part on a line of its own, red as far as the headlines; how late is a number of its own. */ /* from the mark of its heading to the middle of the title (--join: placeJoins) */
+/* The part's own heading has said why; only how late a thing is still needs saying on its row. */
+/* A row that has something to finish: the button finishes it, everything else of the row opens the task. The opening control lies under the words, as large as the row, and only
+   the title answers the pointer; the button lights up by itself, so it is plain which of the two one is on. */
+:is(.is-split) { position: relative; cursor: default; }
+:is(.is-split) > :is( strong, small) { position: relative; pointer-events: none; }
+.d-dialog [data-correction]:not([hidden]) { display: grid; gap: 12px; }
+.d-work-options summary { display: flex; align-items: center; min-height: var(--touch); color: var(--text-2); cursor: pointer; list-style: none; }
+.d-work-options > div { display: grid; gap: var(--s-5); padding-top: var(--s-2); }
+
+.rl-item { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 0 var(--s-3); width: 100%; min-height: 48px; align-content: center; padding: var(--s-2) 0; background: transparent; color: var(--text-1); border: 0; text-align: left; cursor: pointer; }
+.rl-item small { grid-column: 1/-1; color: var(--text-2); font-size: var(--fs-note); }
+.rl-item [data-state=revise] { color:var(--warning); }
+.rl-item [data-state=ready] { color:var(--done); }
+
+.d-work-detail :is(.d-work-history,.d-file-more) { margin: 0; }
+.d-work-detail :is(.d-work-history,.d-file-more)>summary { color: var(--text-2); min-height: 44px; display: flex; align-items: center; gap: var(--s-1) var(--s-3); flex-wrap: wrap; list-style: none; }
+
+.d-work-detail .d-file-more .d-actions { margin:0 0 12px; flex-wrap:wrap; }
+
+/* 任務摘要: what has a frame can be changed (狀態, 指派), what has none can only be read. */
+
+.is-my-work .workspace-summary,
+.is-my-work .w-overview-actions [data-workspace-action="manager"] { display:none; }
+.is-my-work .workspace-heading > div:first-child { width:100%; }
+.empty-home .m-toolbar [data-m-action="add"] { display:none; }
+.d-work-detail .d-section-title .evidence-drop { margin-right: 0; }
+.d-case-link {border:0;padding:0;background:transparent;color:inherit;font:inherit;text-align:left;cursor:pointer;}
+.d-case-link small { font-size: var(--fs-note); color: var(--accent); white-space: nowrap; }
+@media (max-width:719px), (pointer:coarse) and (max-width:1100px) {
+  .d-case-link {min-height:44px;}
+
+}
+.reading-work .d-case-link { color: var(--text-2); font-size: var(--fs-label); }
+
+.rl-origin { margin-top:5px; color:var(--paper-2); font-size:var(--fs-label); overflow-wrap:anywhere; }
+
+.d-agenda details > summary { color: var(--text-2); min-height: var(--touch); padding: var(--s-1) 0; font-size: var(--fs-label); }
+
+/* The sub-tasks of one row, unfolded: each is one low line that starts under the title. A box to tick, its name, by when, and the action in words;
+   the filled button stays with the row above. The rules of a row of its own (.d-home-stop, phone) do not reach in here. Padding, not margin: a margin would break the line beside it. */ /* more to hit than the box itself */
+.is-split.is-kept strong { color: var(--text-3); }
+/* 剛完成的那一列: 完成說明, 附檔, 復原 in the height the row already has. While the line is open the name gives way to it, never the row below. */
+/* 「完成第一項：…」 names what it ticks; a long name is cut, never the button's own words. */
+/* Two columns on a middling window: a row that unfolds has two controls, and beside the name they would leave it two words a line. They go under it (phone: mobile.css). */
+@keyframes d-new-row { 0%, 60% { background-color: var(--selected); } 100% { background-color: transparent; } }
+.d-trail { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; margin-bottom: 4px; color: var(--muted); }
+.d-trail .d-case-link { font-size: var(--fs-label); }
+.d-trail-link { border: 0; padding: 0; background: transparent; color: var(--text-2); font: inherit; font-size: var(--fs-label); text-align: left; cursor: pointer; overflow-wrap: anywhere; }
+.d-trail-link:is(:hover, :focus-visible) { color: var(--text-1); text-decoration: underline 1px; text-underline-offset: 5px; }
+.d-trail { display: inline; }
+.d-trail > *, .d-trail-step > * { display: inline; margin-right: 6px; }
+.d-trail + h1 { display: inline; }
+.d-trail .d-case-link { font-size: var(--fs-label); }
+
+/* Cancelled work: kept and readable, but plainly out of the count. */
+
+.d-cancelled-fold { margin-top: var(--s-6); }
+.d-cancelled-fold > summary { color: var(--text-2); min-height: var(--touch); padding: var(--s-1) 0; font-size: var(--fs-label); }
+
+/* Read-only (an archived case, a cancelled task): what would change it is taken out where the page is drawn (workspace.js readOnly); what is left does not press. */
+.d-frozen :is(.record-kind, .text-danger, .text-warning) { color: var(--text-2); }
+.w-danger { margin: 0; }
+
+/* Board card: the sub-tasks sit one tap below the card's own lines. */
+
+/* 案件 tab (desktop): a case laid out as on the map. Left, on a ground of its own, the case: days, name, what presses. Right, on lines that start
+   from it, its tasks. The left part stays in view while a long list goes by. */
+/* The first task is straight across from its case (.d-case-line); the line to the others comes down from there. */
+/* (Its own curve is not needed: that box hides the start of the line above the first task, whose height nobody knows beforehand.) */
+
+/* 「⋯」 at the end of a task row, its menu beside the button, and the same menu as a bottom sheet on the phone layout. */
+/* 取消這項／移除 come last under a line. Not red: both can be brought back. */
+.d-row-pop [role="separator"], .d-row-sheet [role="separator"] { height: 1px; margin: 4px 0; background: var(--hair); }
+.d-row-sheet { width: 100%; max-width: 560px; }

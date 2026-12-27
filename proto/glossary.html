@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="robots" content="noindex,nofollow">
+  <meta name="color-scheme" content="dark">
+    <script>
+      // First thing on the page, before any style sheet, so the first paint already has the right theme. index.html and glossary.html carry the same lines.
+      (function () {
+        var root = document.documentElement, systemLight = matchMedia("(prefers-color-scheme: light)");
+        function read(key) { try { var value = JSON.parse(localStorage.getItem(key)); return value && typeof value === "object" ? value : {}; } catch (error) { return {}; } }
+        window.applyAppearance = function () {
+          var theme = read("personal-assistant-person-v1").theme; // dark (also when nothing is chosen), light, or system
+          theme = theme === "light" || theme === "system" && systemLight.matches ? "light" : "dark";
+          root.dataset.theme = theme;
+          document.querySelector('meta[name="color-scheme"]').content = theme;
+          if (read("personal-assistant-device-v1").textSize === "large") root.dataset.text = "large"; else delete root.dataset.text;
+        };
+        applyAppearance();
+        systemLight.addEventListener("change", applyAppearance);
+        addEventListener("storage", applyAppearance); // changed in another tab
+      })();
+    </script>
+  <link rel="stylesheet" href="./tokens.css?v=20261227-v3c">
+  <link rel="icon" href="./icons/favicon.svg" type="image/svg+xml">
+  <script src="./icons.js?v=20261227-v3c"></script>
+  <title>任務用語辭典｜個人工作台</title>
+  <style>
+    :root { font:16px/1.65 var(--font); background:var(--bg); color:var(--text-1); }
+    * { box-sizing:border-box; } body { margin:0; padding:clamp(18px,4vw,64px); }
+    header { border-bottom:1px solid var(--rule); padding-bottom:18px; } h1,h2,p { margin:0; } h1 { font-size:clamp(24px,3vw,38px); }
+    header p,small { color:var(--text-2); } nav { display:flex; flex-wrap:wrap; gap:6px 20px; margin-top:12px; }
+    .ico { width:16px; height:16px; vertical-align:-3px; } .ico.late { color:var(--urgent); } .ico.today { color:var(--attention); } .ico.wait { color:var(--waiting); }
+    a { color:var(--accent); text-underline-offset:4px; padding:4px 0; }
+    main { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr)); gap:22px clamp(24px,4vw,64px); }
+    section { padding-top:20px; scroll-margin:12px; } h2 { font-size:20px; } dl { margin:8px 0; }
+    dl div { display:grid; grid-template-columns:minmax(6em,27%) minmax(0,1fr); gap:10px; padding:9px 0; border-bottom:1px solid var(--rule); }
+    dt { font-weight:650; } dd { margin:0; } small { display:block; font-size:14px; } @media print { :root[data-theme] { --bg:white; --text-1:black; --text-2:#444; } nav { display:none; } main { display:block; } dl div { break-inside:avoid; } }
+  </style>
+</head>
+<body>
+<header><h1>任務用語辭典</h1><p>工作台的功能、狀態與分工用語，附許可申請案例。</p>
+<nav aria-label="辭典章節"><a href="#work">案件與任務</a><a href="#status">任務與清單狀態</a><a href="#people">分工與日期</a><a href="#files">文件與往來</a><a href="#views">畫面與紀錄</a><a href="#old">舊稱對照</a></nav></header>
+<main>
+<section id="work"><h2>案件與任務</h2><dl>
+<div><dt>案件</dt><dd>有明確交付目標的一組任務。<small>例：替 A 公司申請許可。</small></dd></div>
+<div><dt>交付目標</dt><dd>案件預定交付的結果與對象。<small>例：把核發的許可交給 A 公司。</small></dd></div>
+<div><dt>任務／子任務</dt><dd>可以單獨分工、訂期限或交回結果的事。放在另一項任務底下，就叫子任務。<small>例：「準備送件資料」是一項任務，其中「取得謄本」可以交給小林做。</small></dd></div>
+<div><dt>主要任務／必要任務</dt><dd>主要任務直接隸屬案件。必要任務須在上層任務或案件交付前完成。</dd></div>
+<div><dt>子任務的勾選</dt><dd>自己辦就好、不必指派或交回結果的小事，只要新增子任務、辦妥後勾選完成。<small>例：打電話確認簽署人。</small></dd></div>
+<div><dt>清單項目</dt><dd>交件前須逐項準備或核對的資料與事項。<small>例：清單上的「監察報告」可直接使用另一項任務交回的報告。</small></dd></div>
+<div><dt>任務結果</dt><dd>任務交回的文件、連結或說明。<small>例：「取得監察報告」是任務，會計師交回的報告是結果。</small></dd></div>
+<div><dt>完成標準</dt><dd>做到什麼程度算完成。任務與案件都用這個詞。例：「監察報告經會計師簽名，可供送件」。</dd></div>
+<div><dt>交付條件</dt><dd>開始任務、送交確認或交付前，必須先滿足的要求。<small>例：正式送件前，監察報告必須已核對。</small></dd></div>
+</dl></section>
+<section id="status"><h2>任務與清單狀態</h2><dl>
+<div><dt>未開始</dt><dd>已安排任務，尚未開始辦理。可以先指定負責人。</dd></div>
+<div><dt>進行中</dt><dd>已開始辦理，包含準備文件、等待交件及處理補件。</dd></div>
+<div><dt>待核對</dt><dd>整項任務已交回或已送人確認，等人核對結果。</dd></div>
+<div><dt>已完成</dt><dd>這項任務需要的結果都已確認。案件實際交給客戶時，再記錄交付。</dd></div>
+<div><dt>待準備／待核對</dt><dd>清單項目還在準備，或已拿到資料、等人核對。<small>例：謄本收到後待核對；同一份清單的申請書還可能在準備。</small></dd></div>
+<div><dt>待補件／已備妥</dt><dd>待補件表示資料不完整或需修改。已備妥表示該項已核對，可供送出。<small>例：謄本已備妥，實際交給社勞士後再記錄送出日期。</small></dd></div>
+</dl></section>
+<section id="people"><h2>分工與日期</h2><dl>
+<div><dt>指派／負責人</dt><dd>把任務交給某人處理，這個人就是這項任務的負責人。新增任務或子任務時，「誰做」欄位填了別人，就是同時指派給對方；自己做就免填。</dd></div>
+<div><dt>交回對象</dt><dd>接收任務結果並負責核對或後續處理的人。</dd></div>
+<div><dt>聯絡窗口</dt><dd>任務上要聯絡、索取資料或確認事項的人，只是聯絡用，不是負責人；編輯任務時可填，新增任務時不需要填。<small>小林負責取得報告；出報告的會計師是聯絡窗口。</small></dd></div>
+<div><dt>往來對象</dt><dd>一筆資料往來（索取或送出資料）的對方。新增往來時預設帶入任務的聯絡窗口，可以改。</dd></div>
+<div><dt>任務期限／交件日</dt><dd>任務期限是最晚應完成的日期。交件日是對方約定交件的日期，表單裡叫「約定交件日」。清單有自己的「清單期限」；我方資料往來有「送出期限」。若已填的任務期限其實是查核或會議當日，可在任務頁選「將期限改為行程」，沿用名稱與日期。</dd></div>
+<div><dt>交件與核對提醒</dt><dd>例如「取得謄本」，標籤是「等小林」。登記收到謄本後，這筆跟進結束，首頁改為提醒核對當次收到的版本。若缺頁，記錄「請補件」後即可看到補件對象與下次跟進日。</dd></div>
+<div><dt>等小林／等對方</dt><dd>東西在別人手上，等他交件、補件、回覆或確認。每一頁都這樣寫；沒有填對象的名字時寫「等對方」。</dd></div>
+<div><dt>跟進日</dt><dd>預定再次聯絡對方或確認進度的日期。另訂跟進日後，依跟進日提醒，仍依交件日判斷逾期。</dd></div>
+<div><dt>日期寫法</dt><dd>7 天內寫「今天、明天、後天、N 天後」，前一天寫「昨天」，其餘寫月／日，跨年才加年份。過了期限還沒完成寫「逾期 N 天」。時間軸依日曆排列，直接寫月／日。案件還有幾天交付一律寫「N 天後」，日期放在旁邊，方便上下比較。</dd></div>
+<div><dt>到期／逾期</dt><dd>交件日當天標「今天」。超過交件日仍未收到，才標示「逾期」。</dd></div>
+<div><dt>預計／約定／實際</dt><dd>預計是目前估的日期；約定是已談好的日期；實際是事情發生的日期。</dd></div>
+</dl></section>
+<section id="files"><h2>文件與往來</h2><dl>
+<div><dt>資料／文件／檔案</dt><dd>「監察報告」是一份文件；收到或上傳的 PDF 是檔案。同一份文件可以更新版本。「資料」只用在資料往來與清單，指要索取或送出的內容，可以是一份或數份文件。</dd></div>
+<div><dt>文件庫／共用文件</dt><dd>文件庫放各案件可使用的文件。從文件庫加入同一份謄本，兩個案件都找得到。</dd></div>
+<div><dt>新增版本</dt><dd>把修改後的檔案接在同一份文件底下。<small>任務交回、核對或送出時記下的版本，日後仍開當時那一版。</small></dd></div>
+<div><dt>記錄收件／核對／確認</dt><dd>「記錄收件」是我方記下已收到對方交回的東西；「核對」是我方檢查內容是否符合要求；「確認」只用在人對結果的確認，例如確認完成、對方已確認。對方的動作叫交件或交回。<small>謄本收到後發現缺頁，可以記下原因並請對方補件。</small></dd></div>
+<div><dt>交回／記錄送出／交付</dt><dd>交回（交件）是對方把任務結果給下一位接手的人；「記錄送出」是我方把準備好的資料送給對象，並登記對象、日期與版本；對方回覆後按「記錄對方回覆」。交付是把案件約好的最終結果交出去。</dd></div>
+<div><dt>文件履歷</dt><dd>每份文件的收件、退件與送出紀錄。從文件履歷記錄某次送出的回覆，任務清單也會更新。若同批文件只有一份退回，可只選那一份，其餘繼續等回覆。</dd></div>
+<div><dt>來源任務</dt><dd>清單項目使用指定任務交回的結果。來源任務交回新版後，清單可重新核對。</dd></div>
+</dl></section>
+<section id="views"><h2>畫面與紀錄</h2><dl>
+<div><dt>我的任務</dt><dd>「輪到我」列出要自己處理的事項；任務剩下的是簡單子任務時合併成一行，用任務的名稱，寫明還有幾項未完成，可展開逐項完成。今天要處理的依原因分段：「逾期」「今天」「核對」「確認完成」「補件」，只有一件時不分段，原因由那一列的標籤或按鈕說。標題就是那件事，例如「取得謄本」；同一件事只列一次。之後才要做的標日期或「未排定」；沒有期限、也沒有人在等你的任務放在「其他任務」層，列得較小。按標題或列都是開啟任務；要做的動作按列上寫明的按鈕。按鈕若只是開頁，叫「開啟任務」「開啟清單」「核對清單」；其餘（標記完成、記錄收件…）是實際動作。「我在跟進」列出在別人手上的事與跟進日，標籤寫等誰，例如「等小林」；沒有填對象時寫「等對方」。標題寫等什麼，例如「交件 · 取得謄本」；標籤是逾期或今天時，等誰寫在標題下面。兩個動作可以屬於同一項任務。</dd></div>
+<div><dt>今日 N 與「輪到我 N」</dt><dd>首頁最大的數字、「輪到我」標題、其他頁面側欄「我的任務」右邊的數字（手機在頂列）是同一個數：逾期、今天到期、等你核對、等你處理的事，每件算一次。旁邊的「逾期」「今天」「核對」「補件」是它的組成，點了會跳到那一類的第一件。逾期最久的最多三件字放大。</dd></div>
+<div><dt>之後到期</dt><dd>輪到你做、有期限但還沒到今天的任務。列在「輪到我」下方，不算進「今日 N」。</dd></div>
+<div><dt>最近的交付</dt><dd>依交付日排的案件，最近的一個字最大，寫還有幾天、輪到你幾件、逾期幾件。案件本身要你做的事也寫在這裡，例如「必要任務已完成，實際交付後請登記」。</dd></div>
+<div><dt>新增</dt><dd>側欄搜尋右邊的<svg class="ico" aria-hidden="true"><use href="#i16-plus"/></svg>（手機在頂列）。點開選「新增任務」「新增案件」或「新增紀錄」；從首頁新增任務時，表單第一格選要放進哪個案件。</dd></div>
+<div><dt>狀況標記（各頁相同）</dt><dd><svg class="ico late" aria-hidden="true"><use href="#i16-late"/></svg> 緊急：逾期、有未解決的問題。<svg class="ico today" aria-hidden="true"><use href="#i16-today"/></svg> 要處理：今天到期、核對、確認完成、補件。<svg class="ico wait" aria-hidden="true"><use href="#i16-wait"/></svg> 等別人：寫「等小林」，沒有名字寫「等對方」。小圓點是正常。收合的任務與案件會加總底下的狀況，例如「逾期 2 · 核對 3」。案件列表、案件頁、時間軸和拓樸圖用同一套標記。拓樸圖按「只看要注意的」會讓正常的節點變淡。</dd></div>
+<div><dt>拓樸圖</dt><dd>顯示案件交付目標、主要任務與子任務。分支連接所屬任務。各分支在右側匯合至案件的交付日期。點選日期可查看案件時間軸，必要任務與交付條件仍依案件設定。</dd></div>
+<div><dt>開啟／<svg class="ico" aria-hidden="true"><use href="#i16-out"/></svg></dt><dd>按鈕或連結會帶你到站內另一頁，一律叫「開啟」；做了實際動作的按鈕才用動詞，例如「記錄收件」「標記完成」。<svg class="ico" aria-hidden="true"><use href="#i16-out"/></svg> 只用在會另開分頁的外部連結或檔案。</dd></div>
+<div><dt>搜尋</dt><dd>手機與電腦都叫「搜尋」，可找案件、任務、問題與文件，也可直接下指令。</dd></div>
+<div><dt>案件總覽／任務板</dt><dd>案件總覽看整案目標與進度；任務板按任務狀態安排任務。</dd></div>
+<div><dt>今日要處理</dt><dd>按側欄「我的任務」右邊的數字（手機按頂列「今日 N」）打開的面板。N＝逾期、今天到期、等我核對、等我處理的任務，每件算一次，和首頁「輪到我」同一份清單。面板下方另列「接下來 7 天」的期限、行程與重要日期，以及「其他提醒」，這兩節不算進 N。</dd></div>
+<div><dt>問題 N</dt><dd>側欄「問題」的數字（手機在頂列），等於還沒解決的問題數，不含已交付的案件。點開是「待解決問題」清單；已交付案件若還有未解決的問題，清單最下面會寫有幾個，可展開。</dd></div>
+<div><dt>僅存本機／已儲存／沒有儲存</dt><dd>側欄最下面、名字底下說資料存了沒（手機在頂列最右邊）。平常寫「僅存本機」：資料只在這台裝置的這個瀏覽器。「沒有儲存」表示上次的變更沒有存進去，畫面已回到變更前；「需要重新載入」表示另一個分頁有較新的資料。點它可以看怎麼處理。</dd></div>
+<div><dt>單案</dt><dd>在「案件」「拓樸圖」「時間軸」選了一個案件時，今日與問題兩個數字只算那個案件，旁邊會標「單案」。按「顯示全部案件」恢復。手機在案件頁、任務頁裡，數字仍是全部案件，所以按鈕後面標「全部案件」；篩選的若不是眼前這個案件，直接寫那個案件的案名。</dd></div>
+<div><dt>要處理與跟進</dt><dd>案件總覽列出待核對的交件、待補的資料，以及需要聯絡的對象。例如首頁預覽已交回時，可直接開啟那一項核對。</dd></div>
+<div><dt>案件行程</dt><dd>會議、來訪或現場查核等一次性事件。從案件總覽新增即屬整案，從任務內新增即屬該任務。當天可在「我的任務」查看，改期或取消都沿用原行程。過了日期會移到過往行程，實際舉行後才記錄結果。若查核本身就是整項任務，可在同一次儲存完成兩者。</dd></div>
+<div><dt>時間軸</dt><dd>按日期看已發生、目前進行和預定的事。同一天可以有多項任務。</dd></div>
+<div><dt>問題／決策</dt><dd>記下遇到的問題，再在該問題下記錄採取的做法及理由。</dd></div>
+<div><dt>更新進度／新增紀錄</dt><dd>「更新進度」會把任務的「目前進度」換成新內容，也記進歷程；「新增紀錄」只加一筆備註，不改目前進度。</dd></div>
+<div><dt><svg class="ico" aria-hidden="true"><use href="#i16-more"/></svg> 更多操作</dt><dd>每一列任務右邊的按鈕，收著這一列能做的事：新增子任務、開啟、編輯、指派，以及移除、取消這項或恢復。只列出現在做得到的。</dd></div>
+<div><dt>取消／移除／刪除</dt><dd>「取消這項」是決定不做了，內容與歷程保留，隨時可恢復。「移除」是把空的子任務、清單項目或文件從這裡拿掉，文件本身仍在文件庫。「刪除」是資料本身消失，紀錄只留下名稱、誰、何時；永久刪除案件無法復原，刪過哪些案件可在「設定」的「資料與備份」查到。</dd></div>
+<div><dt>完成說明／補充說明／附檔</dt><dd>勾選子任務後，該列可以寫一句怎麼完成的，或附上檔案，都可以留空。幾秒沒動會收起，按「補充說明」再打開。寫的內容記在同一筆完成紀錄。<small>例：勾選「確認簽署人」，說明寫「林先生電話確認」。</small></dd></div>
+<div><dt>復原／已復原</dt><dd>完成、核對、收件、送出、撤回指派、移除之後，都可以按「復原」回到動作之前；之後已有新的動作就不能復原。紀錄不會消失，會標「已復原」，並寫下誰在什麼時候復原。</dd></div>
+<div><dt>設定</dt><dd>電腦按側欄下方的「設定」，手機按「更多」。可選深色、淺色或跟隨系統，調整文字大小，選語言，填我的名字，匯出與還原備份。選了就生效，下次開啟仍記得。</dd></div>
+<div><dt>管理案件</dt><dd>電腦按左上角的工作台名稱，手機按「更多」。建立案件，或封存、還原、永久刪除案件。只管眼前這個案件時，在案件頁按「管理這個案件」。</dd></div>
+<div><dt>我的名字</dt><dd>在「設定」填寫。之後的每筆紀錄會寫這個名字、時間，以及是在哪個畫面做的。沒填時寫「我」。</dd></div>
+<div><dt>記錄／紀錄</dt><dd>按「記錄收件」登記已收到的文件。「任務紀錄」保留辦理經過，「文件履歷」可查每一版的收件、退件與送出紀錄。</dd></div>
+<div><dt>備份／還原／封存</dt><dd>備份可保存案件與附件，還原可取回備份內容。都在「設定」的「資料與備份」。還原後可在那裡按「復原上次還原」，只限最近一次。封存會將案件移出日常清單，日後仍可查閱，在「管理案件」還原。</dd></div>
+</dl></section>
+<section id="old"><h2>舊畫面上的名稱</h2><dl>
+<div><dt>專案／案子</dt><dd>現在統稱「案件」。</dd></div>
+<div><dt>任務關係圖／拓撲圖</dt><dd>現在叫「拓樸圖」。</dd></div>
+<div><dt>交付全貌</dt><dd>現在叫「案件總覽」。</dd></div>
+<div><dt>主要成果／子成果</dt><dd>畫面上可指派、可設期限的項目，現在叫「任務」或「子任務」。交回的內容稱為「任務結果」。</dd></div>
+<div><dt>工作／子工作／待辦／步驟／小事項</dt><dd>現在統一叫「任務」或「子任務」。獨立分工的事是任務；放在任務底下的是子任務，其中不需指派的子任務勾選完成即可。</dd></div>
+<div><dt>承接人</dt><dd>現在叫「負責人」；任務上要聯絡的人填在「聯絡窗口」。</dd></div>
+<div><dt>提交／提供文件／記錄交回</dt><dd>我方送出資料現在叫「記錄送出」；收下對方交回的東西叫「記錄收件」。</dd></div>
+<div><dt>關聯任務</dt><dd>在清單上找「來源任務」，選擇哪項任務會交回這份資料。</dd></div>
+<div><dt>案件與備份</dt><dd>現在分成兩處：案件的建立、封存、還原、刪除在「管理案件」；備份、還原與我的名字在「設定」。舊紀錄上仍會看到這個名稱。</dd></div>
+<div><dt>優先處理</dt><dd>現在叫「今日要處理」。</dd></div>
+<div><dt>待處理</dt><dd>任務狀態現在叫「未開始」；首頁標籤改寫要做的動作，例如「核對」「補件」。</dd></div>
+<div><dt>附件</dt><dd>現在統一叫「文件」；電腦裡的 PDF 等實體才叫「檔案」。</dd></div>
+<div><dt>驗收標準／怎樣算完成</dt><dd>現在統一叫「完成標準」。</dd></div>
+<div><dt>新增進度</dt><dd>現在叫「新增紀錄」。</dd></div>
+<div><dt>需補正</dt><dd>清單上顯示「待補件」。可在該項寫下缺什麼、哪裡要改。</dd></div>
+<div><dt>文件紀錄</dt><dd>現在叫「文件履歷」。</dd></div>
+</dl></section>
+</main></body></html>
