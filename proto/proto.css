@@ -51,23 +51,53 @@ html.fx-d:not([data-theme="light"]) :is(.d-now-number, .d-next-days b, .d-delive
 html.fx-d :is(.cd0.u b, .u b, .d-delivery-end.is-late b){text-shadow:0 0 22px rgb(255 107 92/.6)}
 html.fx-d .d-now-number{filter:drop-shadow(0 0 26px rgb(170 200 255/.28))}
 /* E 頁面那一塊的光（加重版） */
-html.fx-e:not([data-theme="light"]) main#workspace{background:radial-gradient(980px 520px at 14% -8%,rgb(124 164 255/.27),transparent 64%),radial-gradient(760px 520px at 104% 108%,rgb(124 164 255/.1),transparent 62%),rgb(10 13 19)!important;box-shadow:inset 0 1px 0 rgb(255 255 255/.1),0 0 0 1px rgb(0 0 0/.5),0 24px 60px rgb(0 0 0/.45)!important;border-color:rgb(176 198 226/.1)!important}
+html.fx-e:not([data-theme="light"]) main#workspace{background:radial-gradient(980px 520px at 14% -8%,rgb(124 164 255/.2),transparent 64%),radial-gradient(760px 520px at 104% 108%,rgb(124 164 255/.1),transparent 62%),rgb(10 13 19)!important;box-shadow:inset 0 1px 0 rgb(255 255 255/.1),0 0 0 1px rgb(0 0 0/.5),0 24px 60px rgb(0 0 0/.45)!important;border-color:rgb(176 198 226/.1)!important}
 /* A 線有方向：交付點的光（線的漸層由 proto.js 加） */
 html.fx-a .d-delivery-end > .ico{filter:drop-shadow(0 0 6px rgb(200 220 255/.6))}
-/* F 動態 */
+/* F 動態（第二版：照使用情境分級） */
+html{--px-k:1;--px-out:cubic-bezier(.23,1,.32,1);--px-io:cubic-bezier(.77,0,.175,1);--px-dr:cubic-bezier(.32,.72,0,1)}
 @media (prefers-reduced-motion: no-preference){
-html.fx-f svg.flow path.px-draw{stroke-dasharray:1;stroke-dashoffset:1;animation:px-draw .75s cubic-bezier(.22,.7,.24,1) forwards}
-html.fx-f svg.flow path.px-draw:nth-child(3n){animation-delay:.06s} html.fx-f svg.flow path.px-draw:nth-child(3n+1){animation-delay:.12s}
-html.fx-f.px-enter :is(.tr, .d-home-row, .kd, .fw, .docs-row, .d-map-open, .d-delivery-end){animation:px-rise .42s cubic-bezier(.22,.7,.24,1) both}
-html.fx-f.px-enter :is(.tr, .d-home-row, .kd, .fw, .docs-row):nth-child(2){animation-delay:.03s} html.fx-f.px-enter :is(.tr, .d-home-row, .kd, .fw, .docs-row):nth-child(3){animation-delay:.06s} html.fx-f.px-enter :is(.tr, .d-home-row, .kd, .fw, .docs-row):nth-child(4){animation-delay:.09s} html.fx-f.px-enter :is(.tr, .d-home-row, .kd, .fw, .docs-row):nth-child(n+5){animation-delay:.12s}
-html.fx-f :is(button, .v-item, .project-tab, .kd){transition:transform .09s, background-color .14s, border-color .14s, color .14s, box-shadow .18s}
-html.fx-f :is(button:not(.tr button), .kd):active{transform:scale(.975)}
-html.fx-f side-panel, html.fx-f [role="menu"], html.fx-f dialog[open]{animation:px-pop .2s cubic-bezier(.22,.7,.24,1) both}
+/* 1 按下：只有真正的按鈕。按下快（60）、放開慢（160） */
+html.fx-f :is(.d-action,.secondary-action,.primary-action,.d-home-action,.tac button,.v-add,.w-project-tools button,.project-deadline-control button,.tr > .act){transition:transform calc(160ms*var(--px-k)) var(--px-out),background-color 120ms ease,border-color 120ms ease,color 120ms ease,box-shadow 160ms ease!important;translate:none!important}
+html.fx-f :is(.d-action,.secondary-action,.primary-action,.d-home-action,.tac button,.v-add,.w-project-tools button,.project-deadline-control button,.tr > .act):active:not(:disabled){transform:scale(.97);transition-duration:calc(60ms*var(--px-k)),120ms,120ms,120ms,160ms!important}
+/* 2 常用的切換（側邊欄、分頁）：不位移，只有很短的淡入 */
+html.fx-f.px-swap :is(#list-view,#map-view,#project-room){animation:px-fade calc(110ms*var(--px-k)) ease-out both}
+html.fx-f.px-tab #project-room-content{animation:px-fade calc(110ms*var(--px-k)) ease-out both}
+/* 3 往裡走／退回來：有方向，讓人知道是進去還是出來 */
+html.fx-f.px-in :is(#list-view,#map-view,#project-room){animation:px-in calc(240ms*var(--px-k)) var(--px-out) both}
+html.fx-f.px-back :is(#list-view,#map-view,#project-room){animation:px-back calc(200ms*var(--px-k)) var(--px-out) both}
+/* 4 選單：從按的那個點長出來 */
+html.fx-f .d-row-pop{transition:opacity calc(140ms*var(--px-k)) var(--px-out),transform calc(140ms*var(--px-k)) var(--px-out)}
+@starting-style{html.fx-f .d-row-pop{opacity:0;transform:scale(.955)}}
+/* 5 右邊的面板：像抽屜，進來 260、內容晚一步 */
+html.fx-f .tm-pnl.px-new{animation:px-drawer calc(260ms*var(--px-k)) var(--px-dr) both}
+html.fx-f .tm-pnl.px-new > :not(header){animation:px-fade calc(200ms*var(--px-k)) ease-out calc(70ms*var(--px-k)) both}
+/* 6 對話框：原本就有，只換曲線、加一點點縮放 */
+html.fx-f dialog{transition-timing-function:var(--px-out)}
+@starting-style{html.fx-f dialog[open]{scale:.985}}
+html.fx-f dialog[open]{scale:1;transition:opacity calc(200ms*var(--px-k)) var(--px-out),translate calc(200ms*var(--px-k)) var(--px-out),scale calc(200ms*var(--px-k)) var(--px-out),display 120ms allow-discrete,overlay 120ms allow-discrete}
+/* 7 開場（每個畫面這次使用只播一次）：前 8 列依序浮上來 */
+html.fx-f.px-first :is(.d-home-row:not(.d-home-sub),.tr,.kd,.docs-row,.fw){animation:px-rise calc(300ms*var(--px-k)) var(--px-out) both}
+html.fx-f.px-first :is(.d-home-row:not(.d-home-sub),.tr,.kd,.docs-row,.fw):nth-child(2){animation-delay:calc(35ms*var(--px-k))}
+html.fx-f.px-first :is(.d-home-row:not(.d-home-sub),.tr,.kd,.docs-row,.fw):nth-child(3){animation-delay:calc(70ms*var(--px-k))}
+html.fx-f.px-first :is(.d-home-row:not(.d-home-sub),.tr,.kd,.docs-row,.fw):nth-child(4){animation-delay:calc(105ms*var(--px-k))}
+html.fx-f.px-first :is(.d-home-row:not(.d-home-sub),.tr,.kd,.docs-row,.fw):nth-child(5){animation-delay:calc(140ms*var(--px-k))}
+html.fx-f.px-first :is(.d-home-row:not(.d-home-sub),.tr,.kd,.docs-row,.fw):nth-child(n+6){animation-delay:calc(175ms*var(--px-k))}
 }
-@keyframes px-draw{to{stroke-dashoffset:0}}
-@keyframes px-rise{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:none}}
-@keyframes px-pop{from{opacity:0;transform:translateY(-4px) scale(.985)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion: reduce){html.fx-f :is(.px-swap,.px-in,.px-back) :is(#list-view,#map-view,#project-room){animation:px-fade 120ms ease-out both}}
+@keyframes px-fade{from{opacity:.25}}
+@keyframes px-in{from{opacity:0;transform:translateX(14px)}}
+@keyframes px-back{from{opacity:0;transform:translateX(-14px)}}
+@keyframes px-rise{from{opacity:0;transform:translateY(6px)}}
+@keyframes px-drawer{from{opacity:0;transform:translateX(18px)}}
+/* A 線（第二版）：每條路各自一段，越接近交付越亮；滑到一件任務，它到交付的那條路會亮起來 */
+.px-routes path{fill:none;stroke-width:1.5;stroke-linecap:round;transition:opacity 220ms ease,stroke-width 220ms ease}
+html.fx-a .px-hl .px-routes path{opacity:.32}
+html.fx-a .px-hl .px-routes path.on{opacity:1;stroke:#fff;stroke-width:2;filter:drop-shadow(0 0 5px rgb(190 215 255/.75));transition-duration:120ms}
+html.fx-a .d-delivery-end > .ico{transition:filter 220ms ease,transform 220ms var(--px-out)}
+html.fx-a .d-delivery-end.px-on > .ico{filter:drop-shadow(0 0 10px rgb(215 230 255/.95));transform:scale(1.12)}
 /* 原型開關（只在這個原型裡有） */
 #px-bar{position:fixed;z-index:99999;left:50%;bottom:10px;transform:translateX(-50%);display:flex;flex-wrap:wrap;gap:4px 12px;align-items:center;max-width:calc(100vw - 24px);padding:7px 12px;border-radius:8px;background:#f4e04d;color:#111;font:500 12px/1.3 system-ui,sans-serif;box-shadow:0 8px 30px rgb(0 0 0/.5)}
 #px-bar b{font-weight:700} #px-bar label{display:inline-flex;gap:4px;align-items:center;cursor:pointer;white-space:nowrap} #px-bar input{margin:0} #px-bar button{border:1px solid #111;border-radius:4px;background:none;color:#111;font:inherit;padding:1px 7px;cursor:pointer}
-#px-bar.min label, #px-bar.min .all{display:none}
+#px-bar.min label, #px-bar.min .all, #px-bar.min select, #px-bar.min .sp{display:none}
+#px-bar select{font:inherit;border:1px solid #111;border-radius:4px;background:none;color:#111}
