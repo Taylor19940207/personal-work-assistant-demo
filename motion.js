@@ -92,7 +92,9 @@
   // 手機上底下的東西不可以在手指下跑（mobile.css 的同一條規則）：位置立刻到，只有新出現的淡入。
   const still = () => quiet() || calm() || coarse.matches;
   const seenPart = (element, height) => Math.min(height, Math.max(0, innerHeight - element.getBoundingClientRect().top / 1)); // 只走看得到的那一段，長清單才不會一閃就過
+  const calmDown = element => settle([...live.keys()].filter(animation => animation.effect?.target === element)); // 同一塊還在走就先到底，它暫時改的樣式才會還回去
   function grow(element, { from = 0, frame } = {}) {
+    calmDown(element);
     if (!visible(element)) return;
     fade(element, ms("fold"), 0);
     if (still()) return;
@@ -152,6 +154,7 @@
   }
   // 案件列表的一塊：內容收在裡面，用 class 藏。收的時候先留著，走完才藏
   function fold(element, closing) {
+    calmDown(element);
     if (!closing) return grow(element);
     if (still()) return;
     const shown = getComputedStyle(element).display; element.style.setProperty("display", shown === "none" ? "block" : shown, "important"); element.style.overflow = "clip";

@@ -20,6 +20,8 @@ body :is(.v-btn, .d-action, .primary-action, .secondary-action, .record-state, .
   scale: .97;
   transition-duration: var(--m-press);
 }
+/* 只有樣子縮，按得到的範圍不縮：不然按在邊上時，邊緣從手指底下縮走，放開在外面，那一下就不算。縮放中的元素是這一層的定位基準，不影響版面 */
+body :is(.v-btn, .d-action, .primary-action, .secondary-action, .record-state, .d-home-action, .v-ib, .ib, .ad, .v-add, .dialog-close, .map-key, .project-deadline-control button, dialog footer button, .dialog-actions button):not(.m-menu-body > *, :disabled):active::before { content: ""; position: absolute; inset: -6px; }
 body :is(.v-ib, .ib):not(:disabled):active { scale: .92; } /* 28 的方塊縮 3% 不到一個像素，看不出來 */
 button, a, label, summary, [role="menuitem"] { -webkit-tap-highlight-color: transparent; } /* 有自己的回應，不要引擎再閃一塊 */
 
