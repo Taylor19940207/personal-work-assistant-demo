@@ -90,11 +90,28 @@
   --radius: 4px;               /* 只有這一級：按鈕、欄位、標籤、卡、浮層。圓點直接寫 50% */
 
   /* ---------- 動態 */
-  --t-fast: 130ms;             /* 顏色、底色 */
-  --t-enter: 200ms;            /* 浮層出現、展開 */
-  --t-exit: 120ms;             /* 浮層離開 */
-  --t-move: 240ms;             /* 拓樸圖節點與鏡頭移位 */
-  --ease: cubic-bezier(.22, .7, .24, 1);
+  /* 一種情境一個時長，全站只有這一組；motion.js 讀的也是這裡。為什麼是這些數字：design/v4/motion-spec.md。
+     時間照「眼睛看得到的時間」選：--e-out 前三分之一就走完九成，所以 360 看起來約 130。鍵盤觸發的一律沒有（motion.css 的 by-key）。 */
+  --m-press: 100ms;  --m-release: 200ms;   /* 按下縮、放開回 */
+  --m-color: 160ms;                        /* 滑過、選中、焦點以外的顏色 */
+  --m-swap: 150ms;                         /* 側欄、分頁：只有淡入 */
+  --m-drill: 360ms;  --m-back: 300ms;      /* 往裡走、退回：--far 的距離＋淡入 */
+  --m-menu: 200ms;   --m-menu-out: 120ms;  /* 選單 */
+  --m-dialog: 280ms; --m-dialog-out: 160ms;/* 對話框、表單、設定 */
+  --m-drawer: 380ms; --m-drawer-out: 260ms;/* 右側面板、手機的底部面板 */
+  --m-beat: 70ms;                          /* 面板的內容晚一拍 */
+  --m-toast: 340ms;  --m-toast-out: 200ms;
+  --m-fold: 260ms;   --m-fold-out: 200ms;  /* 展開、收合的高度 */
+  --m-tick: 240ms;   --m-calm: 320ms;      /* 勾畫出來；那一列退成完成的樣子 */
+  --m-lift: 160ms;   --m-drop: 300ms;      /* 卡片拿起、放下 */
+  --m-rise: 420ms;   --m-step: 45ms;       /* 開場：一列，與下一列隔多久 */
+  --m-far: 8px;                            /* 換一層橫移多遠。要小於最小的可按處（20）的一半：剛到新的一頁馬上按，也按得到；量過 24 與 14 都會漏 */
+  --e-out: cubic-bezier(.23, 1, .32, 1);     /* 進與出 */
+  --e-drawer: cubic-bezier(.32, .72, 0, 1);  /* 抽屜 */
+  --e-move: cubic-bezier(.45, .05, .15, 1);  /* 已經在畫面上的東西換位置 */
+  /* 舊名字，還有人用 */
+  --t-fast: var(--m-color); --t-enter: var(--m-fold); --t-exit: var(--m-dialog-out); --t-move: var(--m-move);
+  --m-move: 260ms; --ease: var(--e-out);
 }
 
 /* ---------- 顏色：淺色 */
@@ -197,8 +214,9 @@
   }
 }
 
+/* 減少動態：位移與縮放拿掉，顏色與透明度照舊（motion.css）。--t-move 只給位移用，所以是 0。 */
 @media (prefers-reduced-motion: reduce) {
-  :root { --t-fast: 0ms; --t-enter: 0ms; --t-exit: 0ms; --t-move: 0ms; }
+  :root { --t-move: 0ms; --m-far: 0px; }
 }
 
 /* ==================== 第二版（design/v2/DESIGN-SYSTEM-v2.md）。只有 v2.css 用：外殼、設定、之後改版的頁面。各頁都改完後，上面沒有人用的名字再刪。 */
@@ -225,7 +243,7 @@
   --hair: rgb(176 198 226 / .11); --hair2: rgb(176 198 226 / .17);
   --lit: inset 0 1px 0 rgb(255 255 255 / .06); --sh-ctl: 0 1px 2px rgb(0 0 0 / .4); --sh-page: var(--lit), 0 8px 32px rgb(0 0 0 / .3); --sh-pic: 0 0 0 1px var(--hair2), 0 16px 40px rgb(0 0 0 / .42);
   --sh-dlg: 0 0 0 1px rgb(0 0 0 / .6), 0 24px 64px rgb(0 0 0 / .6), 0 4px 16px rgb(0 0 0 / .4); --veil: rgb(2 4 7 / .56);
-  --ac: rgb(156 196 255); --ac-d: rgb(92 146 232); --ur: rgb(255 107 92); --glow: rgb(86 134 214 / .15); --pri-lit: rgb(255 255 255 / .35); --late-glow: drop-shadow(0 0 5px color-mix(in srgb, var(--ur) 45%, transparent));
+  --ac: rgb(156 196 255); --ac-d: rgb(92 146 232); --ur: rgb(255 107 92); --glow: rgb(86 134 214 / .15); --pri-lit: rgb(255 255 255 / .35);
   /* 下拉、日期、時間、清除：瀏覽器的零件只吃圖檔，所以同一套線條（icons.svg 的 16 格、1.5）在這裡另寫一份 */
   --pic-down: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='rgb(169 180 194)' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3.5 6 8 10.5 12.5 6'/%3E%3C/svg%3E"); --pic-close: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='rgb(169 180 194)' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 4 12 12M12 4 4 12'/%3E%3C/svg%3E"); --pic-day: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='rgb(169 180 194)' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 3.5H12A1.5 1.5 0 0 1 13.5 5V12A1.5 1.5 0 0 1 12 13.5H4A1.5 1.5 0 0 1 2.5 12V5A1.5 1.5 0 0 1 4 3.5ZM2.5 6.75H13.5M5.5 2V4.5M10.5 2V4.5'/%3E%3C/svg%3E"); --pic-time: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='rgb(169 180 194)' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M8 2.25A5.75 5.75 0 1 1 8 13.75A5.75 5.75 0 1 1 8 2.25ZM8 5V8L10.25 9.5'/%3E%3C/svg%3E");
 }
@@ -234,7 +252,7 @@
   --hair: rgb(22 40 66 / .12); --hair2: rgb(22 40 66 / .2);
   --lit: inset 0 1px 0 rgb(255 255 255 / .9); --sh-ctl: 0 1px 2px rgb(22 40 66 / .1); --sh-page: 0 1px 3px rgb(22 40 66 / .1); --sh-pic: 0 0 0 1px var(--hair2), 0 14px 32px rgb(22 40 66 / .2);
   --sh-dlg: 0 0 0 1px rgb(22 40 66 / .14), 0 24px 64px rgb(22 40 66 / .26), 0 4px 16px rgb(22 40 66 / .12); --veil: rgb(22 32 48 / .3);
-  --ac: rgb(11 87 194); --ac-d: rgb(11 87 194); --ur: rgb(190 40 26); --glow: rgb(60 120 220 / .09); --late-glow: none;
+  --ac: rgb(11 87 194); --ac-d: rgb(11 87 194); --ur: rgb(190 40 26); --glow: rgb(60 120 220 / .09);
   /* 下拉、日期、時間、清除：瀏覽器的零件只吃圖檔，所以同一套線條（icons.svg 的 16 格、1.5）在這裡另寫一份 */
   --pic-down: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='rgb(63 74 87)' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3.5 6 8 10.5 12.5 6'/%3E%3C/svg%3E"); --pic-close: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='rgb(63 74 87)' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 4 12 12M12 4 4 12'/%3E%3C/svg%3E"); --pic-day: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='rgb(63 74 87)' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 3.5H12A1.5 1.5 0 0 1 13.5 5V12A1.5 1.5 0 0 1 12 13.5H4A1.5 1.5 0 0 1 2.5 12V5A1.5 1.5 0 0 1 4 3.5ZM2.5 6.75H13.5M5.5 2V4.5M10.5 2V4.5'/%3E%3C/svg%3E"); --pic-time: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='rgb(63 74 87)' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M8 2.25A5.75 5.75 0 1 1 8 13.75A5.75 5.75 0 1 1 8 2.25ZM8 5V8L10.25 9.5'/%3E%3C/svg%3E");
 }
@@ -255,3 +273,38 @@
   :root, [data-text] { --t-ui: .9375rem; --t-sub: .8125rem; --t-task: .9375rem; --t-sec: 1rem; --t-dlg: 1.0625rem; --t-hero: 3.75rem; --t-due: 1.875rem; --h-item: 52px; --h-row: 52px; --h-btn: 44px; --h-in: 44px; --pad: 16px; --g2: 24px; }
   [data-text="large"] { --t-ui: 1.0625rem; --t-sub: .9375rem; --t-task: 1.0625rem; }
 }
+
+/* ==================== 線、分隔線、主要按鈕、大數字、頁面的光（v4，2026-12-28）。深色一組、淺色一組，名字一樣；淺色先是保守值（和之前一樣的樣子），由 LIGHT 定。
+   線的顏色一律不透明：很多條匯在一起時不會越疊越亮，亮度只由走到哪裡決定。 */
+:root, [data-theme="dark"] {
+  --flow-w: 1.5px; --flow-w-rest: 1.5px; --flow-w-lit: 2px;   /* 粗細：走著的、還沒走到的、亮起的 */
+  --num-w1: 200; --num-w2: 300;                   /* 大數字的字重：一頁最大的那一個、其餘 26 以上 */
+  --flow-in: 120ms; --flow-out: 220ms;            /* 亮起、放掉 */
+  --flow-rest: rgb(62 72 87); --flow-end: rgb(226 236 250);              /* 還沒走到的線：前面一大段、進交付那一點 */
+  --flow-done-rest: rgb(69 118 94); --flow-done-end: rgb(136 224 178);
+  --flow-lit: rgb(176 194 219); --flow-lit-end: rgb(250 252 255); --flow-lit-up: rgb(134 149 171); --flow-lit-wait: rgb(190 208 230); /* 指到的那條路：這一件、進交付、來的路、等人 */
+  --flow-back: .56; --flow-back-late: .78;        /* 其餘退到多淡；逾期退得少 */
+  --flow-halo: rgb(198 220 255); --flow-halo-rest: rgb(120 156 214 / .7); --flow-goal: drop-shadow(0 0 7px color-mix(in srgb, currentColor 70%, transparent)); --flow-goal-line: drop-shadow(0 0 6px rgb(200 218 246 / .6));
+  /* 分隔線：從左邊的字開始，往右淡掉。sep 列與列，sep2 標題底下。用法：border-top: 1px solid var(--hair); border-image: var(--sep) 1（none 就是一般的線） */
+  --sep: linear-gradient(90deg, rgb(176 198 226 / .17), rgb(176 198 226 / .085) 58%, transparent); --sep2: linear-gradient(90deg, rgb(176 198 226 / .28), rgb(176 198 226 / .12) 55%, transparent);
+  /* 主要按鈕：面蓋在 --ac 上（上緣亮、下緣沉），影是上緣一條光＋底下一點同色的光。只給主要的那一顆 */
+  --pri-face: linear-gradient(rgb(255 255 255 / .3), rgb(255 255 255 / 0) 62%, rgb(38 84 168 / .16)); --pri-shade: inset 0 1px 0 rgb(255 255 255 / .5), 0 1px 2px rgb(0 0 0 / .4), 0 7px 16px -7px color-mix(in srgb, var(--ac) 58%, transparent);
+  /* 大數字：上面比原來的字更亮，下緣才沉下去；整個字的平均亮度不低於原來 */
+  --num-face: linear-gradient(rgb(255 255 255) 58%, rgb(184 199 226) 94%); --num-fill: transparent; --num-late: 0 0 18px color-mix(in srgb, var(--ur) 46%, transparent);
+  /* 工作區那一塊：左上一片很淡的光，上緣一條光 */
+  --page-face: radial-gradient(980px 520px at 12% -10%, rgb(112 154 236 / .15), transparent 66%); --sh-page: inset 0 1px 0 rgb(255 255 255 / .1), 0 8px 32px rgb(0 0 0 / .3);
+}
+:root[data-theme="light"], [data-theme="light"] { /* LIGHT 的「靜」一組（v4-NOTES）：墨在紙上，亮起＝更濃更粗，不發光。只有這一塊的名字；全站色票等老闆選了再換 */
+  --flow-w: 1.6px; --flow-w-rest: 1.6px; --flow-w-lit: 2.25px;
+  --num-w1: 300; --num-w2: 400;
+  --flow-rest: rgb(138 146 158); --flow-end: rgb(17 21 28);
+  --flow-done-rest: rgb(96 158 126); --flow-done-end: rgb(24 115 68);
+  --flow-lit: rgb(17 21 28); --flow-lit-end: rgb(17 21 28); --flow-lit-up: rgb(82 92 108); --flow-lit-wait: rgb(17 21 28);
+  --flow-back: .4; --flow-back-late: .7;
+  --flow-halo: transparent; --flow-halo-rest: transparent; --flow-goal: none; --flow-goal-line: none;
+  --sep: linear-gradient(90deg, rgb(24 32 46 / .11), rgb(24 32 46 / .06) 60%, transparent); --sep2: linear-gradient(90deg, rgb(24 32 46 / .24), rgb(24 32 46 / .1) 55%, transparent);
+  --pri-face: linear-gradient(rgb(255 255 255 / .09), rgb(255 255 255 / 0)); --pri-shade: inset 0 1px 0 rgb(255 255 255 / .22), 0 1px 2px rgb(11 50 110 / .28), 0 4px 10px -6px rgb(11 50 110 / .45);
+  --num-face: none; --num-fill: currentColor; --num-late: none;
+  --page-face: none;
+}
+@media (forced-colors: active) { :root:root, :root [data-theme] { --sep: none; --sep2: none; --pri-face: none; --page-face: none; --flow-halo: transparent; --flow-halo-rest: transparent; --flow-goal: none; --flow-goal-line: none; } }

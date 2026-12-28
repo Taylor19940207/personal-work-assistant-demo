@@ -27,7 +27,7 @@
 .w-evidence-library .evidence-item > details, .w-evidence-library .evidence-item > small { grid-column: 1 / -1; margin-top: 0; }
 .w-file-actions a { display: inline-flex; align-items: center; min-height: var(--touch); font-size: var(--fs-label); }
 .w-file-actions span { font-size: var(--fs-note); color: var(--text-2); }
-.w-version { padding: var(--s-2) 0; border-top: 1px solid var(--rule); }
+.w-version { padding: var(--s-2) 0; border-top: 1px solid var(--rule); border-image: var(--sep) 1; }
 .w-version span { font-size: var(--fs-label); color: var(--text-1); overflow-wrap: anywhere; }
 .w-version small { display: block; color: var(--text-2); font-size: var(--fs-note); }
 .evidence-item > small { display: block; color: var(--text-2); font-size: var(--fs-note); line-height: var(--lh-row); }

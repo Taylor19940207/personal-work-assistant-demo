@@ -1028,7 +1028,7 @@ const keys = data.lifecycle !== "active" ? "" : `<span class="tk-acts">${selecte
     const hub = look(cancelled ? "cancelled" : s.changed && !frozenCase(data) ? "supply" : task.status === "done" ? "done" : mark?.kind || task.status), files = window.workspaceManager?.taskFiles(project, data, task, frozen) || "", records = roadRecords(project, data, task, s, frozen), every = groups.flatMap(group => group.items.flatMap(strandsIn)).length;
     const adds = frozen ? "" : [!files && partMenu("docs", task.id, "", "", { look: "ad", text: ic("plus") + t("rec.addDoc") }), !records && partMenu("dates", task.id, "", "", { look: "ad", text: ic("plus") + t("task.addDates") })].filter(Boolean).join("");
     return `<article class="project-surface d-work-detail v2 tk${cancelled ? " d-frozen is-cancelled" : ""}${frozen ? "" : " evidence-drop"}" data-record-target="${e(task.id)}"${frozen ? "" : ` data-evidence-kind="task" data-evidence-id="${e(task.id)}"`}>
-      <section class="road${every <= 6 ? " roomy short" : ""}${cancelled ? " is-off" : ""}" data-hub="${hub}" data-icon="${{ queue: "doing", cancel: "minus" }[hub] || hub}" data-whole="${off ? "x" : hub === "done" ? "d" : ""}" aria-labelledby="tk-title"><svg class="flow" aria-hidden="true"><g></g><g></g><g></g></svg>${roadSelf(project, data, task, mark, s, off, fixed)}<div class="gs">${strands}</div>${roadEnd(project, data, task, groups, s, off, fixed, timed)}</section>
+      <section class="road${every <= 6 ? " roomy short" : ""}${cancelled ? " is-off" : ""}" data-hub="${hub}" data-task="${e(task.id)}" data-delivery="${e(project.id)}" data-icon="${{ queue: "doing", cancel: "minus" }[hub] || hub}" data-whole="${off ? "x" : hub === "done" ? "d" : ""}" aria-labelledby="tk-title"><svg class="flow" aria-hidden="true"></svg>${roadSelf(project, data, task, mark, s, off, fixed)}<div class="gs">${strands}</div>${roadEnd(project, data, task, groups, s, off, fixed, timed)}</section>
       <div class="low">${time ? `<section class="tk-time" aria-label="${t("task.time")}">${time}</section>` : ""}${files || records ? `<div class="cols">${files}${records}</div>` : ""}${adds ? `<div class="adds">${adds}</div>` : ""}</div>
     </article>`;
   }
@@ -1181,7 +1181,7 @@ const keys = data.lifecycle !== "active" ? "" : `<span class="tk-acts">${selecte
     if (host === rowSheet) {
       if (host.open) host.close();
       setTimeout(() => { if (!host.open) host.innerHTML = ""; }, 200); // after the closing fade
-    } else { host.hidden = true; host.innerHTML = ""; if (host.parentElement !== document.body) { host.popover = null; document.body.append(host); } }
+    } else { host.replaceChildren(...[...host.children].map(part => interfaceMotion.shade(part.cloneNode(true)))); host.hidden = true; setTimeout( /* what fades out is a picture: the items themselves are gone at once */ () => { if (host.hidden) host.innerHTML = ""; }, 200); if (host.parentElement !== document.body) { host.popover = null; document.body.append(host); } }
     if (giveFocusBack) (trigger.isConnected ? trigger : partMenuOf(menuKey) || menuButtonOf(id) || mapNodeOf(id))?.focus({ preventScroll: true });
   }
   // Fixed to the window, so no scrolling container can cut it off; below the button, or above when there is no room.
@@ -1194,6 +1194,7 @@ const keys = data.lifecycle !== "active" ? "" : `<span class="tk-acts">${selecte
     rowPop.style.maxHeight = `${Math.max(120, up ? above : below)}px`;
     rowPop.style.left = `${rowMenu.fromLeft ? Math.max(edge, Math.min(box.left / scale, width - edge - rowPop.offsetWidth)) : Math.max(edge, Math.min(box.right / scale, width - edge) - rowPop.offsetWidth)}px`;
     rowPop.style.top = `${up ? top - rowPop.offsetHeight - 4 : bottom + 4}px`;
+    interfaceMotion.from(rowPop, rowMenu.trigger);
   }
   function followRowMenu(event) {
     if (rowMenu?.host !== rowPop || rowPop.contains(event.target)) return;
@@ -2087,8 +2088,9 @@ const keys = data.lifecycle !== "active" ? "" : `<span class="tk-acts">${selecte
     if (done) justDone.set(step.id, { projectId, parentId: step.parentId, entryId: entry.id, base: entry.detail, note: "", draft: "", files: 0, open: true }); else justDone.delete(step.id);
     if (spot) homeKept.set(spot.taskId, spot);
     holdHeights();
+    const drawn = window.interfaceMotion.tick(step.id, done);
     if (!commit()) { if (kept) justDone.set(step.id, kept); else justDone.delete(step.id); if (spot) homeKept.delete(spot.taskId); return false; }
-    if (done) restNote(step.id);
+    drawn(); if (done) restNote(step.id);
     // The button that names the next thing keeps the focus, as it keeps its place under the pointer; a box keeps its own.
     const check = `input[data-delivery-check="${CSS.escape(step.id)}"]`, named = control.dataset.deliveryAction;
     if (focused) { const at = from && projectRoomContent.querySelector(from) || (uiState.surface === "project" ? projectRoomContent  : listView.hidden ? mobileOverview : listView); (named && at.querySelector(`button[data-delivery-action="${named}"][data-work="${CSS.escape(step.parentId)}"]`) || at.querySelector(check))?.focus({ preventScroll: true }); }
@@ -2098,8 +2100,10 @@ const keys = data.lifecycle !== "active" ? "" : `<span class="tk-acts">${selecte
   function takeBack(projectId, entryId) {
     const data = workspaceData[projectId], entry = data?.activity.find(item => item.id === entryId), removed = entry?.undo?.removed || entry?.undo?.file; let task;
     begin();
+    const drawn = entry?.completes && interfaceMotion.tick(entry.completes, false);
     try { task = undoDone(data, entryId); } catch (error) { pendingBefore = null; return showToast(userMessage(error, { what: t("say.notUndone"), next: t("say.seeTask") })); } //
     if (!commit(entry.completes || entry.reopens ? t("done.takenBack", { name: task.title, status: statusWord(task.status) }) : t(removed ? "done.takenBackRemoved" : "done.takenBackRecord", { name: recordWords(entry, "title") }))) return;
+    if (drawn) drawn();
     for (const [id, state] of justDone) if (state.entryId === entryId) { clearTimeout(state.timer); justDone.delete(id); if (![...justDone.values()].some(other => other.parentId === state.parentId)) homeKept.delete(state.parentId); }
   }
   // The order of home and of the panel: dated rows by date, then what has no date and nobody waiting.
@@ -2256,6 +2260,7 @@ const keys = data.lifecycle !== "active" ? "" : `<span class="tk-acts">${selecte
       const d = [straight ? `M${x0} ${y0}H${first[0]}` : `M${x0} ${y0}H${x}`, ends.length > 1 || !straight ? `M${x} ${y0}V${last[1] - 12}` : "", ...ends.slice(straight ? 1 : 0).map(([end, y]) => `M${x} ${y - 12}Q${x} ${y} ${Math.min(end, x + 12)} ${y}H${end}`)].join("");
       svg.innerHTML = `<path class="is-urgent" d="${d}"/>`;
     }
+    flowLines.again("home"); // the opening goes on on the new one
   }
   function drawHomeLines() {
     homeResize.disconnect(); placeHomeLines();
@@ -3005,9 +3010,12 @@ const keys = data.lifecycle !== "active" ? "" : `<span class="tk-acts">${selecte
       return;
     }
     if (name === "home-steps") {
+      const group = () => listView.querySelector(`[data-delivery-action="home-steps"][data-work="${CSS.escape(id)}"]`)?.closest(".d-home-group"), lines = group()?.querySelector(".d-home-substeps"), high = lines?.offsetHeight || 0;
       if (homeStepsOpen.has(id)) { homeStepsOpen.delete(id); for (const [step, state] of justDone) if (state.parentId === id) { clearTimeout(state.timer); justDone.delete(step); homeKept.delete(id); } }
       else homeStepsOpen.add(id);
       renderList();
+      const now = group(), under = now?.querySelector(".d-home-substeps"); // the red line beside them is measured again as they grow (homeResize)
+      if (under && under.offsetHeight > high) interfaceMotion.grow(under, { from: high }); else if (lines && now && !under) interfaceMotion.shrink([lines], ghost => now.append(ghost));
       listView.querySelector('[data-delivery-action="home-steps"][data-work="' + button.dataset.work + '"]')?.focus({preventScroll:true});
       return;
     }
@@ -3019,7 +3027,8 @@ const keys = data.lifecycle !== "active" ? "" : `<span class="tk-acts">${selecte
     if (name === "fold-case") {
       const section = button.closest(".d-portfolio-project"), folded = !section.classList.contains("is-folded");
       const { [projectId]: before, ...others } = caseFold(); appSettings.set("device", { folded: Object.fromEntries([...Object.entries(others).slice(-199), [projectId, folded]]) }); // the last ones pressed; deleted cases fall out by themselves
-      section.classList.toggle("is-folded", folded);
+      const works = section.querySelector(".d-case-works"); if (folded) interfaceMotion.fold(works, true);
+      section.classList.toggle("is-folded", folded); if (!folded) interfaceMotion.fold(works, false);
       button.setAttribute("aria-expanded", String(!folded));
       const name = getProject(projectId).name; button.innerHTML = folded ? openIcon : foldIcon; button.setAttribute("aria-label", folded ? t("case.unfold", { name, n: Number(button.dataset.count) }) : t("case.fold", { name }));
       return;
@@ -3038,7 +3047,7 @@ const keys = data.lifecycle !== "active" ? "" : `<span class="tk-acts">${selecte
       return;
     }
     if (name === "expand") { // a row of a list; the map folds by itself (map.js)
-      const treeSurface = uiState.surface === "project" ? projectRoomContent : mobileOverview, rows = window.interfaceMotion?.captureRows(treeSurface);
+      const treeSurface = rowSurface(), rows = window.interfaceMotion?.captureRows(treeSurface);
       const cancelledRow = Object.values(workspaceData).some(item => item.tasks.some(work => work.id === id && isCancelled(work))), folded = cancelledRow ? cancelledOpen : collapsedRows;
       folded.has(id) ? folded.delete(id) : folded.add(id);
       renderMobileOverview();

@@ -1,6 +1,7 @@
 /* 拓樸圖（design/v3/spec-map.md、spec-topology.md）。樣子在 map.css；狀況的點與字用 parts.js，右側詳情用全站共用的面板（panel.js、timeline.js 的 detail）。
    一個案件是一束線：每一件任務是一股，從案件分出去、經過自己的點、匯回交付。收合＝把線束攏，展開＝攤開。紅線停在逾期的點。
    位置算在世界座標（倍率 1 時就是 px）；縮放時上下乘 k、左右乘 wideOf(k)（縮小時左右縮得少），字不縮小。
+   線：每一件往交付的路是自己的 <path>（data-task、data-delivery、data-part），畫法與亮起在 flow.js；指到、焦點、選中的那條路整條亮。
    拖曳只移動整層；縮放才重畫，同一件沿用原本的元素。畫面外不畫。手機（compactMap）是同一張圖直著走，跟著頁面捲。
    鏡頭在 uiState.scale、x、y。delivery.js 之後、workspace.js 之前載入。 */
 const compactMap = matchMedia("(max-width: 719px), (pointer: coarse) and (max-width: 1100px)");
@@ -8,7 +9,7 @@ const minMapScale = () => .5;
 let renderMap, applyTransform, fitMap, aimMap, setZoom, setZoomAt, mapPoint;
 const mapGraph = (() => {
   const e = escapeHTML, model = () => window.deliveryModel, calm = matchMedia("(prefers-reduced-motion: reduce)"), kept = () => appSettings.get("device").map;
-  const S = { names: false, alerts: false, cancelled: false, sel: "", ev: "", focus: "", hot: "", moved: false, fitted: "" };
+  const S = { names: false, alerts: false, cancelled: false, sel: "", ev: "", focus: "", hot: "", keyed: "", after: "", moved: false, fitted: "" };
   const stored = kept(), open = new Set(Array.isArray(stored.open) ? stored.open : []), choice = stored.folded && typeof stored.folded === "object" ? { ...stored.folded } : {}, folded = new Set();
   let cases = [], nodes = new Map(), decided = new Set(), roomFor = "";
   const keep = () => appSettings.set("device", { map: { open: [...open].slice(-300), folded: Object.fromEntries(Object.entries(choice).slice(-200)) } });
@@ -110,10 +111,11 @@ const mapGraph = (() => {
   const bend = (x1, y1, x2, y2) => Math.abs(y1 - y2) < .75 ? `H${N(x2)}` : `C${N(x1 + (x2 - x1) * .6)} ${N(y1)} ${N(x1 + (x2 - x1) * .4)} ${N(y2)} ${N(x2)} ${N(y2)}`;
   const into = n => n.s === "done" ? "d" : n.red || n.redBelow ? "u" : n.s === "cancelled" ? "x" : n.s === "waiting" ? "w" : "p", outOf = n => n.s === "done" ? "d" : n.s === "waiting" ? "w" : "f";
   const triangle = (x, y, r) => `M${N(x)} ${N(y - r * 1.25)}l${N(r * 1.25)} ${N(r * 2.2)}h${N(-r * 2.5)}Z`, circle = (x, y, r) => `M${N(x - r)} ${N(y)}a${r} ${r} 0 1 0 ${2 * r} 0a${r} ${r} 0 1 0 ${-2 * r} 0Z`;
-  const rank = { x: 0, to: 0, f: 0, p: 1, w: 2, d: 3, u: 5 }, linesRoot = document.createElementNS("http://www.w3.org/2000/svg", "svg"), itemsRoot = document.createElement("div"), ends = document.createElement("div"), fade = document.createElement("i");
-  linesRoot.setAttribute("class", "flow"); linesRoot.setAttribute("aria-hidden", "true"); linesRoot.innerHTML = "<g></g><g></g>"; itemsRoot.className = "map-items"; ends.className = "map-ends"; ends.id = "map-ends"; fade.className = "map-fade"; fade.hidden = true;
+  const END = "|end"; // a delivery and its case have one key: with this behind it, the delivery is meant
+  const linesRoot = document.createElementNS("http://www.w3.org/2000/svg", "svg"), itemsRoot = document.createElement("div"), ends = document.createElement("div"), fade = document.createElement("i");
+  linesRoot.setAttribute("class", "flow"); linesRoot.setAttribute("aria-hidden", "true"); itemsRoot.className = "map-items"; ends.className = "map-ends"; ends.id = "map-ends"; fade.className = "map-fade"; fade.hidden = true;
   let quick = false, glide = null; const cam = () => glide || uiState; // while 顯示全圖 or a zoom button glides, uiState is already where it ends
-  let show = new Map(), at = { k: 0, y: 0, x: 0 }, strands = new Map(), room = 0; const drawnItems = new Map(), drawnEnds = new Map();
+  let show = new Map(), at = { k: 0, y: 0, x: 0 }, strands = new Map(), room = 0, segs = [], segsOf = new Map(); const drawnItems = new Map(), drawnEnds = new Map();
   // One element per thing, kept from drawing to drawing: only its place changes, until what it says does.
   function reconcile(root, known, items) {
     const active = root.contains(document.activeElement) ? document.activeElement : null, had = active?.closest("[data-item]"), inside = active?.matches("input"), next = new Set(items.map(item => item.key));
@@ -129,17 +131,17 @@ const mapGraph = (() => {
   const dotOf = (n, box) => box ? `<label class="d-tree-check-hit pt"><input type="checkbox" class="d-tree-check" tabindex="-1" data-delivery-check="${e(n.task.id)}" data-work="${e(n.task.parentId)}" aria-label="${tx("row.finish", { name: n.name })}"${n.s === "done" ? " checked" : ""}${n.c.active ? "" : " disabled"}></label>` : stateDot(n.s);
   function draw() {
     if (!L || !VW) return;
-    const k = cam().scale, ty = cam().y, kx = wideOf(k), ts = textOf(k) * F, items = [], lines = new Map(), dots = new Map(); strands = new Map(); room = quick ? 30 : Math.max(320, VH * .6);
+    const k = cam().scale, ty = cam().y, kx = wideOf(k), ts = textOf(k) * F, items = [], dots = new Map(); startSegs(); room = quick ? 30 : Math.max(320, VH * .6);
     const px = x => x * kx, py = n => show.get(n.key) * k, seen = (y, m = 60) => y + ty > -room - m && y + ty < VH + room + m, away = (a, b) => a + ty < -room && b + ty < -room || a + ty > VH + room && b + ty > VH + room;
-    const line = (n, cls, d, thin = "") => { const name = cls + thin; lines.set(name, (lines.get(name) || "") + d); (strands.get(n.key) || strands.set(n.key, []).get(n.key)).push([name, d]); };
+    const line = (n, cls, d, thin = "", part = "out", kid = null) => seg(n, part, cls + thin, d, kid, part === "out" && /^[fd]$/.test(cls) && !n.c?.paused || part === "stem" && /^[pd]$/.test(cls) && !n.paused ? "map" : "");
     const dot = (cls, d) => dots.set(cls, (dots.get(cls) || "") + d), add = (key, x, y, html, css = "") => items.push({ key, html, css: `left:${N(x)}px;top:${N(y)}px;${css}` });
     const T = { state: 12 * ts, name: 13.5 * ts, one: 13 * ts, low: 12 * ts };
     /* 一束：每一股是一件，股上的點是它的狀況；攤開就是展開後的樣子 */
     const bundle = (x, y, w, spread, kids, owner) => {
       const n = kids.length, step = n > 1 ? Math.min(spread / (n - 1), 9) : 0, r = Math.max(1.5, Math.min(3, step * .55 + .9 || 3));
       kids.forEach((kid, i) => { const yi = y + (i - (n - 1) / 2) * step, cls = into(kid), zig = step && step < 4 && w > 80 ? (i % 3 - 1) * 8 : 0, a = x + w * .42 + zig, b = a + w * .16 - zig, red = kid.red;
-        line(owner, cls, `M${N(x)} ${N(y)}${bend(x, y, a, yi)}`, " thin"); line(owner, outOf(kid), `M${N(a)} ${N(yi)}H${N(b)}${bend(b, yi, x + w, y)}`, " thin");
-        if (cls === "u" && !red) { line(owner, "u", `M${N(a)} ${N(yi)}H${N(b + 2)}`, " thin"); dot("z k-late", triangle(b + r + 4, yi, r)); } // late further down: the line goes on through this dot and breaks at the small triangle behind it
+        line(owner, cls, `M${N(x)} ${N(y)}${bend(x, y, a, yi)}`, " thin", "kid", kid); line(owner, outOf(kid), `M${N(a)} ${N(yi)}H${N(b)}${bend(b, yi, x + w, y)}`, " thin", "kid", kid);
+        if (cls === "u" && !red) { line(owner, "u", `M${N(a)} ${N(yi)}H${N(b + 2)}`, " thin", "kid", kid); dot("z k-late", triangle(b + r + 4, yi, r)); } // late further down: the line goes on through this dot and breaks at the small triangle behind it
         if (red) dot("z k-late", triangle(a, yi, r)); else if (kid.s !== "queue" && kid.s !== "cancelled") dot(stateLook(kid.s) + (kid.s === "waiting" ? " o" : ""), circle(a, yi, kid.s === "done" || kid.s === "doing" ? r * .8 : r)); });
       return x + w;
     };
@@ -152,7 +154,7 @@ const mapGraph = (() => {
         const y = py(n1), kin = n1.kids, on = isOpen(n1) && kin.length > 0; if (!on && away(y, yp)) return;
         const tall = L.h.get(n1.key) * k, lod = tall >= 50 * F ? 2 : tall >= 20 * F ? 1 : 0, ms = (lod === 2 ? 16 : lod ? 14 : 11) * F, g = n1.s === "queue" || n1.s === "doing" ? 5 : ms / 2 + 2, own = saidOf(n1), tail = tailOf(n1); let all = [...own, ...tail];
         const matters = important.has(n1.s) || own.length > 0 && n1.s !== "cancelled" || tail.length > 0, quiet = S.alerts && !matters && !(on && n1.alertBelow), label = S.sel === n1.key || !quiet && (lod > 0 || matters || S.names);
-        const cx = px(chipX(d)), max = (kin.length ? cx : J0) - x - 22; if (tail.length && lod === 2) all = fit(own, tail, n1.sumAll, max, T.state); line(n1, into(n1), `${inn(i, y)}H${N(x - g)}`, thin);
+        const cx = px(chipX(d)), max = (kin.length ? cx : J0) - x - 22; if (tail.length && lod === 2) all = fit(own, tail, n1.sumAll, max, T.state); line(n1, into(n1), `${inn(i, y)}H${N(x - g)}`, thin, "in");
         let from = x + g, w = 0, html = "", css = "";
         if (label && lod === 2) { const nw = wide(n1.name, T.name, 500) + 1, said = run(all, T.state); let small = n1.date ? wide(n1.date, T.state) + (all.length ? 8 : 0) + 1 : 0; if (said + small > max) small = 0; w = Math.min(max, Math.max(nw, said + small)); const lines2 = nw > max && tall >= 62 * F;
           html = `<span class="a">${words(all)}${small ? `<small>${e(n1.date)}</small>` : ""}</span><strong class="b${lines2 ? " two" : ""}">${e(n1.name)}</strong>`; }
@@ -162,7 +164,7 @@ const mapGraph = (() => {
           add(n1.key, x, y, `<div class="d-map-open map-n ${stateLook(n1.s)} l${lod}${box ? " bx" : ""}${quiet ? " quiet" : ""}${label ? "" : " nn"}" role="treeitem" tabindex="-1" data-map="${e(n1.key)}" data-project="${e(n1.c.key)}" data-work="${e(n1.task.id)}" data-kind="${n1.s}" aria-level="${d + 1}"${kin.length ? ` aria-expanded="${on}"` : ""} aria-label="${e(spokenOf(n1))}">${dotOf(n1, box)}${html}</div>`, `--w:${Math.round(w)}px;--h:${Math.round(H)}px;--m:${ms}px;${css}`); }
         if (n1.s === "cancelled") return line(n1, "x", `M${N(from)} ${N(y)}H${N(Math.max(from, x + 14 + w))}`);
         const oc = outOf(n1); if (!kin.length) return line(n1, oc, `M${N(from)} ${N(y)}${outn(i, y)}`, thin);
-        line(n1, n1.redBelow && n1.s !== "done" ? "u" : "p", `M${N(from)} ${N(y)}H${N(cx - 3)}`); const S2 = cx + G.chip + 3;
+        line(n1, n1.redBelow && n1.s !== "done" ? "u" : "p", `M${N(from)} ${N(y)}H${N(cx - 3)}`, "", "mid"); const S2 = cx + G.chip + 3;
         if (seen(y)) add("+" + n1.key, cx, y, chip(n1, on), on ? "" : `width:${N(G.chip + G.spin * Math.max(.8, kx))}px`);
         if (on) { group(kin, d + 1, S2, y, y); return line(n1, oc, `M${N(px(L.J[d + 1]))} ${N(y)}${outn(i, y)}`, thin); }
         const sp = G.spin * Math.max(.8, kx), end = bundle(S2, y, sp, Math.min((lod === 2 ? 34 : lod ? 19 : 9) * F, kin.length * 7), kin, n1); let after = end;
@@ -177,23 +179,24 @@ const mapGraph = (() => {
       const room1 = H + (on ? G.gapOpen : G.gapFold) * k, long = wide(c.name, (one ? 18 : 14) * F, 500) > cx - x0 - 8, big = room1 >= (long ? 100 : 76) * F ? 3 : room1 >= 46 * F ? 2 : 1, facts = [c.state ? e(c.state) : c.need, c.loose && on ? stateWord("issue", e(t("state.counted", { name: t("state.issue"), n: c.loose })), { mark: true }) : ""].filter(Boolean).join(" ");
       if (seen(y, H / 2)) add(c.key, x0, y, `<div class="d-map-goal${one ? " solo" : ""} h${big}" role="treeitem" tabindex="-1" data-map="${e(c.key)}" data-map-project="${e(c.key)}" aria-level="1"${kids.length ? ` aria-expanded="${on}"` : ""} aria-label="${e(spokenOf(c))}"><strong>${e(c.name)}</strong>${c.goal && c.goal !== c.name && big > 1 && !(big === 2 && long) ? `<small>${e(c.goal)}</small>` : ""}${facts && (big > 2 || c.loose && on) ? `<span class="map-facts">${facts}</span>` : ""}</div>`, `width:${N(cx - x0 - 6)}px`);
       if (kids.length && !one) add("+" + c.key, cx, y, chip(c, on), on ? "" : `width:${N(G.chip + G.spinCase * kx)}px`); else dot("src", circle(Sx - 3, y, 3.5));
-      const goal = d => line(c, fin, d);
+      const goal = d => line(c, fin, d, " stem", "stem");
       if (on) { group(kids, 1, Sx, y, y); goal(`M${N(J1)} ${N(y)}H${N(xe - 8)}`); }
       else if (kids.length) {
         const end = bundle(Sx, y, G.spinCase * kx, Math.max(16, Math.min(54, kids.length * 9) * Math.min(1, k * 1.1)), kids, c), order = ["late", "issue", "today", "check", "confirm", "supply", "waiting"], worst = c.all.filter(n => important.has(n.s)).sort((a, b) => order.indexOf(a.s) - order.indexOf(b.s) || (a.date && b.date ? String(a.task.due).localeCompare(String(b.task.due)) : 0))[0], rest = c.marks.reduce((sum, m) => sum + m.count, 0) - 1;
         const plain = c.finished || c.delivered ? "done" : "doing", stop = edge() - cam().x, mw = Math.max(60, (xe > stop + 2 ? stop - 66 : xe - 40) - end - 12), widthOf = text => wide(text, 12 * F, 500) + 29; let left = c.marks.length, used = c.marks.reduce((sum, m) => sum + widthOf(m.text), 0); while (left > 1 && used - 12 > mw) used -= widthOf(c.marks[--left].text) - (left === c.marks.length - 1 ? wide(t("state.other", { n: 88 }), 12 * F) + 12 : 0);
         const hidden = c.marks.slice(left).reduce((sum, m) => sum + m.count, 0), marks = c.marks.slice(0, left).map(m => stateWord(m.kind, e(m.text), { mark: true })).join("") + (hidden ? `<small>${t("state.other", { n: hidden })}</small>` : "") || stateWord(plain, t(c.delivered ? "state.delivered" : c.finished ? "state.finished" : "status.doing"), { mark: true }), tall = H >= 40 * F, tx2 = end + 12, line2 = fin === "u" ? "p" : fin;
         add("=" + c.key, tx2, y, `<button type="button" class="map-sum${tall ? "" : " in"}" tabindex="-1" data-map-fold="${e(c.key)}" aria-label="${e(t("case.unfold", { name: c.name, n: kids.length }))}"><span class="a">${marks}${tall || !worst ? "" : `<b>${e(worst.name)}</b>`}</span>${tall && worst ? `<span class="b"><b>${e(worst.name)}</b>${rest > 0 ? `<small>${t("tl.others", { n: rest })}</small>` : ""}</span>` : ""}</button>`, `--mw:${N(mw)}px;--h:${N(Math.min(48 * F, room1))}px`);
-        const till = xe - 8 - (c.past.length ? G.past : 0); if (tall) line(c, line2, `M${N(end)} ${N(y)}H${N(xe - 8)}`); else { line(c, line2, `M${N(end)} ${N(y)}H${N(tx2 - 4)}`); const said = c.marks.length ? c.marks.reduce((sum, m) => sum + 29 + wide(m.text, 12 * F, 500), 0) : 90 * F, w = Math.min(tx2 + said + (worst ? wide(worst.name, 12.5 * F, 500) + 2 : 0) + 8, Math.max(tx2 + 60, xe - 40) + 6); if (w < till) line(c, line2, `M${N(w)} ${N(y)}H${N(xe - 8)}`); }
-        if (fin === "u") line(c, "u", `M${N(xe - 42)} ${N(y)}H${N(xe - 8)}`);
-      } else { line(c, "to", `M${N(Sx - 3)} ${N(y)}H${N(xe - 8)}`); add("0" + c.key, (Sx + Math.min(xe, edge() - cam().x)) / 2, y, `<div class="map-none"><span>${t("map.noTasks")}</span>${c.active ? `<button type="button" class="v-btn" data-delivery-action="create" data-project="${e(c.key)}" data-work="">${ic("plus", "sm")}${t("do.addTask")}</button>` : ""}</div>`); }
+        const till = xe - 8 - (c.past.length ? G.past : 0); if (tall) line(c, line2, `M${N(end)} ${N(y)}H${N(xe - 8)}`, " stem", "stem"); else { line(c, line2, `M${N(end)} ${N(y)}H${N(tx2 - 4)}`, " stem", "stem"); const said = c.marks.length ? c.marks.reduce((sum, m) => sum + 29 + wide(m.text, 12 * F, 500), 0) : 90 * F, w = Math.min(tx2 + said + (worst ? wide(worst.name, 12.5 * F, 500) + 2 : 0) + 8, Math.max(tx2 + 60, xe - 40) + 6); if (w < till) line(c, line2, `M${N(w)} ${N(y)}H${N(xe - 8)}`, " stem", "stem"); }
+        if (fin === "u") line(c, "u", `M${N(xe - 42)} ${N(y)}H${N(xe - 8)}`, " stem", "stem");
+      } else { line(c, "to", `M${N(Sx - 3)} ${N(y)}H${N(xe - 8)}`, "", "stem"); add("0" + c.key, (Sx + Math.min(xe, edge() - cam().x)) / 2, y, `<div class="map-none"><span>${t("map.noTasks")}</span>${c.active ? `<button type="button" class="v-btn" data-delivery-action="create" data-project="${e(c.key)}" data-work="">${ic("plus", "sm")}${t("do.addTask")}</button>` : ""}</div>`); }
       c.past.slice(-3).forEach((day, i, list) => add("d" + i + c.key, xe - 8 - (list.length - i) * 15, y, `<i class="map-given" title="${e(`${t("tl.nthDelivery", { n: c.past.length - list.length + i + 1 })} ${calendarOf(day)}`)}"></i>`));
       if (c.paused) add("|" + c.key, xe - 34, y, `<svg class="map-stop" viewBox="0 0 16 16" aria-hidden="true"><path d="M5.5 3.5v9M10.5 3.5v9"/></svg>`);
       last.push({ key: c.key, x: xe, html: `<button type="button" class="d-delivery-end${one ? " solo" : ""}${c.paused || c.none ? " is-off" : c.late ? " is-late" : c.today ? " is-today" : ""}${c.delivered ? " is-given" : ""}${room1 < 46 * F ? " small" : ""}" data-map="${e(c.key)}" data-map-end data-map-project="${e(c.key)}" data-delivery-date="${e(c.day || "")}" tabindex="-1" aria-label="${e([c.name, t(c.delivered ? "tl.delivered" : "tl.delivery"), c.figure.replace(/<[^>]*>/g, ""), c.date].filter(Boolean).join(t("list.comma")))}">${ic("goal")}<span>${c.figure}<small>${e(c.date)}</small></span></button>`, css: `top:${N(y)}px;--h:${N(Math.min(56 * F, room1))}px;` }); any = true;
     }
-    const order = Object.keys(rank), html = [...lines].sort((a, b) => rank[a[0].split(" ")[0]] - rank[b[0].split(" ")[0]] || order.indexOf(a[0]) - order.indexOf(b[0])).map(([cls, d]) => `<path class="${cls}" d="${d}"/>`).join("") + [...dots].sort((a, b) => a[0].startsWith("z") - b[0].startsWith("z")).map(([cls, d]) => `<path class="${cls === "src" ? "src" : "dt " + cls.replace("z ", "")}" d="${d}"/>`).join("");
-    linesRoot.firstChild.innerHTML = html; reconcile(itemsRoot, drawnItems, items); ends.items = last; reconcile(ends, drawnEnds, last); for (const item of last) drawnEnds.get(item.key).x = item.x;
-    mapStage.style.setProperty("--ts", ts); at = { k, y: ty, any }; place(); light(); foot();
+    const marks = [...dots].sort((a, b) => a[0].startsWith("z") - b[0].startsWith("z")).map(([cls, d]) => `<path class="${cls === "src" ? "src" : "dt " + cls.replace("z ", "")}" d="${d}"/>`).join("");
+    const bendFrom = px(L.J[1]) - joinOf(1) * kx, goalAt = px(L.XE) - 8; flowLines.draw(linesRoot, segs, marks, flowLines.ramp("map", [bendFrom, 0, goalAt, 0], (px(L.J[1]) - bendFrom) / (goalAt - bendFrom)));
+    reconcile(itemsRoot, drawnItems, items); ends.items = last; reconcile(ends, drawnEnds, last); for (const item of last) drawnEnds.get(item.key).x = item.x;
+    mapStage.style.setProperty("--ts", ts); at = { k, y: ty, any }; place(); light(true); foot(); flowLines.again("map");
   }
   /* 拖曳：整層移動；只有交付的位置要另外算。拖出已畫的範圍才重畫 */
   function place() {
@@ -205,13 +208,47 @@ const mapGraph = (() => {
   // While the wheel or two fingers zoom, only what is on the screen is drawn; what lies around it follows once they rest.
   let frame = 0, settle = 0; const soon = () => { if (!frame) frame = requestAnimationFrame(() => { frame = 0; quick = uiState.scale !== at.k || quick; applyTransform(); if (quick) { clearTimeout(settle); settle = setTimeout(() => { quick = false; if (visible() && !compactMap.matches && L) draw(); }, 140); } }); };
 
-  /* 滑過與選中：從起點經過這一件到交付，整條路提亮 */
-  function light() {
-    const id = S.hot || S.sel, way = new Set(); for (let n = nodes.get(id); n && !n.isCase; n = n.up) way.add(n.key);
-    const paths = [...way].flatMap(key => strands.get(key) || []); if (way.size) paths.push(...(strands.get(nodes.get(id).c.key) || []).filter(([cls]) => !cls.endsWith("thin")));
-    linesRoot.lastChild.innerHTML = paths.sort((a, b) => a[0].startsWith("u") - b[0].startsWith("u")).map(([cls, d]) => `<path class="${cls} hot" d="${d}"/>`).join("");
+  /* 一段線：誰的、哪一段、往哪一次交付。同一個人同一段沿用同一個元素。kid 是收成一束時裡面那一股的任務 */
+  function startSegs() { segs = []; segsOf = new Map(); strands = new Map(); }
+  function seg(n, part, cls, d, kid = null, ramp = "") {
+    const own = segsOf.get(n.key) || segsOf.set(n.key, []).get(n.key), one = { key: `${n.key}|${part}${own.length}`, part, cls, d, ramp, task: (kid || n).task?.id || "", delivery: n.isCase ? n.key : n.c.key };
+    own.push(one); segs.push(one); (strands.get(n.key) || strands.set(n.key, []).get(n.key)).push([cls, d]);
+  }
+  /* 指到、焦點、選中（右側詳情開著的那一件）：它到交付的整條路亮起，來的路亮得安靜，其餘退後，那顆交付菱形浮起。
+     指著交付＝每一條進來的路；指著案件＝整個案件。先看滑鼠，再看鍵盤焦點，再看選中 */
+  function light(still = false) {
+    const phone = compactMap.matches, id = S.hot || S.keyed || (S.sel ? S.sel + (S.ev === S.sel + "/|goal" ? END : "") : S.after), end = id.endsWith(END), n = nodes.get(end ? id.slice(0, -END.length) : id), way = new Set(), up = [], down = [], take = (list, key, parts) => { for (const one of segsOf.get(key) || []) if (!parts || parts.includes(one.part)) list.push(one); };
+    if (n) {
+      const c = n.isCase ? n : n.c, below = n.isCase ? under(n) : isOpen(n) ? under(n) : [];
+      if (n.isCase) { for (const k of below) { if (!end) take(up, k.key, ["in"]); take(end ? [] : up, k.key, ["mid"]); take(down, k.key, ["kid", "out"]); } take(down, n.key, ["kid"]); }
+      else { for (let at = n; at && !at.isCase; at = at.up) { way.add(at.key); take(up, at.key, at === n ? ["in"] : ["in", "mid"]); take(down, at.key, at === n ? ["mid", "kid", "out"] : ["out"]); } for (const k of below) take(down, k.key); }
+      take(down, c.key, ["stem"]);
+    }
+    const goal = n ? (n.isCase ? n : n.c).key : "", els = list => list.map(one => one.el).filter(Boolean);
+    if (phone) { for (const box of mapStage.querySelectorAll(".map-case")) { const mine = box.dataset.row === goal; flowLines.light(box.querySelector("svg.flow"), mine ? els(up) : [], mine ? els(down) : [], still); for (const el of box.querySelectorAll(".d-delivery-end")) el.classList.toggle("lift", mine); } for (const el of mapStage.querySelectorAll("li.map-row")) el.classList.toggle("way", way.has(el.dataset.row)); return; }
+    flowLines.light(linesRoot, els(up), els(down), still); for (const [key, one] of drawnEnds) one.el.classList.toggle("lift", key === goal);
     for (const [key, one] of drawnItems) { const n = one.el.matches("[data-map]") && nodes.get(key); if (!n) continue; one.el.classList.toggle("way", way.has(key)); one.el.classList.toggle("sel", S.sel === key); one.el.setAttribute("aria-selected", S.sel === key); }
   }
+  const point = flowLines.pointer(key => { S.hot = key; light(); });
+  /* 開場：從案件的起點量起，每一段接在前一段之後；分成幾股的同時走，最慢的一股到了才進菱形 */
+  flowLines.plan("map", () => {
+    if (!visible() || !segs.length) return null; const lines = [], spots = [], endsAt = [], phone = compactMap.matches, view = phone ? { top: 0, bottom: innerHeight } : mapViewport.getBoundingClientRect(), on = el => { const box = el?.getBoundingClientRect(); return box && box.bottom > view.top - 40 && box.top < view.bottom + 40; };
+    const add = (one, at) => { const len = one.el.getTotalLength(); if (on(one.el)) lines.push({ el: one.el, at, len, down: phone && one.part === "in" }); return at + len; }, x0 = one => one.el.getPointAtLength(0).x, spot = (el, at) => { if (on(el)) spots.push({ el, at }); }; let dots = Infinity;
+    const itemOf = key => phone ? null : drawnItems.get(key)?.el, of = (key, part) => (segsOf.get(key) || []).filter(one => one.part === part);
+    const walk = (n, start) => { // → when its line comes to where all run together
+      let at = start; for (const one of of(n.key, "in")) at = add(one, start); if (phone) { const li = mapStage.querySelector(`li[data-row="${CSS.escape(n.key)}"]`); if (on(li)) for (const el of li.children) spot(el, at); } else spot(itemOf(n.key), at);
+      let from = at; for (const one of of(n.key, "mid")) from = add(one, at + 14); spot(itemOf("+" + n.key), from); const kids = of(n.key, "kid"); if (kids.length) { dots = Math.min(dots, from + 34 + 20); from = Math.max(...kids.map(one => add(one, from + 34 + Math.max(0, x0(one) - x0(kids[0]))))); } spot(itemOf("=" + n.key), from);
+      if (isOpen(n) && n.kids.length) from = Math.max(from, ...n.kids.map(k => walk(k, phone ? at : from + 34))); let last = from; for (const one of of(n.key, "out")) last = Math.max(last, add(one, from + 14)); return last;
+    };
+    for (const c of shown()) {
+      const kids = of(c.key, "kid"); let far = 0; if (kids.length) { dots = Math.min(dots, 40); far = Math.max(...kids.map(one => add(one, Math.max(0, x0(one) - x0(kids[0]))))); } if (isOpen(c)) far = Math.max(far, ...c.kids.map(k => walk(k, 0))); spot(itemOf("=" + c.key), far);
+      let first = null; for (const one of of(c.key, "stem")) { first ??= x0(one); far = Math.max(far, add(one, far + (kids.length ? Math.max(0, x0(one) - first) : 0))); }
+      if (phone) { const end = mapStage.querySelector(`.map-case[data-row="${CSS.escape(c.key)}"] .flow-marks > .goal`); if (on(end)) endsAt.push({ el: end, at: far }); }
+      const box = phone && mapStage.querySelector(`.map-case[data-row="${CSS.escape(c.key)}"]`), el = phone ? box?.querySelector(".d-delivery-end") : drawnEnds.get(c.key)?.el; if (on(el)) endsAt.push({ el, icon: el.querySelector(".ico"), at: far });
+    }
+    if (dots < Infinity) for (const el of mapStage.querySelectorAll(".flow-marks > .dt")) spot(el, dots); // the small points of a bundle are one path per kind: they come with the first line that reaches one
+    return { lines, spots, ends: endsAt };
+  });
   const tipOff = () => document.querySelector("#tm-tip")?.remove();
   function tip(key) {
     tipOff(); const el = drawnItems.get(key)?.el, n = nodes.get(key), name = el?.querySelector("strong"); if (!el || !n) return;
@@ -267,7 +304,7 @@ const mapGraph = (() => {
   renderMap = () => {
     tipOff(); const none = !getPortfolioProjects().length || workspaceUnreadable; if (!visible()) { stale = true; return; } stale = false;
     if (readType() || !typeRead) typeRead = true; read(); if (none || !cases.length) { S.sel = ""; panel(); clear(); return; }
-    size(); firstFolds(); if (!solo()) roomFor = ""; panel(); 
+    roomCheck(); size(); firstFolds(); if (!solo()) roomFor = ""; panel(); 
     if (compactMap.matches) return phone(); if (mapStage.classList.contains("is-phone") || !linesRoot.isConnected) desk();
     const whole = size(); if (solo() && roomFor !== solo()) { roomy(); return fitMap(); } if (!S.moved && !S.sel && S.fitted !== sight(whole)) return fitMap(); arrange("", true);
   };
@@ -275,8 +312,11 @@ const mapGraph = (() => {
   function clear() { mapStage.className = "map-stage"; mapStage.replaceChildren(); mapStage.removeAttribute("style"); ends.remove(); fade.remove(); linesRoot.remove(); drawnItems.clear(); drawnEnds.clear(); itemsRoot.replaceChildren(); ends.replaceChildren(); L = null; show = new Map(); foot(); }
   function desk() { clear(); mapStage.append(linesRoot, itemsRoot); mapViewport.append(fade, ends); S.fitted = ""; }
   let seenAt = "";
-  new ResizeObserver(() => { if (!visible() || !cases.length || !mapViewport.clientWidth) return; if (compactMap.matches !== mapStage.classList.contains("is-phone")) return renderMap(); if (compactMap.matches) return phoneLines(); if (!L) return; const box = [mapViewport.clientWidth, mapViewport.clientHeight].join(); if (box === seenAt) return; seenAt = box;
-    const whole = size(); if (!S.moved && !S.sel && S.fitted !== sight(whole)) fitMap(); else arrange("", true); }).observe(mapViewport);
+  const resized = () => { if (!visible() || !cases.length || !mapViewport.clientWidth) return; if (compactMap.matches !== mapStage.classList.contains("is-phone")) return renderMap(); if (compactMap.matches) return phoneLines(); if (!L) return; const box = [mapViewport.clientWidth, mapViewport.clientHeight].join(); if (box === seenAt) return; seenAt = box;
+    const whole = size(); if (!S.moved && !S.sel && S.fitted !== sight(whole)) fitMap(); else arrange("", true); };
+  new ResizeObserver(resized).observe(mapViewport);
+  // While the app starts, the room can still grow in the same moment the map is drawn in; the observer has then nothing new to tell.
+  const roomCheck = () => requestAnimationFrame(() => { if (L && !compactMap.matches && visible() && mapViewport.clientWidth && (VW !== mapViewport.clientWidth || VH !== mapViewport.clientHeight)) { seenAt = ""; resized(); } });
   document.fonts?.ready.then(() => { widths.clear(); if (visible() && cases.length) renderMap(); });
   addEventListener("appsettings", () => { const was = F; readType(); if (F !== was && visible() && cases.length) { S.fitted = ""; renderMap(); } });
   compactMap.addEventListener("change", () => { S.moved = false; if (visible()) renderMap(); });
@@ -293,9 +333,11 @@ const mapGraph = (() => {
   function openPage(key) { const n = nodes.get(key); if (n) openProjectRoom(n.isCase ? n.key : n.c.key, n.isCase ? "overview" : "board", true, n.task?.id || ""); }
   function select(key, { ev = "", from = "map" } = {}) {
     const n = nodes.get(key); if (!n) return; if (n.s === "cancelled") return openPage(key); // nothing to do to it beside the picture: its own page is where it is read and brought back
-    S.sel = S.focus = key; S.ev = ev; for (let up = n.up; up; up = up.up) up.isCase ? folded.delete(up.key) : open.add(up.key); tipOff(); panel(); if (compactMap.matches) return phone(); arrange("", true); reveal(key); if (from === "panel") side.querySelector("h2")?.focus({ preventScroll: true }); else drawnItems.get(key)?.el.focus({ preventScroll: true });
+    linger(); S.sel = S.focus = key; S.ev = ev; for (let up = n.up; up; up = up.up) up.isCase ? folded.delete(up.key) : open.add(up.key); tipOff(); panel(); if (compactMap.matches) return phone(); arrange("", true); reveal(key); if (from === "panel") side.querySelector("h2")?.focus({ preventScroll: true }); else drawnItems.get(key)?.el.focus({ preventScroll: true });
   }
-  function shut(focus = true) { const key = S.sel; if (!key) return; S.sel = S.ev = ""; panel(); if (compactMap.matches) { phone(); return mapStage.querySelector(`[data-map="${CSS.escape(key)}"]`)?.focus({ preventScroll: true }); } if (!visible()) return; arrange("", true); if (focus) drawnItems.get(key)?.el.focus({ preventScroll: true }); }
+  // The sheet of the phone lies over the picture: once it is gone, the route it covered stays lit for a second more. Whatever is picked meanwhile takes over at once (light() asks for it first).
+  let lingers = 0; const linger = (id = "") => { clearTimeout(lingers); S.after = id; if (id) lingers = setTimeout(() => { S.after = ""; if (compactMap.matches && visible()) light(); }, flowLines.linger); };
+  function shut(focus = true) { const key = S.sel; if (!key) return; if (compactMap.matches) linger(S.ev === key + "/|goal" ? key + END : key); S.sel = S.ev = ""; panel(); if (compactMap.matches) { phone(); return mapStage.querySelector(`[data-map="${CSS.escape(key)}"]`)?.focus({ preventScroll: true }); } if (!visible()) return; arrange("", true); if (focus) drawnItems.get(key)?.el.focus({ preventScroll: true }); }
   function reveal(key) {
     const n = nodes.get(key), y0 = show.get(key); if (y0 === undefined) return; const y = uiState.y + y0 * uiState.scale, pad = 40; if (y < pad) uiState.y += pad - y; if (y > VH - pad) uiState.y -= y - VH + pad;
     if (!n.isCase) { const x = uiState.x + X(n.depth) * wideOf(uiState.scale), right = uiState.x + L.XE * wideOf(uiState.scale) > edge() + 2 ? edge() - 40 : edge() + 112; if (x > right - 180 * F) uiState.x -= x - right + 180 * F; else if (x < 24) uiState.x += 24 - x; } else if (uiState.x < -20) uiState.x = 0; draw();
@@ -330,16 +372,20 @@ const mapGraph = (() => {
   }
   function phoneLines() {
     if (!mapStage.classList.contains("is-phone")) return;
+    startSegs(); let phoneAt = 0;
     for (const box of mapStage.querySelectorAll(".map-case")) {
-      const c = nodes.get(box.dataset.row), R = box.getBoundingClientRect(), svg = box.querySelector("svg.flow"), xL = 16, xR = R.width - 24, out = [], add = (r, d, cls) => out.push([r, `<path class="${cls}" d="${d}"/>`]), mid = el => { const r = el.getBoundingClientRect(); return r.top - R.top + r.height / 2; }; if (!c || !R.width) continue;
+      phoneAt++;
+      const c = nodes.get(box.dataset.row), R = box.getBoundingClientRect(), svg = box.querySelector("svg.flow"), xL = 16, xR = R.width - 24, out = [], from = segs.length, dot = (r, d, cls) => out.push([r, `<path class="${cls}" d="${d}"/>`]), ramp = c?.paused ? "" : "m" + phoneAt, mid = el => { const r = el.getBoundingClientRect(); return r.top - R.top + r.height / 2; }; if (!c || !R.width) continue;
       svg.setAttribute("viewBox", `0 0 ${R.width} ${R.height}`); svg.style.height = R.height + "px";
-      if (!box.classList.contains("on")) { const y = R.height - 19, kids = c.kids, n = kids.length, step = n > 1 ? Math.min(5, 15 / (n - 1)) * 1.4 : 0; kids.forEach((kid, i) => { const yi = y + (i - (n - 1) / 2) * step, cls = into(kid); add(cls === "u" ? 3 : 0, `M${xL} ${N(y)}${bend(xL, y, xL + 40, yi)}`, cls + " thin"); add(0, `M${xL + 40} ${N(yi)}H${xL + 56}${bend(xL + 56, yi, xL + 96, y)}`, outOf(kid) + " thin"); if (cls === "u") add(9, kid.red ? triangle(xL + 40, yi, 2.4) : triangle(xL + 50, yi, 2.2), "dt k-late"); if (!kid.red && !["queue", "cancelled"].includes(kid.s)) add(8, circle(xL + 40, yi, 2), "dt " + stateLook(kid.s) + (kid.s === "waiting" ? " o" : "")); });
-        add(0, `M${n ? xL + 96 : xL} ${N(y)}H${N(xR - 7)}`, n ? c.delivered ? "d" : "p" : "to"); add(9, `M${N(xR)} ${N(y - 5.5)}l5.5 5.5-5.5 5.5-5.5-5.5Z`, "goal" + (c.late ? " k-late" : c.delivered ? " k-done" : "")); }
-      else { const head = box.querySelector("header"), y0 = mid(head) + head.offsetHeight / 2 + 5, yE = mid(box.querySelector("footer .ico")) - 8; add(9, circle(xL, y0, 3.5), "src"); if (!c.kids.length) add(0, `M${xL} ${N(y0 + 4)}V${N(yE - 4)}Q${xL} ${N(yE + 8)} ${xL + 12} ${N(yE + 8)}H${N(xR - 8)}`, "to");
-        for (const li of box.querySelectorAll(".map-row")) { const n = nodes.get(li.dataset.row), y = mid(li), d = n.depth - 1, x = xL + 24 + d * 22, from = d ? x - 22 : xL, top = d ? mid(box.querySelector(`[data-row="${CSS.escape(n.up.key)}"]`)) + 11 : y0 + 4, cls = into(n), gap = quietKinds.has(n.s) && n.s !== "done" ? 4 : 9; add(cls === "u" ? 3 : 0, `M${from} ${N(top)}V${N(y - 12)}Q${from} ${N(y)} ${from + 12} ${N(y)}H${N(x - gap)}`, cls === "x" || cls === "d" ? "p" : cls); if (n.s === "cancelled" || isOpen(n) && n.kids.length) continue;
-          const cp = li.querySelector(".map-fold > span"), right = el => { const g = document.createRange(); g.selectNodeContents(el); return g.getBoundingClientRect().right - R.left; }, a = cp ? cp.getBoundingClientRect().right - R.left + 5 : Math.max(...[...li.querySelectorAll("strong, .st, small")].map(right)) + 8, oc = outOf(n); if (a < xR - 14) add(0, `M${N(a)} ${N(y)}H${N(xR - 12)}Q${N(xR)} ${N(y)} ${N(xR)} ${N(y + 12)}V${N(yE)}`, "f"); if (oc !== "f") add(1, `M${N(a)} ${N(y)}H${N(xR - 14)}`, oc); } }
-      svg.innerHTML = out.sort((a, b) => a[0] - b[0]).map(item => item[1]).join("");
+      if (!box.classList.contains("on")) { const y = R.height - 19, kids = c.kids, n = kids.length, step = n > 1 ? Math.min(5, 15 / (n - 1)) * 1.4 : 0; kids.forEach((kid, i) => { const yi = y + (i - (n - 1) / 2) * step, cls = into(kid); seg(c, "kid", cls + " thin", `M${xL} ${N(y)}${bend(xL, y, xL + 40, yi)}`, kid); seg(c, "kid", outOf(kid) + " thin", `M${xL + 40} ${N(yi)}H${xL + 56}${bend(xL + 56, yi, xL + 96, y)}`, kid); if (cls === "u") dot(9, kid.red ? triangle(xL + 40, yi, 2.4) : triangle(xL + 50, yi, 2.2), "dt k-late"); if (!kid.red && !["queue", "cancelled"].includes(kid.s)) dot(8, circle(xL + 40, yi, 2), "dt " + stateLook(kid.s) + (kid.s === "waiting" ? " o" : "")); });
+        seg(c, "stem", (n ? c.delivered ? "d" : "p" : "to") + " stem", `M${n ? xL + 96 : xL} ${N(y)}H${N(xR - 7)}`, null, n ? ramp : ""); dot(9, `M${N(xR)} ${N(y - 5.5)}l5.5 5.5-5.5 5.5-5.5-5.5Z`, "goal" + (c.late ? " k-late" : c.delivered ? " k-done" : "")); }
+      else { const head = box.querySelector("header"), y0 = mid(head) + head.offsetHeight / 2 + 5, yE = mid(box.querySelector("footer .ico")) - 8; dot(9, circle(xL, y0, 3.5), "src"); if (!c.kids.length) seg(c, "stem", "to", `M${xL} ${N(y0 + 4)}V${N(yE - 4)}Q${xL} ${N(yE + 8)} ${xL + 12} ${N(yE + 8)}H${N(xR - 8)}`);
+        for (const li of box.querySelectorAll(".map-row")) { const n = nodes.get(li.dataset.row), y = mid(li), d = n.depth - 1, x = xL + 24 + d * 22, from = d ? x - 22 : xL, top = d ? mid(box.querySelector(`[data-row="${CSS.escape(n.up.key)}"]`)) + 11 : y0 + 4, cls = into(n), gap = quietKinds.has(n.s) && n.s !== "done" ? 4 : 9; seg(n, "in", cls === "x" || cls === "d" ? "p" : cls, `M${from} ${N(top)}V${N(y - 12)}Q${from} ${N(y)} ${from + 12} ${N(y)}H${N(x - gap)}`); if (n.s === "cancelled" || isOpen(n) && n.kids.length) continue;
+          const cp = li.querySelector(".map-fold > span"), right = el => { const g = document.createRange(); g.selectNodeContents(el); return g.getBoundingClientRect().right - R.left; }, a = cp ? cp.getBoundingClientRect().right - R.left + 5 : Math.max(...[...li.querySelectorAll("strong, .st, small")].map(right)) + 8, oc = outOf(n); if (a < xR - 14) seg(n, "out", "f", `M${N(a)} ${N(y)}H${N(xR - 12)}Q${N(xR)} ${N(y)} ${N(xR)} ${N(y + 12)}V${N(yE)}`, null, ramp); if (oc !== "f") seg(n, "out", oc, `M${N(a)} ${N(y)}H${N(xR - 14)}`); } }
+      const yG = box.classList.contains("on") ? mid(box.querySelector("footer .ico")) - 8 : R.height - 19; // the light gathers where the lines run down together, not in the names' own lines: so the ramp runs at a slant
+      flowLines.draw(svg, segs.slice(from), out.sort((a, b) => a[0] - b[0]).map(item => item[1]).join(""), ramp ? flowLines.ramp(ramp, box.classList.contains("on") ? [xR - 80, yG - 80, xR, yG] : [xR - 110, yG, xR - 7, yG], .85) : "");
     }
+    light(true); flowLines.again("map");
   }
 
   // ==================== 按、拖、縮放、鍵盤
@@ -352,8 +398,10 @@ const mapGraph = (() => {
     if (el = on("map-fold")) return fold(el.dataset.mapFold); if (el = on("map")) { pressed = event.detail ? { at: performance.now(), x: event.clientX, y: event.clientY, end: el.matches("[data-map-end]") ? el.dataset.map : "" } : null; return select(el.dataset.map, { ev: el.matches("[data-map-end]") && el.dataset.deliveryDate ? el.dataset.map + "/|goal" : "" }); } if (S.sel && !compactMap.matches) shut();
   });
   mapView.addEventListener("dblclick", event => { if (compactMap.matches) return; if (pressed?.end && performance.now() - pressed.at < 600) return openProjectRoom(pressed.end, "timeline"); if (event.target.closest("side-panel, .map-guide, .map-fold, .d-tree-check-hit")) return; const el = event.target.closest("[data-map]"); if (!el) return; openPage(el.dataset.map); });
-  mapViewport.addEventListener("pointerover", event => { if (compactMap.matches || event.pointerType === "touch") return; const key = pointers.size ? "" : event.target.closest?.("[data-map]:not([data-map-end])")?.dataset.map || ""; if (key === S.hot) return; S.hot = key; light(); tip(key); });
-  mapViewport.addEventListener("pointerleave", () => { S.hot = ""; tipOff(); if (L && !compactMap.matches) light(); });
+  mapViewport.addEventListener("pointerover", event => { if (compactMap.matches || event.pointerType === "touch" || !flowLines.fine.matches) return; const el = pointers.size ? null : event.target.closest?.("[data-map]"), key = el ? el.dataset.map + (el.matches("[data-map-end]") ? END : "") : ""; if (key !== S.over) { S.over = key; tip(key); } point(key); });
+  mapViewport.addEventListener("pointerleave", () => { S.over = ""; tipOff(); point(""); });
+  // The keyboard says the same as the mouse, on the phone's map too. A finger or a click leaves no such focus: what it picked is lit.
+  mapView.addEventListener("focusin", event => { const el = event.target.closest(".map-viewport [data-map]"), key = el && event.target.matches(":focus-visible") ? el.dataset.map + (el.matches("[data-map-end]") ? END : "") : ""; if (key === S.keyed) return; S.keyed = key; if (L || compactMap.matches) light(); });
 
   const pointers = new Map(); let pan = null, pinch = null, moved = false;
   const pair = () => { const [a, b] = [...pointers.values()]; return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, distance: Math.hypot(a.x - b.x, a.y - b.y) }; };
@@ -371,7 +419,7 @@ const mapGraph = (() => {
   mapViewport.addEventListener("pointermove", event => {
     const pointer = pointers.get(event.pointerId); if (!pointer) return; if (event.pointerType === "mouse" && event.isTrusted && !event.buttons) return reset(); Object.assign(pointer, mapPoint(event.clientX, event.clientY));
     if (pinch && pointers.size >= 2) { const center = pair(); uiState.scale = Math.min(1.6, Math.max(minMapScale(), pinch.scale * center.distance / pinch.distance)); uiState.x = center.x - pinch.x * wideOf(uiState.scale); uiState.y = center.y - pinch.y * uiState.scale; }
-    else if (pan) { const dx = pointer.x - pan.x, dy = pointer.y - pan.y; if (!moved && Math.hypot(dx, dy) < (event.pointerType === "mouse" ? 4 : 6)) return; if (!moved) { moved = true; S.hot = ""; tipOff(); light(); } uiState.x = pan.mapX + dx; uiState.y = pan.mapY + dy; } else return;
+    else if (pan) { const dx = pointer.x - pan.x, dy = pointer.y - pan.y; if (!moved && Math.hypot(dx, dy) < (event.pointerType === "mouse" ? 4 : 6)) return; if (!moved) { moved = true; S.over = ""; tipOff(); point("", true); } uiState.x = pan.mapX + dx; uiState.y = pan.mapY + dy; } else return;
     if (event.isTrusted && !mapViewport.hasPointerCapture(event.pointerId)) mapViewport.setPointerCapture(event.pointerId); // only once it is a drag: a press stays a press on what is under it
     if (event.cancelable) event.preventDefault(); S.moved = true; uiState.dragging = true; mapViewport.classList.add("is-panning"); soon();
   });
@@ -387,8 +435,8 @@ const mapGraph = (() => {
 
   /* Tab 進圖一次；上下是同一層前後，左右是父子；Enter 詳情，再按一次進到詳情裡；空白鍵勾簡單子任務 */
   mapViewport.addEventListener("focus", () => { if (!compactMap.matches && L && mapViewport.matches(":focus-visible")) go(S.focus && L.y.has(S.focus) ? S.focus : shown()[0]?.key); });
-  function go(key) { if (!key) return; S.focus = key; if (S.sel) return select(key); reveal(key); drawnItems.get(key)?.el.focus({ preventScroll: true }); S.hot = key; light(); tip(key); }
-  mapViewport.addEventListener("focusout", event => { if (!mapViewport.contains(event.relatedTarget)) { S.hot = ""; tipOff(); if (L && !compactMap.matches) light(); } });
+  function go(key) { if (!key) return; S.focus = key; if (S.sel) return select(key); reveal(key); drawnItems.get(key)?.el.focus({ preventScroll: true }); S.keyed = key; light(); tip(key); }
+  mapViewport.addEventListener("focusout", event => { if (!mapViewport.contains(event.relatedTarget)) { S.keyed = ""; tipOff(); if (L || compactMap.matches) light(); } });
   mapViewport.addEventListener("keydown", event => {
     if (compactMap.matches || !L || event.metaKey || event.ctrlKey || event.altKey) return; if (event.key === "Tab" && event.shiftKey && event.target !== mapViewport) { mapViewport.tabIndex = -1; setTimeout(() => { mapViewport.tabIndex = 0; }); return; }
     const here = event.target.closest("[data-map], [data-map-fold]"), key = here?.dataset.map || here?.dataset.mapFold || S.focus, n = nodes.get(key), level = [...L.y.keys()].filter(id => nodes.get(id).depth === (n?.depth || 0)).sort((a, b) => L.y.get(a) - L.y.get(b)), i = level.indexOf(key);
@@ -401,7 +449,7 @@ const mapGraph = (() => {
   mapViewport.tabIndex = 0; mapViewport.setAttribute("role", "tree"); mapStage.setAttribute("role", "presentation");
 
   return { S, open, folded, select, shut, fold, words: () => ({ nodes, cases }), at: () => ({ L, G, show, F, tight }), wideOf, still: () => running || gliding ? new Promise(done => resting.push(done)) : Promise.resolve(),
-    left() { if (S.sel) { S.sel = S.ev = ""; panel(); } S.hot = ""; tipOff(); }, shown() { if (stale) renderMap(); }, whole() { if (S.sel) { S.sel = S.ev = ""; panel(); } S.moved = false; if (visible()) fitMap(spot()); },
+    left() { linger(); if (S.sel) { S.sel = S.ev = ""; panel(); } S.over = S.keyed = ""; tipOff(); point("", true); }, shown() { if (stale) renderMap(); }, whole() { if (S.sel) { S.sel = S.ev = ""; panel(); } S.moved = false; if (visible()) fitMap(spot()); },
     blank: `<svg class="flow map-blank" viewBox="0 0 460 80" aria-hidden="true"><path class="src" d="${circle(8, 40, 4)}"/><path class="to" d="M14 40C90 40 70 12 150 12H310C390 12 370 40 440 40M14 40H440M14 40C90 40 70 68 150 68H310C390 68 370 40 440 40"/><path class="goal" d="M448 32.5 455.5 40 448 47.5 440.5 40Z"/></svg>`, strands: () => strands };
 })();
 renderTopology = () => { updatePortfolioSummary(); renderMap(); };

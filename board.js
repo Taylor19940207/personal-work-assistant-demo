@@ -7,7 +7,8 @@ function createTaskBoard(deps) {
   const compact = matchMedia("(max-width: 719px), (pointer: coarse) and (max-width: 1100px)"); // the same condition as mobile.css
   const room = document.querySelector("#project-room-content"), HOLD = 380;
   const opened = new Map(); // which cards list their sub-tasks, by the person's own choice; kept while the page is open
-  let visit = null, drag = null, put = null, press = null, swallow = false;
+  let visit = null, drag = null, put = null, press = null, swallow = false, was = null; // was: where the cards stood before the page is drawn anew
+  const motion = () => window.interfaceMotion;
 
   // ---- 每件任務在板上要說的事。kind：和全站同一個來源（mapStatusReader），沒有要注意的就是它的狀態。
   const order = ["late", "issue", "today", "check", "confirm", "review", "supply", "waiting"];
@@ -130,13 +131,14 @@ function createTaskBoard(deps) {
   }
   function html(project, data) {
     const gone = deps.children(data).filter(deps.isCancelled), again = room.querySelector(".bd")?.dataset.case === project.id && visit?.id === project.id;
-    if (!again) visit = null;
+    if (!again) visit = was = null; else if (motion()?.acted()) was ||= motion().captureCards(room);
     letGo(false, true);
     const folded = room.querySelector(".bd-gone")?.open && again;
     return `<div class="project-surface bd-page"><h2 class="visually-hidden">${t("tab.board")}</h2><div class="bd" data-case="${e(project.id)}"></div>${gone.length ? `<details class="d-cancelled-fold bd-gone"${folded ? " open" : ""}><summary>${ic("go")}${t("board.cancelled", { n: gone.length })}</summary><div>${gone.map(task => deps.workRow(project, task)).join("")}</div></details>` : ""}</div>`;
   }
   // 畫板：先放字與卡，排好版才量得到位置，再畫線。只換板自己這一塊。
-  function drawn() {
+  function drawn(moving = true) { // moving: the cards that stand elsewhere now go there. Not when the window changed size
+    const before = moving && (was || motion()?.acted() && motion().captureCards(room)); was = null;
     const area = room.querySelector(".bd"), project = area && getProject(area.dataset.case), data = project && workspaceData[project.id];
     if (!data || uiState.surface !== "project" || uiState.projectId !== project.id) return;
     const keep = room.scrollTop, view = model(project, data), widths = view.items.length ? measure(view) : null;
@@ -146,7 +148,7 @@ function createTaskBoard(deps) {
     area.style.gridTemplateColumns = widths ? lanes.map(lane => widths.widths[lane].toFixed(1) + "px").join(" ") : "";
     area.innerHTML = inside(view); if (room.scrollTop !== keep) room.scrollTop = keep;
     if (put) card$(put.id)?.classList.add("gone");
-    area.view = view; river();
+    area.view = view; river(); if (before) motion().settleCards(room, before, river);
   }
   const card$ = id => room.querySelector(`.bd .kd[data-task-id="${CSS.escape(id)}"]`);
   const lane$ = lane => room.querySelector(`.bd .lane[data-lane="${lane}"]`);
@@ -256,7 +258,7 @@ function createTaskBoard(deps) {
     const scale = appLayoutScale(), box = el.getBoundingClientRect(), small = compact.matches, fly = el.cloneNode(true);
     drag = { item, el, over: "", dx: small ? 125 : (x - box.left) / scale, dy: small ? 78 : (y - box.top) / scale, plans: Object.fromEntries(lanes.map(lane => [lane, deps.plan(view.data, item.task, lane)])), fly };
     fly.classList.add("bd-fly"); fly.classList.remove("d-board-card"); fly.removeAttribute("data-task-id"); fly.removeAttribute("data-record-target"); fly.setAttribute("aria-hidden", "true"); fly.inert = true;
-    fly.style.width = `${small ? Math.min(250, box.width / scale) : box.width / scale}px`; document.body.append(fly);
+    fly.style.transformOrigin = `${drag.dx}px ${drag.dy}px`; fly.style.width = `${small ? Math.min(250, box.width / scale) : box.width / scale}px`; document.body.append(fly);
     el.classList.add("gone"); room.querySelector(".bd").classList.add("drag"); document.documentElement.classList.add("is-lifting");
     const say = plan => plan.stay ? ["", t("board.stay")] : plan.no ? [t("board.cant"), plan.no] : [plan.title, t("board.opens")];
     if (small) {
@@ -268,6 +270,7 @@ function createTaskBoard(deps) {
       const [head, line] = say(plan); el.insertAdjacentHTML("beforeend", `<div class="dz${plan.no ? " no" : ""}" style="--down:${Math.max(0, room.scrollTop - el.querySelector(".lh").offsetHeight + 8)}px"><b>${head}</b>${e(line)}${plan.first ? `<br>${t("board.first")}` : ""}</div>`);
     }
     follow(x, y);
+    motion().run(fly, [{ scale: 1 }, { scale: 1.02 }], { time: motion().ms("lift"), moves: true }); if (small) motion().fade(drag.tray, motion().ms("lift"), 0); else for (const zone of room.querySelectorAll(".bd .dz")) motion().fade(zone, motion().ms("lift"), 0);
   }
   function follow(x, y) {
     const { fly } = drag, scale = appLayoutScale(), left = x / scale - drag.dx;
@@ -278,9 +281,16 @@ function createTaskBoard(deps) {
   }
   function letGo(go, quiet = false) {
     clearTimeout(press?.timer); press = null; if (!drag) return;
-    const { item, over, fly, tray } = drag; drag = null; fly.remove(); tray?.remove(); document.documentElement.classList.remove("is-lifting");
-    if (quiet) return; // the page is being drawn anew under it
-    drawn(); if (go && over) move(item.id, over);
+    const { item, over, fly, tray } = drag; drag = null; document.documentElement.classList.remove("is-lifting");
+    if (quiet) return fly.remove(), tray?.remove(); // the page is being drawn anew under it
+    const at = fly.getBoundingClientRect(); drawn(false); if (go && over) move(item.id, over);
+    land(fly, at, item.id); if (tray) { tray.style.pointerEvents = "none"; for (const place of tray.children) place.removeAttribute("data-drop-status"); motion().run(tray, [{ opacity: 1 }, { opacity: 0 }], { time: motion().ms("menu-out"), done: () => tray.remove() }); }
+  }
+  // 放下：手上的那一張走到它要占的位置（虛線框），或走回原位。表單已經開了，不等它。
+  function land(fly, at, id) {
+    fly.classList.add("is-landing"); const kept = room.querySelector(".bd .kd.put"), to = kept || card$(id), box = to?.getBoundingClientRect(), scale = appLayoutScale();
+    const seen = box?.width && box.bottom > 0 && box.top < innerHeight, back = !kept && seen ? to : null; if (back) back.classList.add("gone");
+    motion().run(fly, seen ? [{ translate: "0 0", opacity: 1 }, { opacity: 1, offset: .5 }, { translate: `${(box.left - at.left) / scale}px ${(box.top - at.top) / scale}px`, scale: 1, opacity: back ? 1 : 0 }] : [{ opacity: 1 }, { opacity: 0 }], { time: motion().ms(seen ? "drop" : "menu-out"), moves: true, done: () => { fly.remove(); back?.classList.remove("gone"); } });
   }
   const holdable = target => { const el = target.closest?.(".bd .d-board-card[data-task-id]"); return el && !target.closest(".ib, .ks, .kl, input, select, textarea") ? el : null; };
   addEventListener("pointerdown", event => { swallow = false; if (event.pointerType === "touch" || event.button || !event.isPrimary) return; const el = holdable(event.target); if (el) press = { el, x: event.clientX, y: event.clientY }; });
@@ -320,13 +330,13 @@ function createTaskBoard(deps) {
     // A finger may land anywhere on a card, not only on its name.
     if (compact.matches && event.target.closest(".bd .d-board-card") && !event.target.closest("button, input, label, .kl")) return event.target.closest(".d-board-card").querySelector(".t").click();
     const kids = event.target.closest("[data-board-kids]")?.dataset.boardKids, all = event.target.closest("[data-board-all]")?.dataset.boardAll;
-    if (kids) { opened.set(kids, !(opened.get(kids) ?? visit.few)); drawn(); room.querySelector(`[data-board-kids="${CSS.escape(kids)}"]`)?.focus({ preventScroll: true }); }
-    if (all) { const before = new Set([...lane$(all).querySelectorAll(".kd")].map(el => el.dataset.taskId)); visit.all.add(all); drawn(); [...lane$(all).querySelectorAll(".kd")].find(el => !before.has(el.dataset.taskId))?.querySelector(".t").focus({ preventScroll: true }); }
+    if (kids) { opened.set(kids, !(opened.get(kids) ?? visit.few)); const old = card$(kids).querySelector(".kl"); drawn(false); const list = card$(kids)?.querySelector(".kl"); if (list) motion().grow(list, { frame: river }); else if (old) motion().shrink([old], ghost => card$(kids).querySelector(".ks").after(ghost), { frame: river }); room.querySelector(`[data-board-kids="${CSS.escape(kids)}"]`)?.focus({ preventScroll: true }); }
+    if (all) { const before = new Set([...lane$(all).querySelectorAll(".kd")].map(el => el.dataset.taskId)); visit.all.add(all); drawn(false); for (const el of lane$(all).querySelectorAll(".kd")) if (!before.has(el.dataset.taskId)) motion().fade(el, motion().ms("fold"), 0); [...lane$(all).querySelectorAll(".kd")].find(el => !before.has(el.dataset.taskId))?.querySelector(".t").focus({ preventScroll: true }); }
   });
 
   // ---- 重畫：只有工作區變寬變窄、換字型、換語言、離開再回來
   let width = 0, frame = 0;
-  new ResizeObserver(() => { const now = room.clientWidth; if (now === width) return; width = now; cancelAnimationFrame(frame); frame = requestAnimationFrame(() => { if (showing() && !drag) drawn(); }); }).observe(room);
+  new ResizeObserver(() => { const now = room.clientWidth; if (now === width) return; width = now; cancelAnimationFrame(frame); frame = requestAnimationFrame(() => { if (showing() && !drag) drawn(false); }); }).observe(room);
   document.fonts?.addEventListener("loadingdone", () => { if (showing()) river(); });
   new MutationObserver(() => { if (projectRoom.hidden) visit = null; }).observe(projectRoom, { attributes: true, attributeFilter: ["hidden"] });
   return { html, drawn, move, showing };

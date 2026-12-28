@@ -5,7 +5,7 @@
 .bd > .rv { position: absolute; left: 0; top: 0; z-index: 1; overflow: visible; pointer-events: none; }
 .bd .lane { position: relative; min-width: 0; padding-left: 22px; container-type: inline-size; }
 .bd .lh { display: flex; align-items: flex-end; height: calc(var(--hy) + 62px); margin-left: -12px; padding: 0 0 14px var(--rw, 0px); }
-.bd .lh h3 { display: flex; align-items: baseline; gap: 8px; min-width: 0; margin: 0; font-size: var(--t-sec); font-weight: 500; line-height: 1.25; } .bd .lh h3 b { font-size: var(--t-due); font-weight: 300; line-height: .9; font-variant-numeric: tabular-nums; }
+.bd .lh h3 { display: flex; align-items: baseline; gap: 8px; min-width: 0; margin: 0; font-size: var(--t-sec); font-weight: 500; line-height: 1.25; } .bd .lh h3 b { font-size: var(--t-due); font-weight: var(--num-w2); line-height: .9; font-variant-numeric: tabular-nums; }
 .bd .lane.nil .lh h3 { color: var(--text-3); font-weight: 400; } .bd .lane.nil .lh h3 b { color: var(--text-3); font-weight: 200; }
 .bd .stk { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; align-content: start; } .bd .lane.wide .stk { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 12px; align-items: start; } .bd .stk > div { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
 
@@ -19,9 +19,9 @@
 .kd .l { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 10px; margin-top: 3px; color: var(--text-3); font-size: var(--t-sub); line-height: 1.45; } .kd .l small { font-size: inherit; overflow-wrap: anywhere; }
 .kd > .ib.ib { width: 24px; min-width: 24px; height: 20px; min-height: 20px; margin: 0; } .kd:is(:hover, :focus-within) > .ib { color: var(--text-1); }
 /* 最久逾期的那一張，全板只有一張 */
-.kd.lead { padding: 12px 6px 12px 10px; } .kd.lead .t { font-size: 1.0625rem; line-height: 22px; } .kd.lead > .pt { height: 22px; } .kd.lead > .pt > .ico { width: 16px; height: 16px; } .kd.lead .l { margin-top: 5px; } .kd.lead .l .st.k-late:first-child { font-size: var(--t-ui); } .kd.lead .l .st.k-late:first-child b { font-size: var(--t-fig); font-weight: 300; line-height: 1; }
+.kd.lead { padding: 12px 6px 12px 10px; } .kd.lead .t { font-size: 1.0625rem; line-height: 22px; } .kd.lead > .pt { height: 22px; } .kd.lead > .pt > .ico { width: 16px; height: 16px; } .kd.lead .l { margin-top: 5px; } .kd.lead .l .st.k-late:first-child { font-size: var(--t-ui); } .kd.lead .l .st.k-late:first-child b { font-size: var(--t-fig); font-weight: var(--num-w2); line-height: 1; }
 /* 沒有要注意的事：一行的列 */
-.kd.thin { grid-template-columns: 20px minmax(0, 1fr) auto auto; padding: 7px 4px 7px 10px; border-color: transparent; background: none; box-shadow: none; } .kd.thin:not(:hover)::after { content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 1px; background: var(--hair); } .kd.thin + .kd.thin { margin-top: -7px; } .kd.thin:hover { border-color: var(--hair2); background: color-mix(in srgb, var(--f-group) 88%, var(--f-page)); box-shadow: var(--lit), var(--sh-ctl); }
+.kd.thin { grid-template-columns: 20px minmax(0, 1fr) auto auto; padding: 7px 4px 7px 10px; border-color: transparent; background: none; box-shadow: none; } .kd.thin:not(:hover)::after { content: ""; position: absolute; left: 0; right: 0; bottom: -1px; border-top: 1px solid var(--hair); border-image: var(--sep) 1; } .kd.thin + .kd.thin { margin-top: -7px; } .kd.thin:hover { border-color: var(--hair2); background: color-mix(in srgb, var(--f-group) 88%, var(--f-page)); box-shadow: var(--lit), var(--sh-ctl); }
 .kd.thin .t { color: var(--text-2); font-size: var(--t-ui); font-weight: 400; } .kd.thin:hover .t { color: var(--text-1); } .kd.thin .l { margin-top: 0; } .kd.thin > .du { min-width: 0; line-height: 20px; }
 .kd.k-done { padding-block: 6px; } .kd.k-done .t { color: var(--text-3); } @media (hover: hover) { .kd.thin:not(:hover, :focus-within) .ib { opacity: .4; } }
 /* 子任務：收起時一小束，一股一件；展開是任務列 */
@@ -58,5 +58,7 @@
   .kl { margin: 4px -36px -2px -28px; } .kl .tr.tr { min-height: 44px; padding-left: 1px; column-gap: 0; } .kl .tr > .pt.pt { width: 24px; height: 44px; padding: 0; } .kl .tr :is(.st, .du, .fx) { line-height: 44px; } .kl .tr > .nm.nm { margin: 0 8px 0 6px; padding: 12px 0; font-size: 14px; line-height: 20px; }
   .bd.drag .lane .stk.stk { opacity: .4; } .kd.bd-fly { grid-template-columns: 20px minmax(0, 1fr); padding: 9px 12px 9px 10px; } .bd-fly :is(.ib, .ks, .kl, .l, .du) { display: none; } .bd-fly .t { -webkit-line-clamp: 1; } .bd-gone { padding: 0 16px 24px; } .bd-gone > summary { height: 44px; margin-left: 0; font-size: 14px; } .n0b p { padding: 0 24px; }
 }
-@media (prefers-reduced-motion: no-preference) { .kd { transition: border-color 140ms, background-color 140ms; } }
+/* 動態（時長在 tokens.css，什麼時候動在 board.js）：拿起時大 2%，其餘的欄退到後面；位移與放下由程式走 */
+.kd { transition: border-color var(--m-color) ease, background-color var(--m-color) ease, box-shadow var(--m-color) ease; } .bd .stk { transition: opacity var(--m-color) ease; } .kd.bd-fly { scale: 1.02; } .bd-fly.is-landing { cursor: default; }
+@media (prefers-reduced-motion: reduce) { .kd.bd-fly { scale: none; } }
 

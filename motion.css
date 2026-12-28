@@ -1,75 +1,133 @@
-/* Quiet spatial feedback. Motion never delays an action or changes its layout. */
-:where(button, a, input, select, textarea, summary) {
-  transition: color var(--motion-fast) ease, background-color var(--motion-fast) ease,
-    border-color var(--motion-fast) ease, box-shadow var(--motion-fast) ease;
-}
-:where(.d-action, .docs-main-actions button, .dialog-close, [data-doc-close], [data-w-close], [data-dialog-close]) {
-  transition: color var(--motion-fast) ease, background-color var(--motion-fast) ease,
-    box-shadow var(--motion-fast) ease, translate var(--motion-fast) var(--motion-ease);
-}
-:where(.d-action, .docs-main-actions button, .dialog-close, [data-doc-close], [data-w-close], [data-dialog-close]):active:not(:disabled) {
-  translate: 0 1px;
-}
-.d-work-link strong, .d-context-link strong {
-  transition: color var(--motion-fast) ease;
+/* 動態的樣子。時長與曲線在 tokens.css（--m-*、--e-*），什麼時候動在 motion.js，理由在 design/v4/motion-spec.md。
+   四條底線：不擋按、不改版面、鍵盤觸發不動（html.by-key）、減少動態時只留顏色與透明度。 */
+
+/* ---------- 顏色：滑過、選中 */
+:where(button, a, input, select, textarea, summary, .d-work-link, .docs-row, .d-context-link, .d-work-link strong, .d-context-link strong) {
+  transition: color var(--m-color) ease, background-color var(--m-color) ease,
+    border-color var(--m-color) ease, box-shadow var(--m-color) ease;
 }
 dialog :is(input, textarea, select):focus-visible, summary:focus-visible {
   outline: 2px solid var(--focus);
   outline-offset: 2px;
 }
-.d-work-link, .docs-row, .d-context-link {
-  transition: color var(--motion-fast) ease, background-color var(--motion-fast) ease,
-    border-color var(--motion-fast) ease;
-}
-@media (hover: hover) {
-}
 
-/* Native discrete transitions retain the top layer while visually closing,
-   without delaying close(), Escape, focus restoration or form submission. */
+/* ---------- 按下：只有長得像按鈕的東西會縮。列、分頁、側欄的項目、連結只變色 */
+body :is(.v-btn, .d-action, .primary-action, .secondary-action, .record-state, .d-home-action, .v-ib, .ib, .ad, .v-add, .dialog-close, .map-key, .project-deadline-control button, dialog footer button, .dialog-actions button):not(.m-menu-body > *) {
+  transition: color var(--m-color) ease, background-color var(--m-color) ease, border-color var(--m-color) ease,
+    box-shadow var(--m-color) ease, scale var(--m-release) var(--e-out);
+}
+body :is(.v-btn, .d-action, .primary-action, .secondary-action, .record-state, .d-home-action, .v-ib, .ib, .ad, .v-add, .dialog-close, .map-key, .project-deadline-control button, dialog footer button, .dialog-actions button):not(.m-menu-body > *, :disabled):active {
+  scale: .97;
+  transition-duration: var(--m-press);
+}
+body :is(.v-ib, .ib):not(:disabled):active { scale: .92; } /* 28 的方塊縮 3% 不到一個像素，看不出來 */
+button, a, label, summary, [role="menuitem"] { -webkit-tap-highlight-color: transparent; } /* 有自己的回應，不要引擎再閃一塊 */
+
+/* ---------- 對話框。原生的 <dialog>：close() 立刻生效，留在畫面上的只是影子，按得穿 */
 dialog {
   opacity: 0;
-  translate: 0 8px;
-  transition: opacity 120ms ease, translate 120ms var(--motion-ease),
-    display 120ms allow-discrete, overlay 120ms allow-discrete;
+  translate: 0 10px;
+  scale: .985;
+  transition: opacity var(--m-dialog-out) ease, translate var(--m-dialog-out) var(--e-out), scale var(--m-dialog-out) var(--e-out),
+    display var(--m-dialog-out) allow-discrete, overlay var(--m-dialog-out) allow-discrete;
 }
-dialog[open] {
-  opacity: 1;
-  translate: 0 0;
-  transition-duration: var(--motion-enter);
-}
+dialog[open] { opacity: 1; translate: 0 0; scale: 1; transition-duration: var(--m-dialog); transition-timing-function: var(--e-out); }
+dialog:not([open]) { pointer-events: none; }
 dialog::backdrop {
   opacity: 0;
-  transition: opacity 120ms ease, display 120ms allow-discrete,
-    overlay 120ms allow-discrete;
+  transition: opacity var(--m-dialog-out) ease, display var(--m-dialog-out) allow-discrete, overlay var(--m-dialog-out) allow-discrete;
 }
-dialog[open]::backdrop { opacity: 1; transition-duration: var(--motion-enter); }
-dialog.docs-library { translate: 0 10px; }
-dialog.docs-library[open] { translate: 0 0; }
+dialog[open]::backdrop { opacity: 1; transition-duration: var(--m-dialog); }
 @starting-style {
-  dialog[open] { opacity: 0; translate: 0 8px; }
-  dialog.docs-library[open] { opacity: 0; translate: 0 10px; }
+  dialog[open] { opacity: 0; translate: 0 10px; scale: .985; }
   dialog[open]::backdrop { opacity: 0; }
 }
+/* 搜尋每天開很多次：不動，要的是立刻能打字 */
+dialog.command-dialog, dialog.command-dialog::backdrop { transition: none; }
 
-/* Optional history/metadata opens in place rather than pushing content at once. */
+/* 手機整頁橫移的時候，頁面不可以變寬 */
+@media (max-width: 719px), (pointer: coarse) and (max-width: 1100px) { .workspace { overflow-x: clip; } }
+
+/* 手機：表單鋪滿寬度，手指馬上要按裡面的東西，所以只淡入；從下面來的兩種是抽屜 */
+@media (max-width: 719px), (pointer: coarse) and (max-width: 1100px) {
+  dialog, dialog[open] { translate: none; scale: none; }
+  dialog:is(.d-row-sheet, .tm-sheet) { opacity: 1; translate: 0 100%; transition: translate var(--m-drawer-out) var(--e-drawer), display var(--m-drawer-out) allow-discrete, overlay var(--m-drawer-out) allow-discrete; }
+  dialog:is(.d-row-sheet, .tm-sheet)[open] { translate: 0 0; transition-duration: var(--m-drawer); }
+  dialog:is(.d-row-sheet, .tm-sheet)::backdrop { transition-duration: var(--m-drawer-out); }
+  dialog:is(.d-row-sheet, .tm-sheet)[open]::backdrop { transition-duration: var(--m-drawer); }
+  @starting-style {
+    dialog[open] { translate: none; scale: none; }
+    dialog:is(.d-row-sheet, .tm-sheet)[open] { opacity: 1; translate: 0 100%; }
+  }
+}
+
+/* ---------- 選單：從按的那個點長出來（--from 由 motion.js 給）。收起比打開快，收起中的按不到 */
+.d-row-pop {
+  transform-origin: var(--from, 100% 0);
+  transition: opacity var(--m-menu-out) var(--e-out), scale var(--m-menu) var(--e-out); /* 先看得清楚，再長到位：底下的字不透上來 */
+}
+.d-row-pop[hidden] {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--m-menu-out) ease, display var(--m-menu-out) allow-discrete;
+}
+@starting-style { .d-row-pop:not([hidden]) { opacity: 0; scale: .95; } }
+
+/* ---------- 今日、問題的側面板：抽屜，內容晚一拍。換內容不重播，因為動的是容器 */
+.node-inspector { transition: transform var(--m-drawer-out) var(--e-drawer), visibility 0s var(--m-drawer-out); }
+.node-inspector.is-open { transition: transform var(--m-drawer) var(--e-drawer), visibility 0s; }
+#inspector-content { opacity: 0; transition: opacity var(--m-drawer-out) ease; }
+.node-inspector.is-open #inspector-content { opacity: 1; transition: opacity var(--m-menu) ease var(--m-beat); }
+
+/* ---------- 訊息：進來由 motion.js（它在畫面上時會換位置、換層），離開在這裡 */
+.toast { transform: none; translate: 0 8px; transition: opacity var(--m-toast-out) ease, translate var(--m-toast-out) var(--e-out); }
+.toast.is-visible { translate: 0 0; transition: none; }
+.toast.is-top { translate: 0 -100%; }
+.toast.is-top.is-visible { translate: 0 0; }
+
+/* ---------- 說明、版本這類收起來的段落：在原地打開。手機上底下的東西不可以在手指下跑，所以直接到位（mobile.css） */
 @supports (interpolate-size: allow-keywords) and selector(details::details-content) {
   details { interpolate-size: allow-keywords; }
   details::details-content {
     block-size: 0;
     opacity: 0;
     overflow: clip;
-    transition: block-size var(--motion-enter) var(--motion-ease),
-      opacity 150ms ease, content-visibility var(--motion-enter) allow-discrete;
+    transition: block-size var(--m-fold-out) var(--e-out), opacity var(--m-menu-out) ease, content-visibility var(--m-fold-out) allow-discrete;
   }
-  details[open]::details-content { block-size: auto; opacity: 1; }
+  details[open]::details-content { block-size: auto; opacity: 1; transition: block-size var(--m-fold) var(--e-out), opacity var(--m-fold) ease, content-visibility var(--m-fold) allow-discrete; }
 }
 
+/* ---------- 沒有 allow-discrete 的引擎（iOS 17 以前）：進場用 keyframes，離開直接消失 */
+@keyframes m-fade { from { opacity: 0; } }
+@keyframes m-dialog { from { opacity: 0; translate: 0 10px; scale: .985; } }
+@keyframes m-menu { from { opacity: 0; scale: .95; } }
+@keyframes m-sheet { from { translate: 0 100%; } }
+@supports not (transition-behavior: allow-discrete) {
+  dialog[open] { animation: m-dialog var(--m-dialog) var(--e-out); }
+  dialog[open]::backdrop { animation: m-fade var(--m-dialog) ease; }
+  .d-row-pop:not([hidden]) { animation: m-menu var(--m-menu) var(--e-out); }
+  dialog.command-dialog[open], dialog.v-dlg[open] { animation: none; }
+  @media (max-width: 719px), (pointer: coarse) and (max-width: 1100px) {
+    dialog[open] { animation-name: m-fade; }
+    dialog:is(.d-row-sheet, .tm-sheet)[open] { animation: m-sheet var(--m-drawer) var(--e-drawer); }
+  }
+}
+
+/* ---------- 鍵盤：立刻。顏色照舊 */
+html.by-key :is(dialog, .d-row-pop, .node-inspector, #inspector-content, .toast),
+html.by-key dialog::backdrop, html.by-key details::details-content { transition: none !important; animation: none !important; }
+
+/* ---------- 減少動態：位移、縮放、高度沒有；顏色與透明度留著 */
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after, dialog::backdrop {
-    animation: none !important;
-    transition: none !important;
+  *, *::before, *::after, *::backdrop, *::details-content {
+    transition-property: color, background-color, border-color, box-shadow, text-decoration-color, fill, stroke, opacity !important;
     scroll-behavior: auto !important;
   }
-  details::details-content { transition: none !important; }
-  dialog, dialog[open], dialog.docs-library, dialog.docs-library[open] { translate: none; }
+  body :is(button, a, label):active { scale: none !important; }
+  dialog, dialog[open], .d-row-pop, .toast, .toast.is-visible { translate: none !important; scale: none !important; }
+  .node-inspector { transition: none !important; }
+  dialog, dialog::backdrop { transition: opacity var(--m-dialog-out) ease, display var(--m-dialog-out) allow-discrete, overlay var(--m-dialog-out) allow-discrete !important; }
+  .d-row-pop[hidden] { transition: opacity var(--m-menu-out) ease, display var(--m-menu-out) allow-discrete !important; }
+  dialog.command-dialog, dialog.command-dialog::backdrop { transition: none !important; }
+  dialog[open], .d-row-pop:not([hidden]) { animation-name: m-fade; }
 }

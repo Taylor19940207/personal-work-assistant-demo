@@ -7,7 +7,7 @@ const shell = (() => {
   const apple = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
   const side = document.createElement("aside"); side.className = "v-side v2";
   const pages = [["cases", "nav.cases"], ["map", "nav.map"], ["list", "nav.list"], ["docs", "nav.docs"]];
-  let drawn = false, counts = { today: null, issues: null }, save = "local", lineAt = null;
+  let drawn = false, counts = { today: null, issues: null }, save = "local";
 
   // ---- 收合：只有按鈕與 Ctrl \ 會改，全站同一個狀態，記在這台裝置。換頁、改視窗寬度都不動它；第一次在這台裝置打開時，照當時的視窗決定（1100 以下是收合，其餘展開）並且馬上記下來，之後換視窗大小再打開也一樣。內容自己適應剩下的寬度。
   const view = () => typeof uiState === "undefined" ? "mine" : uiState.surface === "project" ? "cases" : uiState.view;
@@ -69,19 +69,13 @@ const shell = (() => {
     }
   };
 
-  // ---- 線：從導覽頂端走到現在這一項再彎進去。換一項時順著走過去。
+  // ---- 線：從導覽頂端走到現在這一項再彎進去。換頁一天幾十次，線跟著選中的底色立刻到，不走過去（design/v4/motion-spec.md）。
   const path = y => `M6 0V${Math.max(0, y - 8)}C6 ${y - 3} 8 ${y} 13 ${y}`;
   function drawLine(root = side) {
     const line = root.querySelector(".v-track"), here = root.querySelector(".v-nav [aria-current]");
     if (!line || !here || !here.offsetHeight || line.getClientRects().length === 0) return;
     const y = here.offsetTop + here.offsetParent.offsetTop * (here.offsetParent !== line.parentNode) + here.offsetHeight / 2 + 10;
     line.style.height = y + 4 + "px"; line.firstChild.setAttribute("d", path(y));
-    if (root !== side) return;
-    if (lineAt !== null && lineAt !== y && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
-      line.style.height = Math.max(y, lineAt) + 4 + "px";
-      line.firstChild.animate([{ d: `path("${path(lineAt)}")` }, { d: `path("${path(y)}")` }], { duration: 180, easing: "cubic-bezier(.22,.7,.24,1)" });
-    }
-    lineAt = y;
   }
 
   // ---- 照現在的樣子：哪一頁、收合與否、件數。不重畫，所以焦點與滑過的狀態都留著。

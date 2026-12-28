@@ -7,14 +7,15 @@ class SidePanel extends HTMLElement {
   /* html 空的＝關掉。key：放的是哪一件；同一件重畫時捲動位置不動。closed：手機上由人關掉時呼叫 */
   fill(html, { key = "", closed = () => {} } = {}) {
     const old = this.firstElementChild, phone = SidePanel.phone.matches, same = this.key === key, top = old?.querySelector(".pc")?.scrollTop || 0, focused = old?.contains(document.activeElement) ? SidePanel.nameOf(document.activeElement) : "";
-    if (!html) { this.key = undefined; if (old?.open) old.close(); old?.remove(); return; }
-    this.key = key; let el = old;
+    if (!html) { this.key = undefined; if (old && !phone) interfaceMotion.panelOut(old); if (old?.open) old.close(); old?.remove(); return; }
+    this.key = key; let el = old; const fresh = !el || (el.tagName === "DIALOG") !== phone;
     if (!el || (el.tagName === "DIALOG") !== phone) {
       old?.remove(); el = document.createElement(phone ? "dialog" : "aside"); el.className = phone ? "tm-pnl tm-sheet" : "tm-pnl"; this.append(el);
       if (phone) { el.addEventListener("close", () => { if (el.isConnected && this.key !== undefined) this.closed(); }); el.addEventListener("click", event => { if (event.target === el) el.close(); }); }
     }
     this.closed = closed; el.innerHTML = html; el.setAttribute("aria-label", el.querySelector("h2").textContent);
     if (same) el.querySelector(".pc").scrollTop = top;
+    if (fresh || phone && !el.open) interfaceMotion.panelIn(el); // opened, not filled again
     if (phone && !el.open) { el.showModal(); el.querySelector("h2").focus({ preventScroll: true }); }
     if (focused) (el.querySelector(focused) || el.querySelector("h2")).focus({ preventScroll: true });
     const on = el.querySelector("li.on"); if (on && (!same || focused)) on.scrollIntoView({ block: "nearest" });

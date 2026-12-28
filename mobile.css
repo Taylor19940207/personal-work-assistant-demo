@@ -94,8 +94,6 @@
   .m-modal-open body { position: fixed; top: var(--m-page-top); left: 0; width: 100%; overflow: hidden; }
   dialog { overflow-y: auto; }
   dialog.docs-library { overflow: hidden; }
-  dialog, dialog[open], dialog.docs-library, dialog.docs-library[open] { translate: none; }
-  :is(button, a, summary):is(:hover, :active) { translate: none; }
   /* Expanding an item must not keep moving the following touch targets. */
   details::details-content { transition: none; }
 }

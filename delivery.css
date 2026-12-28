@@ -48,7 +48,7 @@
 .d-evidence strong { display: block; overflow-wrap: anywhere; font-size: var(--fs-row); line-height: var(--lh-row); }
 .d-evidence small { display: block; font-size: var(--fs-note); line-height: var(--lh-row); }
 .d-evidence a { display: inline-flex; align-items: center; min-height: var(--touch); font-size: var(--fs-label); }
-.d-history { display: grid; grid-template-columns: 90px minmax(0, 1fr) auto; gap: var(--s-3); padding: var(--s-3) 0; border-top: 1px solid var(--rule); }
+.d-history { display: grid; grid-template-columns: 90px minmax(0, 1fr) auto; gap: var(--s-3); padding: var(--s-3) 0; border-top: 1px solid var(--rule); border-image: var(--sep) 1; }
 .d-history time { font-size: var(--fs-note); line-height: 1.7; color: var(--text-3); }
 .d-history strong { font-size: var(--fs-label); }
 /* 誰 · 從哪裡 under each record, and what was attached. One that was taken back is dimmed, not gone. */

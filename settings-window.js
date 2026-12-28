@@ -85,10 +85,12 @@
     if (typed !== null && dialog.querySelector("[data-my-name]")) dialog.querySelector("[data-my-name]").value = typed;
     const pane = dialog.querySelector(".v-sb"); if (pane && top) pane.scrollTop = top;
     if (again) (dialog.querySelector(again) || dialog.querySelector("h1")).focus({ preventScroll: true });
-    const calm = matchMedia("(prefers-reduced-motion: reduce)").matches, now = phone ? 0 : dialog.offsetHeight, ease = "cubic-bezier(.22,.7,.24,1)";
-    if (!calm && shown && shown !== key) {
-      if (height && now && height !== now) dialog.animate([{ height: height + "px" }, { height: now + "px" }], { duration: 180, easing: ease });
-      (pane || dialog.querySelector(".v-sn")).animate([{ opacity: 0, transform: "translateY(4px)" }, { opacity: 1, transform: "none" }], { duration: 160, easing: "ease-out" });
+    const now = phone ? 0 : dialog.offsetHeight, motion = window.interfaceMotion;
+    if (motion && shown && shown !== key) { // a category is a tab: a fade. On the phone, and into a log, it is one level in or out
+      const level = value => { const [set, log] = value.split("/"); return (phone && set ? 1 : 0) + (log ? 1 : 0); }, step = Math.sign(level(key) - level(shown)), part = pane || dialog.querySelector(".v-sn");
+      if (height && now && height !== now) motion.run(dialog, [{ height: height + "px" }, { height: now + "px" }], { time: motion.ms("fold"), ease: motion.curve("move"), moves: true });
+      motion.fade(part);
+      if (step) motion.run(part, [{ translate: step * parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--m-far")) + "px 0" }, { translate: "0 0" }], { time: motion.ms(step > 0 ? "drill" : "back"), moves: true });
     }
     height = now; shown = key; layerAddress();
   }
@@ -103,7 +105,8 @@
     if (openPanelName()) closeInspector();
     at = { set: set || (compact.matches ? "" : "look"), log }; failed = {}; shown = ""; height = 0;
     dialog.showModal(); render("h1");
-    if (!matchMedia("(prefers-reduced-motion: reduce)").matches) dialog.animate(compact.matches ? [{ opacity: 0 }, { opacity: 1 }] : [{ opacity: 0, transform: "scale(.985) translateY(6px)" }, { opacity: 1, transform: "none" }], { duration: 180, easing: "cubic-bezier(.22,.7,.24,1)" });
+    const motion = window.interfaceMotion; if (!motion) return;
+    motion.fade(dialog, motion.ms("dialog"), 0); if (!compact.matches) motion.run(dialog, [{ scale: ".985", translate: "0 10px" }, { scale: "1", translate: "0 0" }], { time: motion.ms("dialog"), moves: true });
   }
   // 一層一層：返回先回上一層（紀錄 → 資料與備份；手機的分類 → 清單），到頂才關。答 true 表示還開著。
   dialog.stepBack = () => {

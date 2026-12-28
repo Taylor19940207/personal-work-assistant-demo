@@ -27,15 +27,15 @@ button, [role="button"] { touch-action: manipulation; }
    A frame or blue is what says "this can be pressed"; plain grey words never can. */
 .primary-action:not(.d-action), .d-action[data-primary="true"] {
   display: inline-flex; align-items: center; justify-content: center; min-height: var(--control-h); margin: 0; padding: 0 var(--s-4); border: 0; border-radius: var(--radius); cursor: pointer; white-space: nowrap;
-  color: var(--on-accent); background: var(--accent); font-size: var(--fs-label); font-weight: var(--fw-strong); line-height: 1.2;
+  color: var(--on-accent); background: var(--pri-face) var(--accent); box-shadow: var(--pri-shade); font-size: var(--fs-label); font-weight: var(--fw-strong); line-height: 1.2;
 }
-.primary-action:not(.d-action):hover, .d-action[data-primary="true"]:hover { color: var(--on-accent); background: color-mix(in srgb, var(--accent) 88%, var(--text-1)); }
-.primary-action:not(.d-action):active, .d-action[data-primary="true"]:active { color: var(--on-accent); background: color-mix(in srgb, var(--accent) 76%, var(--text-1)); }
+.primary-action:not(.d-action):hover, .d-action[data-primary="true"]:hover { color: var(--on-accent); background-color: color-mix(in srgb, var(--accent) 88%, var(--text-1)); }
+.primary-action:not(.d-action):active, .d-action[data-primary="true"]:active { color: var(--on-accent); background-color: color-mix(in srgb, var(--accent) 76%, var(--text-1)); }
 /* Only for what cannot be brought back (永久刪除). */
-.primary-action.is-danger:not(.d-action) { color: var(--on-urgent); background: var(--urgent); }
+.primary-action.is-danger:not(.d-action) { color: var(--on-urgent); background: var(--urgent); box-shadow: none; }
 .primary-action.is-danger:not(.d-action):hover { background: color-mix(in srgb, var(--urgent) 88%, var(--text-1)); }
 .primary-action.is-danger:not(.d-action):active { background: color-mix(in srgb, var(--urgent) 76%, var(--text-1)); }
-.primary-action:not(.d-action):disabled, .d-action[data-primary="true"]:disabled { background: var(--press); color: var(--text-off); cursor: default; }
+.primary-action:not(.d-action):disabled, .d-action[data-primary="true"]:disabled { background: var(--press); box-shadow: none; color: var(--text-off); cursor: default; }
 .d-action:not([data-primary="true"]), .secondary-action, .record-state, .record-delete, .inspector-actions button:not(.primary-action), :is(.dialog-actions, dialog footer) button:not(.primary-action) {
   display: inline-flex; align-items: center; justify-content: center; gap: var(--s-2); min-height: var(--touch); margin: 0; padding: 0 var(--s-3); border: 1px solid var(--edge); border-radius: var(--radius); background: var(--button); cursor: pointer;
   color: var(--text-1); font-size: var(--fs-label); font-weight: var(--fw-text); line-height: 1.35; text-align: center; text-decoration: none; white-space: nowrap;
@@ -244,10 +244,9 @@ dialog::backdrop { background: var(--scrim); }
   background: var(--float);
   transform: translateX(102%);
   visibility: hidden;
-  transition: transform var(--t-move) var(--ease), visibility 0s var(--t-move);
   overflow: auto;
 }
-.node-inspector.is-open { transform: translateX(0); visibility: visible; transition-delay: 0s; }
+.node-inspector.is-open { transform: translateX(0); visibility: visible; }
 .inspector-close { position: sticky; top: 0; z-index: 1; float: right; margin: 0 calc(var(--s-2) * -1) 0 var(--s-2); background: var(--float); }
 .inspector-project { margin: 0 0 var(--s-1); color: var(--text-2); font-size: var(--fs-note); line-height: var(--touch); }
 .inspector-title { margin: 0; font-size: var(--fs-title); line-height: var(--lh-title); text-wrap: balance; }
@@ -380,8 +379,8 @@ dialog::backdrop { background: var(--scrim); }
 /* 日期｜內容. One record is one block: the space between two is larger than anything inside one. */
 .record-row { display: grid; grid-template-columns: var(--state-w) minmax(0, 1fr); gap: 0 var(--s-3); padding: 0; }
 .record-list { display: grid; max-width: 880px; }
-.record-list > .record-row { padding: var(--s-4) 0; border-top: 1px solid var(--rule); }
-.issue-thread-list > :not(.empty) { padding-top: var(--s-4); border-top: 1px solid var(--rule); }
+.record-list > .record-row { padding: var(--s-4) 0; border-top: 1px solid var(--rule); border-image: var(--sep) 1; }
+.issue-thread-list > :not(.empty) { padding-top: var(--s-4); border-top: 1px solid var(--rule); border-image: var(--sep) 1; }
 .record-row.is-nested { grid-template-columns: 88px minmax(0, 1fr); margin-top: var(--s-2); }
 .record-row.is-targeted { background: var(--selected); outline: 12px solid var(--selected); }
 .record-row:focus { outline: 0; }
@@ -485,7 +484,6 @@ dialog::backdrop { background: var(--scrim); }
   min-height: 48px;
   width: max-content;
   max-width: min(560px, calc(100vw - 32px));
-  transform: translateY(10px);
   padding: var(--s-2) var(--s-4);
   border: 1px solid var(--edge);
   border-radius: var(--radius);
@@ -495,9 +493,8 @@ dialog::backdrop { background: var(--scrim); }
   line-height: var(--lh-row);
   opacity: 0;
   pointer-events: none;
-  transition: opacity var(--t-enter) var(--ease), transform var(--t-enter) var(--ease);
 }
-.toast.is-visible { opacity: 1; transform: none; }
+.toast.is-visible { opacity: 1; }
 .toast.is-visible:has(.toast-action) { pointer-events: auto; }
 #toast .toast-action { flex: none; min-height: var(--touch); margin: 0 calc(var(--s-2) * -1); padding: 0 var(--s-2); border: 0; background: transparent; color: var(--accent); font-size: var(--fs-label); font-weight: var(--fw-strong); cursor: pointer; }
 #toast .toast-action:hover { text-decoration: underline 1px; text-underline-offset: 5px; }
@@ -531,10 +528,6 @@ dialog::backdrop { background: var(--scrim); }
 
   .schedule-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .command-hints { display: none; }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { transition-duration: .01ms !important; animation-duration: .01ms !important; scroll-behavior: auto !important; }
 }
 
 /* Optional guidance and metadata have no footprint when there is nothing to show. */

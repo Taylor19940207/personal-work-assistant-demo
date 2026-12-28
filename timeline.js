@@ -1,6 +1,7 @@
 /* 時間軸（design/v3/spec-time.md）。主角是「今天」這條直線：每一件沒完成的事，記號都站在今天上；紅線往左有多長，就是慢了幾天。
    只從資料畫，不存任何東西。三個地方用同一種畫法：全部案件、單一案件（<chron-view>）、任務頁的「時間」（<time-strip>）。
    兩個都是自訂元素：放進頁面就自己畫，寬度、語言、字型、文字大小、日期變了自己重畫；換頁時跟著頁面一起拿掉。
+   線的漸層、指到時亮起、開場都是 flow.js 那一套，和拓樸圖同一種：g[data-l] 是一件，裡面每一段寫明任務、交付與哪一段（in＝到今天為止，out＝往交付）。
    x 是真的日期，一天一樣寬。d 是「離今天幾天」，過去是負的。樣子在 time.css。 */
 const workTimeline = (() => {
   const e = escapeHTML, dayMs = 86400000, model = () => window.deliveryModel;
@@ -155,6 +156,7 @@ const workTimeline = (() => {
   }
 
   // ---------- 線與記號
+  const END = "|end"; // 交付和它的案件同一個代號：後面有這個就是指交付
   const N = v => v.toFixed(1), line = (d, cls) => `<path class="${cls}" d="${d}"/>`;
   const diamond = (x, y, cls = "", r = 7) => line(`M${N(x)} ${N(y - r)}L${N(x + r)} ${N(y)}L${N(x)} ${N(y + r)}L${N(x - r)} ${N(y)}Z`, "goal " + cls);
   /* 一件任務的線 → [[路徑, 類別]…]，tail＝走到哪裡，cls＝之後往交付的那段用哪一種 */
@@ -162,7 +164,7 @@ const workTimeline = (() => {
     const out = [], seg = (a, b, cls) => { if (b - a > .5) out.push([`M${N(a)} ${N(y)}H${N(b)}`, cls]); }, now = X(0); let tail = X(n.last), cls = "a";
     if (n.s === "done" && n.fin === undefined && !n.points.length) return { out, tail: 1e9, cls }; // finished, nobody wrote down when: no line to draw
     if (n.s === "done") { const fin = n.fin ?? Math.min(0, n.last), f = X(fin), missed = n.due !== undefined && n.due < fin; seg(X(n.from ?? fin), missed ? X(Math.max(n.due, n.from ?? n.due)) : f, "d"); if (missed) seg(X(n.due), f, "u thin"); tail = f; cls = "d a"; }
-    else if (n.s === "late") { if (n.from !== undefined) seg(X(n.from), X(n.lateFrom), "p"); seg(X(n.lateFrom), now, "u glow"); seg(now, tail, "f"); }
+    else if (n.s === "late") { if (n.from !== undefined) seg(X(n.from), X(n.lateFrom), "p"); seg(X(n.lateFrom), now, "u"); seg(now, tail, "f"); }
     else if (n.s === "waiting" && n.sent !== undefined) { const sent = Math.min(0, n.sent), back = n.back ?? 0; seg(X(n.from ?? sent), X(sent), "p"); if (back < 0) { seg(X(sent), X(back), "w"); seg(X(back), now, "u w"); } else seg(X(sent), X(back), "w"); seg(X(Math.max(0, back)), tail, "f"); }
     else if (n.isOwn) { const to = end === undefined ? now : X(end); if (n.from !== undefined) seg(X(n.from), to, "p"); if (end === undefined) seg(now, tail, "f"); else tail = to; }
     else { if (n.from !== undefined) seg(X(n.from), now, "p"); seg(now, tail, "f"); }
@@ -170,8 +172,11 @@ const workTimeline = (() => {
     return { out: n.c.paused ? out.map(([d, k]) => [d, k === "f" ? "f hold" : k]) : out, tail, cls: n.c.paused && cls === "a" ? "a hold" : cls };
   }
   // The short stroke of a due date stands under the name when the name is over it, so that it never cuts a letter.
-  const clear = (list, y, a, b) => list.map(([d, k]) => k.startsWith("gate") && +d.slice(1).split(" ")[0] > a - 3 && +d.slice(1).split(" ")[0] < b + 3 ? [d.replace(/ .*/, ` ${N(y)}V${N(y + 9)}`), k] : [d, k]);
+  const clear = (list, y, a, b) => list.map(([d, k, part]) => k.startsWith("gate") && +d.slice(1).split(" ")[0] > a - 3 && +d.slice(1).split(" ")[0] < b + 3 ? [d.replace(/ .*/, ` ${N(y)}V${N(y + 9)}`), k] : [d, k, part]);
   const paths = (list, extra = "") => list.map(([d, cls]) => line(d, cls + (extra && !/gate|goal/.test(cls) ? " " + extra : ""))).join("");
+  /* 每一段寫明是誰的、往哪一次交付：in＝到今天為止（來的路），out＝今天之後，join＝彎進交付的那一段（用漸層），sent＝接到早一次交付 */
+  const rampOf = c => "t" + c.id.replace(/[^\w-]/g, ""), owned = (list, n, ramp) => list.map(([d, cls, part], i) => /gate|goal/.test(cls) ? line(d, cls) : (part ||= /^(p|d|u)( |$)/.test(cls) ? "in" : "out", `<path class="${cls}" d="${d}" data-seg="${e(n.id)}|${i}" data-task="${e(n.task?.id || "")}" data-delivery="${e(n.c.id)}" data-part="${part}"${part === "join" && ramp ? flowLines.inks(ramp, cls) : ""}/>`)).join("");
+  const flowSVG = (lines, tops, defs) => `<g class="flow-base"><g>${lines.join("")}</g></g><g class="flow-lit"></g><g class="flow-marks">${tops.join("")}</g><defs>${defs}</defs>`;
   function markOf(cl, y, open, cls = "", box = true) {
     const p = cl.ps[0]; if (box && p.k === "fin" && p.n.light && !p.n.kids.length) return tickBox(p.n, cl.x, y, cls); // a ticked box stays a box: it can be unticked where it was ticked
     const many = cl.ps.length > 1, red = cl.ps.some(item => item.k === "is" && !item.solved || item.red), kind = many ? "many" + (red ? " red" : "") : `${p.k}${p.ok ? "" : " open"}${p.red ? " red" : ""}${p.solved ? " solved" : ""}`;
@@ -392,7 +397,7 @@ const workTimeline = (() => {
     settle() { if (this.pressed) { this.rest = setTimeout(() => this.settle(), 160); return; } if (this.isConnected && this.st?.clientWidth && (this.drawn.loose || this.drawn.dx || this.drawn.vt !== this.viewport()[0])) this.paint(); }
     viewport() { if (!this.G.m) return [this.st.scrollTop, this.st.scrollTop + this.st.clientHeight]; const top = this.cv.getBoundingClientRect().top; return [-top, innerHeight - top]; }
     paint(partly = false) {
-      const { m, W, lc, pw } = this.G, v = this.view, X = d => this.X(d), T0 = X(0), lines = [], html = [], left = [], hot = this.hover || v.sel, [vt, vb] = this.viewport(), one = this.one, fun = m ? 40 : 84, side = partly ? slack : 20, margin = partly ? 160 : Math.max(900, vb - vt); this.side = side; this.clusters = new Map(); this.crossed = []; let glides = false;
+      const { m, W, lc, pw } = this.G, v = this.view, X = d => this.X(d), T0 = X(0), lines = [], tops = [], html = [], left = [], [vt, vb] = this.viewport(), one = this.one, fun = m ? 40 : 84, side = partly ? slack : 20, margin = partly ? 160 : Math.max(900, vb - vt); this.side = side; this.clusters = new Map(); this.crossed = []; let glides = false;
       const near = (top, bottom) => bottom > vt - margin && top < vb + margin;
       for (const g of this.lanes) {
         const c = g.c; if (!near(g.top - 20, g.bot + 20)) continue;
@@ -400,16 +405,16 @@ const workTimeline = (() => {
         if (!one) left.push(this.caseHead(g, m, lc));
         const lo0 = Math.max(g.top + 24, Math.min(vt + 64, g.bot - 50)), hi0 = Math.min(g.bot - 24, Math.max(vb - 64, g.top + 50)); g.gy = m || g.shut || g.bot - g.top < vb - vt - 80 ? g.mid : (glides = true, Math.max(lo0, Math.min(hi0, g.mid))); if (g.ys && g.gy !== g.mid) { const at = g.gy; g.gy = g.ys.reduce((a, b) => Math.abs(b - at) < Math.abs(a - at) ? b : a); }
         const laneY = g.lanes.find(l => l.n.isOwn)?.y;
-        for (const l of g.lanes) this.lane(g, l, { laneY, side, m, W, pw, X, T0, xg, gone, fun, lines, html, hot, show: near(l.y - 40, l.y + 40), vt });
+        for (const l of g.lanes) this.lane(g, l, { laneY, side, m, W, pw, X, T0, xg, gone, fun, lines, tops, html, show: near(l.y - 40, l.y + 40), vt });
         if (g.shut && !m && g.lanes.length) this.bundleSays(g, T0, pw, html);
         if (!c.kids.length && !g.shut && c.active) html.push(`<div class="ln lft" style="left:${m ? 16 : 6}px;top:${N(g.bot - 34 * F)}px">${act("create", t("do.addTask"), c.own).replace('class="v-btn"', 'class="lk"')}</div>`);
-        if (!gone) { if (m || xg <= pw - 112 * F) lines.push(diamond(xg, g.gy, "hotx " + (c.delivered ? "d" : c.paused ? "hold" : c.late ? "u" : ""))); if (!m) { if (xg > pw - 112 * F) html.push(this.goalTag(c, `right:0;top:${N(g.gy - 13 * F)}px`, true)); else if (xg > (T0 < pw * .3 ? 470 : -20)) html.push(this.goalTag(c, `left:${N(!c.delivered && xg < T0 && xg + 133 * F > T0 - this.nearName(g) ? T0 + 15 : xg + 15)}px;top:${N(g.gy - 13 * F)}px`)); if (c.ready && !g.shut) { const beside = this.keyBeside(c, xg, pw); html.push(this.deliverKey(c, beside ? `left:${N(beside)}px;top:${N(g.gy - 14 * F)}px` : `${xg > pw - 128 * F ? "right:8px" : `left:${N(xg + 14)}px`};top:${N(g.gy + 40 * F)}px`)); } } else if (g.ready) html.push(this.deliverKey(c, `right:16px;top:${N(g.ready)}px`)); }
+        if (!gone) { if (m || xg <= pw - 112 * F) tops.push(`<g data-goal="${e(c.id)}">${diamond(xg, g.gy, "hotx " + (c.delivered ? "d" : c.paused ? "hold" : c.late ? "u" : ""))}</g>`); if (!m) { if (xg > pw - 112 * F) html.push(this.goalTag(c, `right:0;top:${N(g.gy - 13 * F)}px`, true)); else if (xg > (T0 < pw * .3 ? 470 : -20)) html.push(this.goalTag(c, `left:${N(!c.delivered && xg < T0 && xg + 133 * F > T0 - this.nearName(g) ? T0 + 15 : xg + 15)}px;top:${N(g.gy - 13 * F)}px`)); if (c.ready && !g.shut) { const beside = this.keyBeside(c, xg, pw); html.push(this.deliverKey(c, beside ? `left:${N(beside)}px;top:${N(g.gy - 14 * F)}px` : `${xg > pw - 128 * F ? "right:8px" : `left:${N(xg + 14)}px`};top:${N(g.gy + 40 * F)}px`)); } } else if (g.ready) html.push(this.deliverKey(c, `right:16px;top:${N(g.ready)}px`)); }
       }
       const focused = this.cv.contains(document.activeElement) ? this.nameOf(document.activeElement) : null;
       this.cv.style.height = Math.max(this.H, m ? 0 : this.st.clientHeight) + "px"; this.cv.style.setProperty("--lc", lc + "px"); this.cv.classList.toggle("dim", v.alerts);
-      this.cv.innerHTML = `${left.join("")}<div class="plot${lc ? " fade" : ""}"><div class="mv"><div class="txp" style="left:${N(T0 - 260)}px"></div>${this.nowLine(T0)}<svg class="tx-lines" width="${pw}" height="${this.H}" aria-hidden="true">${lines.join("")}</svg>${html.join("")}</div></div>${m && !one ? `<button type="button" class="lk recm" data-chron-log style="top:${N(this.H - 58)}px">${t("tl.log")}</button>` : ""}`;
+      this.cv.innerHTML = `${left.join("")}<div class="plot${lc ? " fade" : ""}"><div class="mv"><div class="txp" style="left:${N(T0 - 260)}px"></div>${this.nowLine(T0)}<svg class="tx-lines" width="${pw}" height="${this.H}" aria-hidden="true">${flowSVG(lines, tops, this.lanes.filter(g => g.c.days !== undefined).map(g => flowLines.ramp(rampOf(g.c), [X(g.c.days) - fun, 0, X(g.c.days) - 7, 0], .9)).join(""))}</svg>${html.join("")}</div></div>${m && !one ? `<button type="button" class="lk recm" data-chron-log style="top:${N(this.H - 58)}px">${t("tl.log")}</button>` : ""}`;
       if (focused) this.cv.querySelector(focused)?.focus({ preventScroll: true });
-      this.ruler(); this.whole(); for (const b of this.querySelectorAll("[data-tm-scale]")) b.setAttribute("aria-pressed", String(v.mode === b.dataset.tmScale && (v.mode !== "all" || X(this.range()[1]) <= pw)));
+      this.show1(true); flowLines.again(this.one ? "case-timeline" : "timeline"); this.ruler(); this.whole(); for (const b of this.querySelectorAll("[data-tm-scale]")) b.setAttribute("aria-pressed", String(v.mode === b.dataset.tmScale && (v.mode !== "all" || X(this.range()[1]) <= pw)));
       this.drawn = { ox: this.ox, ppd: v.ppd, dx: 0, loose: partly, top: vt - margin, bottom: Math.max(vb, Math.min(this.H, vb + margin)), vt, glides }; this.homeKey();
     }
     homeKey() {
@@ -447,20 +452,20 @@ const workTimeline = (() => {
       const rest = all.filter(urgent).length - 1, right = Math.max(12, pw - Math.min(T0, pw - 6) + 14), middle = T0 > pw * .3;
       html.push(`<div class="ln sm1${middle ? "" : " lft hl"}" style="${middle ? `right:${N(right)}px;max-width:${N(Math.max(120, pw - right - 6))}px` : `left:6px;max-width:${N(Math.min(460, pw * .6))}px`};top:${N(g.y0 - 25 * F)}px"><button type="button" class="nmx" data-tm-pick="${e(top.id)}">${e(top.name)}</button>${stateWords(top)}${rest > 0 && wide(top.name, 13, 500) + 150 < pw - right ? `<small>${t("tl.others", { n: rest })}</small>` : ""}</div>`);
     }
-    lane(g, l, { laneY, side, m, W, pw, X, T0, xg, gone, fun, lines, html, hot, show }) {
+    lane(g, l, { laneY, side, m, W, pw, X, T0, xg, gone, fun, lines, tops, html, show }) {
       const v = this.view, { n, y } = l, { out: base, tail, cls } = strand(n, y, X, n.isOwn && n.c.delivered ? n.c.days : undefined), dim = v.alerts && !urgent(n) ? "" : "hotx", closed = v.closed.has(n.id), over = !gone && tail < 1e9 && tail > xg + 1 && n.s !== "done" && !n.isOwn && !n.c.delivered; let out = base;
       if (over) out.push([`M${N(Math.max(xg, T0))} ${N(y)}H${N(g.shut ? Math.min(tail, Math.max(xg, T0) + 9) : tail)}`, "over"]);
-      if (g.shut && over && tail > xg + 10) out = out.map(([d, k]) => [k === "f" ? d.replace(/H.*/, `H${N(Math.max(xg, T0))}`) : d, k]);
-      const under = (g.shut || closed) && n.s !== "late" ? worstBelow(n) : null; if (under) { const xd = X(under.lateFrom); out.push([`M${N(xd)} ${N(y)}H${N(T0)}`, "u glow"], [`M${N(xd)} ${N(y - 7)}V${N(y + 7)}`, "gate u"]); }
-      if (g.shut) out = out.filter(([, k]) => !k.startsWith("gate") || k.includes("u")).map(([d, k]) => k.startsWith("gate") ? [d.replace(/M([\d.-]+) .*/, `M$1 ${N(y - 4)}V${N(y + 4)}`), k] : [d, k]);
+      if (g.shut && over && tail > xg + 10) out = out.map(([d, k, part]) => [k === "f" ? d.replace(/H.*/, `H${N(Math.max(xg, T0))}`) : d, k, part]);
+      const under = (g.shut || closed) && n.s !== "late" ? worstBelow(n) : null; if (under) { const xd = X(under.lateFrom); out.push([`M${N(xd)} ${N(y)}H${N(T0)}`, "u"], [`M${N(xd)} ${N(y - 7)}V${N(y + 7)}`, "gate u"]); }
+      if (g.shut) out = out.filter(([, k]) => !k.startsWith("gate") || k.includes("u")).map(([d, k, part]) => k.startsWith("gate") ? [d.replace(/M([\d.-]+) .*/, `M$1 ${N(y - 4)}V${N(y + 4)}`), k] : [d, k, part]);
       // 早一次交付之前就完成的，接到那一次；其餘往（最後一次）交付。日子排在交付之後的不接過去
       const sent = n.s === "done" && !g.shut && laneY !== undefined && n.fin !== undefined ? n.c.past.find(d => d >= n.fin) : undefined;
       if (sent !== undefined && m) { /* the names stand over the lines on the phone: it ends at its tick, the panel says with which delivery it went */ }
-      else if (sent !== undefined) { const xd = X(sent), x1 = Math.max(tail, xd - 46); out.push([xd - tail > 22 ? `M${N(tail)} ${N(y)}H${N(x1)}C${N(xd - 4)} ${N(y)} ${N(xd)} ${N(y - Math.min(20, (y - laneY) * .4))} ${N(xd)} ${N(laneY + 9)}` : `M${N(tail)} ${N(y)}C${N(xd)} ${N(y)} ${N(xd)} ${N(y - 10)} ${N(xd)} ${N(laneY + 9)}`, "d to"]); }
-      else if (!gone && !over && tail <= xg + 1) { const x1 = Math.max(tail, xg - fun, xg > T0 + 12 ? T0 : -1e9); out.push([Math.abs(y - g.gy) < 1 ? `M${N(tail)} ${N(y)}H${N(xg - 8)}` : xg - x1 > 26 ? `M${N(tail)} ${N(y)}H${N(x1)}C${N(x1 + (xg - x1) * .6)} ${N(y)} ${N(x1 + (xg - x1) * .4)} ${N(g.gy)} ${N(xg - 7)} ${N(g.gy)}` : `M${N(tail)} ${N(y)}C${N(xg + 6)} ${N(y)} ${N(xg)} ${N(y + (g.gy - y) * .3)} ${N(xg)} ${N(g.gy + Math.sign(y - g.gy) * 8)}`, cls + (g.shut ? " thin" : "")]); }
-      const at = lines.length, drawn = list => { lines[at] = `<g data-l="${e(n.id)}"${hot === n.id ? ' class="hot"' : ""}>${paths(list.map(([d, k]) => [d, k + (dim ? " hotx" : "")]))}</g>`; }; drawn(out);
-      if (g.shut && n.isOwn) { for (const d of n.c.past) lines.push(diamond(X(d), y, "d hotx", 5)); if (n.c.paused) html.push(stopMark(n.c, T0, y)); return; }
-      if (g.shut) { if (n.s !== "done") lines.push(`<g class="${look(n.s)}">${n.s === "late" || under ? `<path class="dt u hotx" d="M${N(T0)} ${N(y - 4)}l4 7h-8z"/>` : `<circle cx="${N(T0)}" cy="${N(y)}" r="2.8" class="dt ${n.s === "waiting" ? "o " : ""}${dim}"/>`}</g>`); return; }
+      else if (sent !== undefined) { const xd = X(sent), x1 = Math.max(tail, xd - 46); out.push([xd - tail > 22 ? `M${N(tail)} ${N(y)}H${N(x1)}C${N(xd - 4)} ${N(y)} ${N(xd)} ${N(y - Math.min(20, (y - laneY) * .4))} ${N(xd)} ${N(laneY + 9)}` : `M${N(tail)} ${N(y)}C${N(xd)} ${N(y)} ${N(xd)} ${N(y - 10)} ${N(xd)} ${N(laneY + 9)}`, "d to", "sent"]); }
+      else if (!gone && !over && tail <= xg + 1) { const x1 = Math.max(tail, xg - fun, xg > T0 + 12 ? T0 : -1e9); out.push([Math.abs(y - g.gy) < 1 ? `M${N(tail)} ${N(y)}H${N(xg - 8)}` : xg - x1 > 26 ? `M${N(tail)} ${N(y)}H${N(x1)}C${N(x1 + (xg - x1) * .6)} ${N(y)} ${N(x1 + (xg - x1) * .4)} ${N(g.gy)} ${N(xg - 7)} ${N(g.gy)}` : `M${N(tail)} ${N(y)}C${N(xg + 6)} ${N(y)} ${N(xg)} ${N(y + (g.gy - y) * .3)} ${N(xg)} ${N(g.gy + Math.sign(y - g.gy) * 8)}`, cls + (g.shut ? " thin" : ""), "join"]); }
+      const at = lines.length, ramp = gone || n.c.paused ? "" : rampOf(n.c), drawn = list => { lines[at] = `<g data-l="${e(n.id)}">${owned(list.map(([d, k, part]) => [d, k + (dim ? " hotx" : ""), part]), n, ramp)}</g>`; }; drawn(out);
+      if (g.shut && n.isOwn) { for (const d of n.c.past) tops.push(diamond(X(d), y, "d hotx", 5)); if (n.c.paused) html.push(stopMark(n.c, T0, y)); return; }
+      if (g.shut) { if (n.s !== "done") tops.push(`<g class="${look(n.s)}">${n.s === "late" || under ? `<path class="dt u hotx" d="M${N(T0)} ${N(y - 4)}l4 7h-8z"/>` : `<circle cx="${N(T0)}" cy="${N(y)}" r="2.8" class="dt ${n.s === "waiting" ? "o " : ""}${dim}"/>`}</g>`); return; }
       if (!show) return;
       // 記號與它的字
       const cs = cluster(n.points, X), zone = gone || over ? 1e9 : xg - fun;
@@ -520,13 +525,16 @@ const workTimeline = (() => {
       const v = this.view; let el = this.querySelector("side-panel"); if (!el) this.append(el = document.createElement("side-panel"));
       el.fill(this.panelHTML(), { key: [v.sel, v.day, v.log].join("~"), closed: () => { if (this.opened()) this.shut(false); } });
     }
+    /* 手機的面板蓋在圖上：關掉之後，剛才那條路再亮一秒才放掉；這時選了別件就直接換過去 */
+    linger(id = "") { clearTimeout(this.lingers); this.trail = id; if (id) this.lingers = setTimeout(() => { this.trail = ""; this.show1(); }, flowLines.linger); }
     show(change, focus) {
+      if (change.sel) this.linger();
       const v = this.view, was = this.opened(); if (!was) this.back = focus || this.nameOf(document.activeElement); const log = v.log || v.fromLog && this.opened(); Object.assign(v, { sel: "", ev: "", day: null, log: false }, change); v.fromLog = Boolean(log) && !v.log && this.opened(); document.querySelector(".tm-log")?.setAttribute("aria-pressed", String(v.log)); this.panel(); const width = this.classList.contains("with");
       if (this.any) { if (this.opened() !== width && !compact.matches) this.keepToday(() => this.draw(false)); else this.paint(); }
     }
     /* 詳情打開時圖變窄：今天留在原來的地方，除非會被蓋掉 */
     keepToday(run) { const v = this.view, x = this.X(0), was = this.G.pw; run(); if (x > this.G.pw - 60 && x <= was) { this.ox = -(this.G.pw - 60) / v.ppd; this.paint(); } }
-    shut(focus = true) { const back = this.back, v = this.view; this.show({ log: Boolean(v.fromLog) && !v.log }); if (this.opened()) return; if (focus && back) (this.querySelector(back) || this.st)?.focus({ preventScroll: true }); }
+    shut(focus = true) { const back = this.back, v = this.view; if (compact.matches && v.sel) this.linger(v.sel + (v.ev.endsWith("|goal") && !v.sel.includes("/") ? END : "")); this.show({ log: Boolean(v.fromLog) && !v.log }); if (this.opened()) return; if (focus && back) (this.querySelector(back) || this.st)?.focus({ preventScroll: true }); }
     wire() {
       let g = null, moved = false, md = null, pinch = null; const signal = this.away.signal, on = (type, run, options = {}) => this.addEventListener(type, run, { ...options, signal });
       const area = target => target.closest?.(".tm-st, .tm-ax"), inMini = target => target.closest?.(".tm-mini"), across = event => event.clientX - this.st.getBoundingClientRect().left - this.G.lc;
@@ -558,12 +566,21 @@ const workTimeline = (() => {
         else if (k === "+" || k === "=" || k === "-") { v.mode = ""; this.scale(v.ppd * (k === "-" ? .8 : 1.25)); this.soon(); } else if (k === "0") { this.fit(); this.soon(); }
         else if (k === "ArrowUp" || k === "ArrowDown") { event.preventDefault(); const all = this.lanes.flatMap(row => row.shut ? [] : row.lanes.map(l => l.n.id)), i = all.indexOf(v.sel); if (!all.length) return; const id = all[Math.max(0, Math.min(all.length - 1, i + (k === "ArrowUp" ? -1 : 1)))]; this.show({ sel: id }, ".tm-st"); if (!compact.matches) { this.st.focus({ preventScroll: true }); this.toLane(id); } }
       });
-      on("mouseover", event => { const el = event.target.closest("[data-tm-pick], [data-tm-ev]"); document.querySelector("#tm-tip")?.remove(); if (!el || this.G?.m || g || !el.closest(".tm-st")) return this.light(""); const key = el.dataset.tmEv, p = key && this.point(key); this.light(p ? p.n.id : el.dataset.tmPick); tip(el, p ? (el.matches(".many") && this.clusters.get(key) || [p]) : null); });
-      on("mouseleave", () => { document.querySelector("#tm-tip")?.remove(); this.light(""); });
+      // 滑鼠（只有真的滑鼠）、鍵盤焦點、選中都亮同一條路；手指沒有滑過
+      const over = flowLines.pointer(id => { this.hover = id; this.show1(); }), of = el => { const key = el.dataset.tmEv, p = key && this.point(key); return p ? p.key.endsWith("|goal") ? p.n.c.id + END : p.n.id : el.dataset.tmPick ? el.dataset.tmPick + (el.matches(".gd") ? END : "") : ""; }, end = () => { document.querySelector("#tm-tip")?.remove(); };
+      on("mouseover", event => { const el = event.target.closest("[data-tm-pick], [data-tm-ev]"); end(); if (!el || this.G?.m || g || !el.closest(".tm-st")) return over(""); if (flowLines.fine.matches) over(of(el)); const key = el.dataset.tmEv, p = key && this.point(key); tip(el, p ? (el.matches(".many") && this.clusters.get(key) || [p]) : null); });
+      on("mouseleave", () => { end(); over(""); });
+      on("focusin", event => { const el = event.target.closest(".tm-st :is([data-tm-pick], [data-tm-ev])"), id = el && el.matches(":focus-visible") ? of(el) : ""; if (id === this.keyed) return; this.keyed = id; this.show1(); });
+      on("focusout", event => { if (this.keyed && !this.st?.contains(event.relatedTarget) && document.hasFocus()) { this.keyed = ""; this.show1(); } });
       on("click", event => this.press(event));
     }
-    /* 滑過一件：那一條線提亮。只換線的類別，不重畫 */
-    light(id = "") { if (this.hover === id) return; this.hover = id; const now = id || this.view.sel; for (const g of this.cv?.querySelectorAll("g[data-l]") || []) g.classList.toggle("hot", g.dataset.l === now); }
+    /* 指到的那條路亮起，其餘退後，它的交付浮起。指著交付＝每一條進來的；指著案件＝整個案件。不重畫 */
+    show1(still = false) {
+      const v = this.view, svg = this.cv?.querySelector("svg.tx-lines"); if (!svg) return; const id = this.hover || this.keyed || (v.sel ? v.sel + (v.ev.endsWith("|goal") && !v.sel.includes("/") ? END : "") : this.trail || ""), end = id.endsWith(END), key = end ? id.slice(0, -END.length) : id, whole = key && !key.includes("/"), goal = key.split("/")[0], up = [], down = [];
+      for (const g of key ? svg.querySelectorAll(".flow-base g[data-l]") : []) { if (whole ? !g.dataset.l.startsWith(goal + "/") : g.dataset.l !== key) continue; for (const el of g.querySelectorAll("[data-seg]")) { if (el.dataset.part !== "in") down.push(el); else if (!end) up.push(el); } }
+      flowLines.light(svg, up, down, still); const joins = down.some(el => el.dataset.part === "join");
+      for (const el of svg.querySelectorAll("[data-goal]")) el.classList.toggle("lift", el.dataset.goal === goal && (whole || joins));
+    }
     point(key) { return this.dates.find(p => p.key === key); }
     toLane(id) { const l = this.lanes.flatMap(row => row.lanes).find(row => row.n.id === id); if (!l) return; const [a, b] = this.viewport(); if (l.y - 44 < a) this.st.scrollTop = l.y - 60; else if (l.y + 40 > b) this.st.scrollTop = l.y + 60 - this.st.clientHeight; }
     press(event) {
@@ -617,7 +634,7 @@ const workTimeline = (() => {
       const wordsOf = k => ["queue", "doing", "done"].includes(k.s) ? "" : k.said, names = kids.length ? Math.min(W * .42, Math.max(...kids.map(k => wide(k.name, 12.5, 500) + wide(wordsOf(k), 12, 500) + 34 + deep(k)))) : 0;
       let ppd = (W - L - R) / (b - a), x0 = L - a * ppd; if (x0 < names + L) { x0 = names + L; ppd = Math.min(ppd, (W - R - x0) / Math.max(1, b)); } const X = d => x0 + d * ppd, xg = G === undefined ? W : X(G);
       const y = 42 * F, kh = (phone ? 34 : 28) * F, rank = k => { const i = order.indexOf(k.s); return k.s === "done" ? 99 : i < 0 ? 9 : i; }, next = k => k.due ?? k.points.find(p => p.d >= 0)?.d ?? 1e9, first = kids.length > 6 && !v.all ? new Set([...kids].sort((p, q) => rank(p) - rank(q) || next(p) - next(q)).slice(0, 6)) : null, shown = first ? kids.filter(k => first.has(k)) : kids, y1 = y + 34 * F, H = shown.length ? y1 + shown.length * kh + (kids.length > 6 ? 24 : 6) * F : y + 26 * F, S = strand(n, y, X), lines = [], html = [];
-      lines.push(paths([...S.out, ...(G !== undefined && G >= 0 && S.tail < xg ? [[`M${N(S.tail)} ${N(y)}H${N(xg - 8)}`, S.cls]] : []), ...(G !== undefined && S.tail > xg + 1 && n.s !== "done" && !c.delivered ? [[`M${N(Math.max(xg, X(0)))} ${N(y)}H${N(S.tail)}`, "over"]] : [])])); if (G !== undefined) lines.push(diamond(xg, y, c.delivered ? "d" : c.late ? "u" : ""));
+      const ramp = G === undefined || c.paused ? "" : "s" + n.id.replace(/[^\w-]/g, ""); lines.push(owned([...S.out, ...(G !== undefined && G >= 0 && S.tail < xg ? [[`M${N(S.tail)} ${N(y)}H${N(xg - 8)}`, S.cls, "join"]] : []), ...(G !== undefined && S.tail > xg + 1 && n.s !== "done" && !c.delivered ? [[`M${N(Math.max(xg, X(0)))} ${N(y)}H${N(S.tail)}`, "over"]] : [])], n, ramp)); if (G !== undefined) lines.push(diamond(xg, y, c.delivered ? "d" : c.late ? "u" : ""));
       const cs = cluster(n.points, X, 13), items = cs.map(k => { const p = k.ps.find(item => item.k === "is") || k.ps.at(-1); return { x: k.x, key: k.ps[0].key, txt: p.k === "due" ? `${t("tl.dueShort")} ${p.txt}` : p.txt, pr: p.k === "due" || p.k === "fin" ? 0 : p.k === "back" ? 1 : p.d >= 0 ? 2 : p.k === "is" ? 3 : 4, cls: p.red || p.k === "is" && !p.solved ? "red" : p.k === "back" ? "back" : p.d >= 0 && !p.ok ? "plan" : "" }; });
       // 主線下面先放字，放不下的放上面；逾期的天數直接寫在紅線上
       const bound = [2, G === undefined || xg < X(0) ? W - 2 : xg - 16], sides = (list, busy) => { const T = X(0), left = place(list.filter(i => i.x <= T + .5), [bound[0], Math.min(T - 5, bound[1])], busy, 10, 60), over = place(list.filter(i => !left.some(p => p.key === i.key) && i.x > T - 4), [Math.max(T + 6, bound[0]), bound[1]], busy, 10, 60); return [...left, ...over]; }, under = sides(items, []), rest = items.filter(i => !under.some(p => p.key === i.key)), late = n.s === "late" && n.lateFrom < 0 ? { x: (X(n.lateFrom) + X(0)) / 2, wd: wide(i18n.overdue(n.lateFrom), 14, 500) + 6 } : null; if (late) late.x = Math.max(late.wd / 2 + 6, late.x);
@@ -626,8 +643,8 @@ const workTimeline = (() => {
       html.push(...cs.map(k => markOf(k, y, k.ps.some(p => p.key === v.ev))), ...under.map(p => text(p, y + 10 * F)), ...above.map(p => text(p, y - 28 * F))); if (late) html.push(`<span class="gapn k-late" style="left:${N(late.x - late.wd / 2 - 6)}px;width:${N(late.wd + 12)}px;top:${N(y - 27 * F)}px">${tx("date.overdueBig", { n: -n.lateFrom })}</span>`);
       if (n.s !== "done") html.push(nowMark(n, X(0), y, "", { tick: false, quiet: true })); if (G !== undefined) html.push(`<span class="gl" style="left:${N(xg + 13)}px;top:${N(y - 8 * F)}px"><b>${goal} ${e(goalDay)}</b></span>`);
       shown.forEach((k, i) => {
-        const ky = y1 + i * kh + kh - 8 * F, s = strand(k, ky, X), pc = cluster(k.points, X, 11), worst = k.s !== "late" && k.kids.length ? worstBelow(k) : null, joins = G !== undefined && G >= 0; if (worst) s.out.push([`M${N(X(worst.lateFrom))} ${N(ky)}H${N(X(0))}`, "u glow"], [`M${N(X(worst.lateFrom))} ${N(ky - 7)}V${N(ky + 7)}`, "gate u"]);
-        const over = wide(k.name, 12.5, 500) + (wordsOf(k) ? wide(wordsOf(k), 12, 500) + 8 : 0), left = X(0) - 15 - deep(k); lines.push(paths([...clear(s.out, ky, left - over, left), ...(joins && s.tail < xg - 30 ? [[`M${N(s.tail)} ${N(ky)}H${N(xg - 30)}C${N(xg - 10)} ${N(ky)} ${N(xg)} ${N(ky)} ${N(xg)} ${N(y + 9)}`, s.cls]] : [])]));
+        const ky = y1 + i * kh + kh - 8 * F, s = strand(k, ky, X), pc = cluster(k.points, X, 11), worst = k.s !== "late" && k.kids.length ? worstBelow(k) : null, joins = G !== undefined && G >= 0; if (worst) s.out.push([`M${N(X(worst.lateFrom))} ${N(ky)}H${N(X(0))}`, "u"], [`M${N(X(worst.lateFrom))} ${N(ky - 7)}V${N(ky + 7)}`, "gate u"]);
+        const over = wide(k.name, 12.5, 500) + (wordsOf(k) ? wide(wordsOf(k), 12, 500) + 8 : 0), left = X(0) - 15 - deep(k); lines.push(owned([...clear(s.out, ky, left - over, left), ...(joins && s.tail < xg - 30 ? [[`M${N(s.tail)} ${N(ky)}H${N(xg - 30)}C${N(xg - 10)} ${N(ky)} ${N(xg)} ${N(ky)} ${N(xg)} ${N(y + 9)}`, s.cls, "join"]] : [])], k, ramp));
         for (const m of pc) if (m.ps.length > 1) this.clusters.set(m.ps[0].key, m.ps);
         html.push(...pc.map(m => markOf(m, ky, m.ps.some(p => p.key === v.ev))), `<span class="kn ${look(k.s)}" style="right:${N(W - X(0) + 15 + deep(k))}px;max-width:${N(Math.max(60, X(0) - 18 - deep(k)))}px;top:${N(ky - 20 * F)}px"><button type="button" data-delivery-action="open" data-project="${e(c.id)}" data-work="${e(k.task.id)}">${e(k.name)}</button>${stateWords(k)}</span>`);
         if (k.s !== "done") html.push(nowMark(k, X(0), ky, "sub1", { quiet: true })); const ahead = k.points.find(p => p.k === "due" && p.d > 0); if (ahead && k.s !== "done" && X(ahead.d) < xg - 34 - wide(ahead.txt)) html.push(`<span class="tx-l" style="left:${N(X(ahead.d) + 6)}px;top:${N(ky - 19 * F)}px;width:${room(ahead.txt)}px">${e(ahead.txt)}</span>`);
@@ -635,7 +652,7 @@ const workTimeline = (() => {
       if (kids.length > 6) html.push(`<button type="button" class="tx-l plan" data-tm-all aria-expanded="${!first}" style="right:${N(W - X(0) + 15)}px;top:${N(H - 20 * F)}px">${first ? t("tl.others", { n: kids.length - 6 }) : t("do.fold")}</button>`);
       const half = wide(todayWord(), 12) + wide(String(dateOf(0).getUTCDate()), 20, 300) + 12, ax = []; let end = -99; for (const [d, s, cls] of ticks(a, b, ppd)) { const lead = !ax.length, month = cls === "mon", word = lead && d <= 0 ? full(d) : lead && !month ? onAxis(d) : month ? words(d, { month: "short" }) : s, hw = wide(word, 12) / 2, x = X(d); if (!word || cls === "tight" || x > X(0) - half - hw && x < X(0) + 20 * F + hw || x - hw < end + 8 || x + hw > W || x - hw < -2 && !lead) continue; end = x + hw; ax.push(`<span${lead || month ? ' class="mon"' : ""} style="left:${N(Math.max(x, hw))}px">${e(word)}</span>`); }
       const open = v.ev && all.find(p => p.key === v.ev), group = open && [...this.clusters.values()].find(ps => ps.includes(open));
-      return `<div class="ts"><div class="tx-a">${ax.join("")}<span class="t0" style="left:${N(X(0))}px"><em>${todayWord()}</em><b>${dateOf(0).getUTCDate()}</b></span></div><div class="tx-b" style="height:${N(H)}px"><div class="txp" style="left:${N(Math.max(0, X(0) - 220))}px;width:${N(Math.min(220, X(0)))}px"></div><div class="txn" style="left:${N(X(0) - .5)}px"></div><svg class="tx-lines" width="${W}" height="${N(H)}" aria-hidden="true">${lines.join("")}</svg>${html.join("")}</div>${open ? `<div class="ts-open"><ul class="dlx">${(group || [open]).map(p => pointRow(p, p === open, { who: p.n !== n, inCase })).join("")}</ul><button type="button" class="v-ib" data-tm-close aria-label="${t("common.close")}">${ic("close")}</button></div>` : ""}</div>`;
+      return `<div class="ts"><div class="tx-a">${ax.join("")}<span class="t0" style="left:${N(X(0))}px"><em>${todayWord()}</em><b>${dateOf(0).getUTCDate()}</b></span></div><div class="tx-b" style="height:${N(H)}px"><div class="txp" style="left:${N(Math.max(0, X(0) - 220))}px;width:${N(Math.min(220, X(0)))}px"></div><div class="txn" style="left:${N(X(0) - .5)}px"></div><svg class="tx-lines" width="${W}" height="${N(H)}" aria-hidden="true">${ramp ? `<defs>${flowLines.ramp(ramp, [xg - 72, 0, xg - 7, 0], .9)}</defs>` : ""}${lines.join("")}</svg>${html.join("")}</div>${open ? `<div class="ts-open"><ul class="dlx">${(group || [open]).map(p => pointRow(p, p === open, { who: p.n !== n, inCase })).join("")}</ul><button type="button" class="v-ib" data-tm-close aria-label="${t("common.close")}">${ic("close")}</button></div>` : ""}</div>`;
     }
     press(event) {
       const v = this.view, ev = event.target.closest("[data-tm-ev]"), key = ev?.dataset.tmEv; document.querySelector("#tm-tip")?.remove(); let back;
@@ -652,6 +669,17 @@ const workTimeline = (() => {
   const again = () => { formats.clear(); widths.clear(); live(el => el.build ? el.build() : el.draw()); };
   document.fonts?.ready.then(() => { family = ""; again(); }); addEventListener("languagechange-app", again); addEventListener("appsettings", () => { const was = F; readType(); if (F !== was) live(el => el.draw()); });
   const midnight = () => { if (dayOf(localISODate()) !== today) live(el => { if (el.build) el.build(); else el.draw(); }); }; setInterval(midnight, 30000); document.addEventListener("visibilitychange", midnight);
+
+  /* 開場：整張圖同一個速度往右流；線到了記號才亮，交付最後 */
+  for (const name of ["timeline", "case-timeline"]) flowLines.plan(name, root => {
+    if (!root?.matches?.("chron-view")) root = [...(root || document).querySelectorAll("chron-view")].find(el => el.getClientRects().length); if (!root?.any || Boolean(root.one) !== (name === "case-timeline")) return null; const plot = root.cv.querySelector(".mv"), view = root.st.getBoundingClientRect(), high = root.G.m ? innerHeight : view.bottom, on = el => { const box = el.getBoundingClientRect(); return box.bottom > (root.G.m ? 0 : view.top) && box.top < high; };
+    const paths = [...plot.querySelectorAll(".flow-base [data-seg]")].filter(on).map(el => ({ el, len: el.getTotalLength(), x: el.getPointAtLength(0).x })), from = Math.max(0, Math.min(...paths.map(item => item.x))), arrive = new Map();
+    const lines = paths.map(({ el, len, x }) => { const at = x - from, key = el.dataset.delivery; if (el.dataset.part === "join") arrive.set(key, Math.max(arrive.get(key) || 0, at + len)); return { el, len, at }; });
+    const today = Math.max(0, root.X(0) - from), spots = [...plot.querySelectorAll(".tev, .tnow, .tx-l, .ln, .tstop")].filter(on).map(el => ({ el, at: el.matches(".ln") ? today : Math.max(0, parseFloat(el.style.left) - from) || 0 }));
+    for (const el of plot.querySelectorAll(".flow-base .gate, .flow-marks > :not([data-goal])")) if (on(el)) spots.push({ el, at: Math.max(0, el.getBBox().x - from) }); // the short strokes of the due dates, the points of a folded case
+    const ends = [...plot.querySelectorAll("[data-goal]")].filter(on).map(el => ({ el, icon: el.firstElementChild, at: arrive.get(el.dataset.goal) || 0 })), tags = [...plot.querySelectorAll(".gd")].filter(on).map(el => ({ el, at: arrive.get(el.dataset.tmPick) || Math.max(0, ...arrive.values()) }));
+    return { lines, spots, ends: [...ends, ...tags] };
+  });
 
   // ---------- 給 app.js、delivery.js 用的
   function render(projects, scope = "all", focus = null) {

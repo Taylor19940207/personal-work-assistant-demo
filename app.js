@@ -1420,8 +1420,8 @@ function showToast(message, undoAction = null) {
     }, { once: true });
     toast.append(undoButton);
   }
-  toast.classList.add("is-visible");
-  placeToast();
+  const again = toast.classList.contains("is-visible"); toast.classList.add("is-visible");
+  placeToast(); window.interfaceMotion?.say(toast, again);
   toastTimer = setTimeout(() => toast.classList.remove("is-visible"), Math.max(undoAction ? 5000 : 2500, Math.min(9000, 1000 + String(message).length * 110))); // long enough to read
 }
 

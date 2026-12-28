@@ -25,7 +25,7 @@
 .docs-section { padding: 0 0 var(--s-7); }
 .docs-section h3 { font-size: var(--fs-section); margin: 0; }
 .docs-usages { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 0 24px; }
-.docs-event { display: grid; grid-template-columns: var(--state-w) minmax(0, 1fr); gap: var(--s-3); padding: var(--s-3) 0; border-top: 1px solid var(--rule); }
+.docs-event { display: grid; grid-template-columns: var(--state-w) minmax(0, 1fr); gap: var(--s-3); padding: var(--s-3) 0; border-top: 1px solid var(--rule); border-image: var(--sep) 1; }
 .docs-event time { color: var(--text-2); font-size: var(--fs-note); line-height: 1.8; }
 .docs-event strong { font-size: var(--fs-row); line-height: var(--lh-row); }
 .docs-event p { color: var(--text-2); font-size: var(--fs-label); line-height: 1.6; margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }

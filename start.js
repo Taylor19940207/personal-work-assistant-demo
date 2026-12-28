@@ -7,4 +7,5 @@
   syncTopCounts();
   appFrame.classList.remove("is-booting"); document.querySelector("#boot-note")?.remove(); // until here index.html says what is going on
   syncLayers(); // an extra history entry left from before the reload is kept for 設定, and given up otherwise
+  interfaceMotion.begin(); // the first picture is there: its opening, once in this use
 })();
