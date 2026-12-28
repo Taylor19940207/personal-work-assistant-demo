@@ -1,12 +1,12 @@
 /* 1 列上的動作：不要方塊，字＋小箭頭；滑到那一列才浮出細框 */
-html.fx-g .d-home-row:not(.d-home-sub) .d-home-action, html .tr > .act, html .w-file-actions .d-action, html .d-follow-row .d-action, html .fw + .d-action{background:none!important;border-color:transparent!important;box-shadow:none!important;color:var(--text-2)!important;padding:0 4px 0 10px!important;font-weight:400!important;transition:color .13s,border-color .13s,background-color .13s}
-html.fx-g .d-home-row:not(.d-home-sub) .d-home-action::after, html .tr > .act::after, html .w-file-actions .d-action::after{content:"";flex:none;width:5px;height:5px;margin-left:7px;border-top:1.5px solid currentColor;border-right:1.5px solid currentColor;transform:rotate(45deg);opacity:.55}
-html.fx-g .d-home-row:not(.d-home-sub):is(:hover,:focus-within) .d-home-action, html .tr:hover > .act, html .w-file-actions .d-action:hover{color:var(--text-1)!important;border-color:var(--hair2)!important;background:var(--f-ctl)!important}
+html.fx-g .d-home-row:not(.d-home-sub) .d-home-action, html:where(:not(.fx-l[data-theme="light"])) .tr > .act, html:where(:not(.fx-l[data-theme="light"])) .w-file-actions .d-action, html:where(:not(.fx-l[data-theme="light"])) .d-follow-row .d-action, html:where(:not(.fx-l[data-theme="light"])) .fw + .d-action{background:none!important;border-color:transparent!important;box-shadow:none!important;color:var(--text-2)!important;padding:0 4px 0 10px!important;font-weight:400!important;transition:color .13s,border-color .13s,background-color .13s}
+html.fx-g .d-home-row:not(.d-home-sub) .d-home-action::after, html:where(:not(.fx-l[data-theme="light"])) .tr > .act::after, html:where(:not(.fx-l[data-theme="light"])) .w-file-actions .d-action::after{content:"";flex:none;width:5px;height:5px;margin-left:7px;border-top:1.5px solid currentColor;border-right:1.5px solid currentColor;transform:rotate(45deg);opacity:.55}
+html.fx-g .d-home-row:not(.d-home-sub):is(:hover,:focus-within) .d-home-action, html:where(:not(.fx-l[data-theme="light"])) .tr:hover > .act, html:where(:not(.fx-l[data-theme="light"])) .w-file-actions .d-action:hover{color:var(--text-1)!important;border-color:var(--hair2)!important;background:var(--f-ctl)!important}
 /* 一頁最要緊那一顆保留實心 */
 html.fx-g .is-first .d-home-row:not(.d-home-sub) .d-home-action{background:var(--ac)!important;color:var(--on-accent)!important;padding:0 12px!important;font-weight:500!important;box-shadow:inset 0 1px 0 var(--pri-lit),var(--sh-ctl)!important}
 html.fx-g .is-first .d-home-row:not(.d-home-sub) .d-home-action::after{content:none}
 /* 頁首的控制鈕：去掉灰底，只留一條細邊 */
-html.fx-g .project-deadline-control button, html .secondary-action, html .w-project-tools button, html .tac button, html .v-pick, html .case-filter select{background:transparent!important;box-shadow:none!important;border-color:var(--hair2)!important}
+html.fx-g .project-deadline-control button, html:where(:not(.fx-l[data-theme="light"])) .secondary-action, html:where(:not(.fx-l[data-theme="light"])) .w-project-tools button, html:where(:not(.fx-l[data-theme="light"])) .tac button, html:where(:not(.fx-l[data-theme="light"])) .v-pick, html:where(:not(.fx-l[data-theme="light"])) .case-filter select{background:transparent!important;box-shadow:none!important;border-color:var(--hair2)!important}
 html.fx-g :is(.project-deadline-control button,.secondary-action,.w-project-tools button,.tac button):hover{background:var(--f-ctl)!important;border-color:rgb(var(--line-rgb)/.38)!important}
 /* 2 所在位置：不墊底色。側邊欄靠那條彎線＋亮字；分頁靠一條 2px 線 */
 html.fx-g .v-item[aria-current]{background:none!important}
@@ -101,3 +101,96 @@ html.fx-a .d-delivery-end.px-on > .ico{filter:drop-shadow(0 0 10px rgb(215 230 2
 #px-bar b{font-weight:700} #px-bar label{display:inline-flex;gap:4px;align-items:center;cursor:pointer;white-space:nowrap} #px-bar input{margin:0} #px-bar button{border:1px solid #111;border-radius:4px;background:none;color:#111;font:inherit;padding:1px 7px;cursor:pointer}
 #px-bar.min label, #px-bar.min .all, #px-bar.min select, #px-bar.min .sp{display:none}
 #px-bar select{font:inherit;border:1px solid #111;border-radius:4px;background:none;color:#111}
+
+/* ==================== 淺色新設計（LIGHT）：墨在紙上。只在 data-theme="light" 而且開關開著時有效。
+   fx-l ＝開；再加 fx-l1（靜）或 fx-l2（濃）。深色一條都不碰。
+   原則：深色靠「亮」強調，淺色靠「墨的濃度與筆畫粗細」；深色靠光分層，淺色靠紙色與落影。 */
+html.fx-l[data-theme="light"], html.fx-l [data-theme="light"]{
+  /* 紙：桌面（側欄）是中性灰，工作區是一張白紙。拿掉藍味 */
+  --f-side:rgb(238 239 241); --f-page:rgb(254 254 253); --f-dlg:rgb(254 254 253); --f-dnav:rgb(243 244 246); --f-group:rgb(255 255 255); --bg-rgb:254 254 253; --object-rgb:255 255 255; --float-rgb:255 255 255;
+  --f-ctl:rgb(255 255 255); --f-ctl2:rgb(24 32 46/.055); --glow:transparent;
+  /* 墨 */
+  --line-rgb:24 32 46; --text-1-rgb:17 21 28; --text-2-rgb:62 70 82; --text-3-rgb:92 100 112;
+  --hair:rgb(24 32 46/.09); --hair2:rgb(24 32 46/.16);
+  /* 線：走著的、還沒走到的、一束裡的細線 */
+  --path:rgb(82 92 108); --path-far:rgb(138 146 158); --w-path-l:1.6; --w-far-l:1.4; --w-hot-l:2.25; --w-goal-l:2; --goal-sw:1.75;
+  /* 狀況：字與記號分開。記號 ≥3:1，可以亮；字 ≥4.5:1，色相同一個（37°） */
+  --attention-rgb:155 95 0; --amber-mark:rgb(196 120 0); --waiting-rgb:68 92 122; --done-rgb:24 115 68;
+  --late-glow:none;
+  /* 影：落在桌面上，不是框 */
+  --lit:inset 0 0 0 0 transparent; --sh-ctl:0 1px 1px rgb(24 32 46/.05); --sh-page:0 0 0 1px rgb(24 32 46/.05),0 1px 2px rgb(24 32 46/.05),0 10px 28px -14px rgb(24 32 46/.2);
+  --sh-dlg:0 0 0 1px rgb(24 32 46/.09),0 2px 6px rgb(24 32 46/.06),0 24px 56px -12px rgb(24 32 46/.26); --sh-pic:0 0 0 1px var(--hair2),0 12px 28px -8px rgb(24 32 46/.2); --veil:rgb(24 28 36/.24); --scrim-rgb:24 28 36; --scrim-a:.3;
+  /* 所在位置：一層很淡的色，份量交給那條線與字重 */
+  --sel:linear-gradient(90deg,color-mix(in srgb,var(--ac) 11%,transparent),color-mix(in srgb,var(--ac) 4%,transparent)); --sel-flat:color-mix(in srgb,var(--ac) 10%,transparent);
+  /* 數字：深色的 200 在這裡是 300，300 是 400 */
+  --w-hero-l:300; --w-fig-l:400;
+}
+html.fx-l2[data-theme="light"], html.fx-l2 [data-theme="light"]{
+  --f-side:rgb(229 231 234); --f-dnav:rgb(238 240 242); --hair:rgb(24 32 46/.12); --hair2:rgb(24 32 46/.22);
+  --path:rgb(48 57 72); --path-far:rgb(112 121 134); --w-path-l:2; --w-far-l:1.6; --w-hot-l:2.75; --w-goal-l:2.25; --goal-sw:2;
+  --attention-rgb:150 90 0; --text-3-rgb:84 92 104;
+  --sh-page:0 0 0 1px rgb(24 32 46/.07),0 1px 3px rgb(24 32 46/.08),0 18px 40px -16px rgb(24 32 46/.32);
+  --sel:linear-gradient(90deg,color-mix(in srgb,var(--ac) 16%,transparent),color-mix(in srgb,var(--ac) 6%,transparent)); --sel-flat:color-mix(in srgb,var(--ac) 14%,transparent);
+  --w-hero-l:400; --w-fig-l:400;
+}
+/* 桌面與紙 */
+html.fx-l[data-theme="light"] .app-frame.v-app{background:var(--f-side)}
+html.fx-l[data-theme="light"] .v-app > .workspace{border-color:transparent;background:var(--f-page);box-shadow:var(--sh-page)}
+/* E：淺色沒有光，只有落影。關掉 E 時剩一條細邊。紙面必須是單一顏色：字與終點用 --f-page 把線遮斷，底有漸層就會露出一塊補丁 */
+html.fx-l[data-theme="light"]:not(.fx-e) .v-app > .workspace{box-shadow:0 0 0 1px rgb(24 32 46/.1)}
+html.fx-l[data-theme="light"] .v-side{--f-ctl:rgb(255 255 255/.55)}
+html.fx-l[data-theme="light"] .v-side :is(.v-find,.v-add,.v-me){box-shadow:none;border-color:var(--hair2)}
+/* 第一件逾期：紅底退後，讓字與線說 */
+html.fx-l[data-theme="light"] .d-home-stop.is-first > :is(.d-home-entry,.d-home-group > .d-home-entry), html.fx-l[data-theme="light"] .d-home-stop.is-first > .d-home-group > .d-home-entry{background:linear-gradient(90deg,color-mix(in srgb,var(--ur) 8%,transparent),transparent 62%)}
+/* 數字 */
+html.fx-l[data-theme="light"] :is(.d-now b.d-now-number,.cd0.xl b,.bd .lane.nil .lh h3 b,.map-ends .solo b:not(.is-words),.v2 .v-hero > b){font-weight:var(--w-hero-l)}
+html.fx-l[data-theme="light"] :is(.is-first .d-home-due b,.d-next-case:first-of-type .d-next-days b:not(.is-words),.d-case-days b,.figure b,.cd0:not(.xl) b:not(.is-words),.tm-ax .t0 b,.gd b:not(.is-words),.tx-a .t0 b,.gapn b,.bd .lane:not(.nil) .lh h3 b,.kd.lead .l .st.k-late:first-child b,.d-delivery-end:not(.solo) b:not(.is-words),.lead0 > .a b,.v2 .is-lead .v-due b,.v2 .v-near.is-big .v-dn b){font-weight:var(--w-fig-l)}
+html.fx-l[data-theme="light"].fx-d :is(.cd0.u b,.u b,.d-delivery-end.is-late b){text-shadow:none}
+html.fx-l[data-theme="light"].fx-d .d-now-number{filter:none}
+/* 線 */
+html.fx-l[data-theme="light"] :is(.flow path:is(.w,.x,.to,.p),.flow.d-now-fan path:not(.is-urgent),.rv path:not(.u,.goal,.bar,.pv),.tx-lines .p){stroke-width:var(--w-path-l)}
+html.fx-l[data-theme="light"] .road .flow path:is(:not([class]),[class=""]){stroke-width:var(--w-path-l)}
+html.fx-l[data-theme="light"] :is(.flow path.f,.tx-lines :is(.f,.hold),.rv path.g){stroke:var(--path-far);stroke-width:var(--w-far-l)}
+html.fx-l[data-theme="light"] .tx-lines .a:not(.d){stroke:var(--path-far);stroke-width:1.15}
+html.fx-l[data-theme="light"] .flow path.thin:not(.u){stroke-width:1.2}
+html.fx-l[data-theme="light"] .road .flow path.thin.f{stroke:var(--path-far)}
+html.fx-l[data-theme="light"] .road .flow path.past{stroke-opacity:.75}
+html.fx-l[data-theme="light"] .tx-lines .p{stroke:var(--path)}
+html.fx-l[data-theme="light"] :is(.flow,.tx-lines) path.d{stroke:color-mix(in srgb,var(--done) 82%,var(--f-page))} html.fx-l[data-theme="light"] .tx-lines .d.a{stroke:color-mix(in srgb,var(--done) 72%,var(--f-page))} html.fx-l[data-theme="light"] .road .flow path.thin.d{stroke:color-mix(in srgb,var(--done) 82%,var(--f-page))}
+html.fx-l[data-theme="light"] .flow path.hot:not(.u){stroke:var(--text-1);stroke-width:var(--w-hot-l)}
+html.fx-l[data-theme="light"] .tx-lines .hot > path:not(.gate,.goal,.u,.d){stroke:var(--text-1);stroke-width:var(--w-hot-l)}
+html.fx-l[data-theme="light"] .tm-cv .txp, html.fx-l[data-theme="light"] .ts .txp{background:linear-gradient(90deg,transparent,rgb(var(--line-rgb)/.022))}
+html.fx-l[data-theme="light"] :is(.tm-cv .txn,.ts .txn){background:var(--text-1)}
+html.fx-l[data-theme="light"] .tm-mini .win{background:rgb(var(--line-rgb)/.045)}
+/* 交付點：空心（還沒發生）但墨最濃 */
+html.fx-l[data-theme="light"] :is(.tx-lines .goal,.rv path.goal){stroke-width:var(--w-goal-l)}
+html.fx-l[data-theme="light"] .d-delivery-end:not(.is-late,.is-today,.is-given,.is-off) > .ico{color:var(--text-1);stroke-width:var(--w-goal-l)}
+html.fx-l[data-theme="light"].fx-a .d-delivery-end > .ico{filter:none}
+html.fx-l[data-theme="light"] .dia > .ico.gm{color:var(--text-1);stroke-width:var(--w-goal-l)}
+/* A：越接近交付墨越濃；滑到一件任務，它的路變成最濃、最粗，終點填滿 */
+html.fx-l[data-theme="light"]{--rt0:var(--path-far);--rt1:var(--path-far);--rt2:var(--path);--rt3:var(--text-1);--rto:1}
+html.fx-l[data-theme="light"] .px-routes path{stroke:url(#px-g);stroke-width:var(--w-path-l)}
+html.fx-l[data-theme="light"].fx-a .px-hl .px-routes path{opacity:.3}
+html.fx-l[data-theme="light"].fx-a .px-hl .px-routes path.on{opacity:1;stroke:var(--text-1);stroke-width:var(--w-hot-l);filter:none}
+html.fx-l[data-theme="light"].fx-a .d-delivery-end > .ico{transition:transform 220ms var(--px-out)}
+html.fx-l[data-theme="light"].fx-a .d-delivery-end.px-on > .ico{filter:none;transition-duration:120ms}
+/* 填滿：圖示在 <use> 裡寫死 fill="none"，改不到，所以疊一顆實心的（和已交付的底同一個位置） */
+html.fx-l[data-theme="light"].fx-a .map-ends .d-delivery-end:not(.is-given)::after{content:"";position:absolute;left:-5.5px;top:calc(50% - 5.5px);width:11px;height:11px;transform:rotate(45deg);background:currentColor;opacity:0;transition:opacity 220ms ease;pointer-events:none}
+html.fx-l[data-theme="light"].fx-a .map-ends .d-delivery-end:not(.is-given,.is-late,.is-today,.is-off)::after{background:var(--text-1)}
+html.fx-l[data-theme="light"].fx-a .map-ends .d-delivery-end.px-on::after{opacity:1;transition-duration:120ms}
+/* B：分隔線淡出，用墨 */
+html.fx-l[data-theme="light"].fx-b :is(.d-home-band,.sec > header,.d-side > section > header,.d-home-side header){border-image:linear-gradient(90deg,rgb(24 32 46/.24),rgb(24 32 46/.1) 55%,transparent) 1!important}
+html.fx-l[data-theme="light"].fx-b :is(.tr,.d-home-row,.fw){border-image:linear-gradient(90deg,rgb(24 32 46/.11),rgb(24 32 46/.06) 60%,transparent) 1!important}
+/* C：主要按鈕是一塊墨色的藍：上緣一條細光、影子貼著 */
+html.fx-l[data-theme="light"].fx-c :is(.is-first .d-home-row:not(.d-home-sub) .d-home-action,.primary-action,.d-action[data-primary="true"],.v-btn.is-pri.is-pri){background:linear-gradient(180deg,rgb(24 101 210),rgb(11 87 194))!important;box-shadow:inset 0 1px 0 rgb(255 255 255/.22),0 1px 2px rgb(11 50 110/.28),0 4px 10px -6px rgb(11 50 110/.45)!important}
+/* 狀況的記號：比字亮 */
+html.fx-l[data-theme="light"] :is(.k-late,.k-issue,.k-wait,.k-done,.k-doing,.k-queue,.k-cancel){--km:initial}
+html.fx-l[data-theme="light"] :is(.k-today,.k-check,.k-fix){--km:var(--amber-mark)}
+html.fx-l[data-theme="light"] .pt{color:var(--km,var(--k,var(--text-2)))}
+html.fx-l[data-theme="light"] :is(.st > .ico,.v-tg > .ico,.cnt0 .ico,.map-legend .st > .ico){color:var(--km,var(--k,var(--text-2)))}
+html.fx-l[data-theme="light"] .tnow:is(.k-today,.k-check,.k-fix){color:var(--amber-mark)!important}
+html.fx-l[data-theme="light"] :is(.flow,.rv,.tx-lines) .dt:is(.k-today,.k-check,.k-fix):not(.u){--k:var(--amber-mark)}
+html.fx-l[data-theme="light"] :is(.k-today,.k-check,.k-fix) input.d-tree-check:not(:checked){border-color:var(--amber-mark)}
+/* 琥珀改橘：備案，要老闆決定顏色。色相 37° → 26° */
+html.fx-lo[data-theme="light"].fx-l, html.fx-lo.fx-l [data-theme="light"]{--attention-rgb:180 83 9;--amber-mark:rgb(217 104 10)}
+#px-bar .lk{display:inline-flex;gap:4px;align-items:center}
